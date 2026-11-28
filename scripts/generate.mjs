@@ -48,6 +48,9 @@ const OUT = join(ROOT, "src", "generated");
 /** The contracts the library calls, with the ABI file each is read from. */
 const ABIS = [
   ["Accounts", "abi/Accounts.json"],
+  ["ClaimRouter", "abi/ClaimRouter.json"],
+  ["ConsolidationAdapter", "abi/ConsolidationAdapter.json"],
+  ["RevenueEscrow", "abi/RevenueEscrow.json"],
   ["ContentStore", "abi/ContentStore.json"],
   ["EconomicsResolver", "abi/EconomicsResolver.json"],
   ["Eip712CurationVerifier", "abi/Eip712CurationVerifier.json"],
@@ -75,6 +78,10 @@ const ABIS = [
 /** The record's contract names the library needs, under the names the library uses. */
 const ADDRESSES = {
   accounts: "Accounts",
+  claimRouter: "ClaimRouter",
+  consolidationAdapter: "ConsolidationAdapter",
+  feeVault: "FeeRecipientVault",
+  revenueEscrow: "RevenueEscrow",
   contentStore: "ContentStore",
   curationVerifier: "CurationVerifier",
   economics: "EconomicsResolver",
@@ -332,6 +339,37 @@ function build(args) {
     if (typeof value !== "string") fail(`the record has no address for ${name}`);
     return getAddress(value);
   };
+  // Every deployed contract of the record: its address, the Solidity contract it is an
+  // instance of, and that contract's source file at the commit the instance was built from.
+  // The contract comes from the genesis file's artifact for a governed contract, else from the
+  // ABI manifest by name, else from a search of the source for a contract of that name; three
+  // record names are roles, not contract names, and are mapped here.
+  const ROLE_NAMES = { SplitFactory: "SplitLedger", IndependentStream721Deployer: "IndependentStreamDeployer", IndependentStreamEditionsDeployer: "IndependentStreamDeployer" };
+  const artifacts = new Map([...genesis.contracts, genesis.manager].map((entry) => [entry.name, entry.artifact]));
+  const manifestSources = new Map(manifest.contracts.filter((entry) => entry.kind === "contract").map((entry) => [entry.name, entry.source]));
+  const sourceOf = (recordName) => {
+    const artifact = artifacts.get(recordName);
+    if (artifact) return { path: artifact.split(":")[0], contract: artifact.split(":")[1] };
+    const contract = ROLE_NAMES[recordName] ?? recordName;
+    if (manifestSources.has(contract)) return { path: manifestSources.get(contract), contract };
+    let found;
+    try {
+      found = git(works, "grep", "-l", "-E", `^(abstract )?contract ${contract}\\b`, source, "--", "src", "script").trim().split("\n");
+    } catch {
+      found = [];
+    }
+    if (found.length !== 1) fail(`no single source file declares contract ${contract} (record name ${recordName})`);
+    return { path: found[0].slice(source.length + 1), contract };
+  };
+  const contracts = Object.fromEntries(
+    Object.entries(record.contracts).map(([recordName, entry]) => {
+      const { path, contract } = sourceOf(recordName);
+      show(works, source, path);
+      return [recordName, { address: getAddress(entry.address), contract, source: path, sourceUrl: `${REPOSITORY}/blob/${source}/${path}`, deployedInBlock: entry.block, codeHash: entry.codehash }];
+    })
+  );
+  if (typeof record.delegation !== "string") fail("the record names no delegation contract");
+
   const governance = {
     roles: genesis.roles.map((role) => ({
       id: String(role.id),
@@ -409,6 +447,8 @@ function build(args) {
     `  /** The deployment record, and the commit it was read at. */`,
     `  record: ${JSON.stringify(args.record)},`,
     `  recordCommit: ${JSON.stringify(ref)},`,
+    `  /** The 6529 delegation contract the instance reads consolidations from. */`,
+    `  delegation: ${JSON.stringify(getAddress(record.delegation))},`,
     `  /** The account that governs the instance (on a test instance, a throwaway multisig). */`,
     `  network: ${JSON.stringify(network)},`,
     `  addresses: {`,
@@ -418,6 +458,8 @@ function build(args) {
     `  openGate: ${gate ? JSON.stringify(gate) : "null"},`,
     `  /** The protocol's own strings, read from the Solidity source at \`sourceCommit\`. */`,
     `  protocol: ${JSON.stringify(protocolOf(works, source), null, 2).replace(/\n/g, "\n  ")},`,
+    `  /** Every deployed contract by its name in the record: address, Solidity contract and source file at \`sourceCommit\`. */`,
+    `  contracts: ${JSON.stringify(contracts, null, 2).replace(/\n/g, "\n  ")},`,
     `  /** Who may call what, as the genesis file (${record.genesisConfig}) sets it. */`,
     `  governance: ${JSON.stringify(governance, null, 2).replace(/\n/g, "\n  ")},`,
     `} as const;`,
