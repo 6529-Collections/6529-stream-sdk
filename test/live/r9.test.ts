@@ -35,6 +35,7 @@ import {
   packageApprovalTypedData,
   readWork,
   readWorkItem,
+  readWorkPage,
   releaseAuthorizationTypedData,
   replacementAcceptanceTypedData,
   saleId,
@@ -246,6 +247,19 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
         renderer: work.record.finalized ? work.record.renderer : renderer,
       })
     ).toBe(expected);
+  });
+
+  it("readWorkPage gives the whole page, every check holding", async () => {
+    const page = await readWorkPage(client, instance, ref, { fetchFiles: "all" });
+    expect(page.checks).toEqual({ itemMatchesToken: true, contentMatchesPrimaryFile: true, splitMatchesMint: true, filesVerified: true });
+    expect(page.files.every((file) => file.check.status === "verified" && file.bytes !== null)).toBe(true);
+    expect(page.record.json).toMatchObject({ name: "Meridian" });
+    expect(page.work.firstSale).toBe("sold");
+    expect(page.sale.state).toBe("settled");
+    expect(page.editionSale?.status).toBe("settled");
+    expect(page.split?.payees).toHaveLength(1);
+    expect(page.parties[0]).toMatchObject({ lead: true });
+    expect(page.sources.record.address).toBe(a.workFacts);
   });
 
   it("its primary file is fetched from the chain and verified", async () => {

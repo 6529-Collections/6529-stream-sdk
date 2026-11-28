@@ -35,6 +35,7 @@
     "test": "vitest run",
     "test:live": "vitest run --config vitest.live.config.ts",
     "example:read-work": "tsx examples/read-work.ts",
+    "example:work-page": "tsx examples/work-page.ts",
     "generate": "node scripts/generate.mjs",
     "vectors": "node scripts/make-vectors.mjs",
     "test:fork": "vitest run --config vitest.fork.config.ts"

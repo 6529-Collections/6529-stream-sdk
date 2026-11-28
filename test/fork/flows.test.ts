@@ -54,6 +54,7 @@ import {
   readWork,
   readWorkItem,
   readWorkMint,
+  readWorkPage,
   registerPackageThroughGate,
   releaseFromVault,
   restartSale,
@@ -218,6 +219,12 @@ describe("the curated flow through the open gate", () => {
     expect(work.license?.spdxId).toBe("CC0-1.0");
     expect(work.record).toMatchObject({ opened: true, onChainComplete: true });
     expect(work.firstSale).toBe("none");
+    const page = await readWorkPage(publicClient, instance, ref, { fetchFiles: "all" });
+    expect(page.checks).toEqual({ itemMatchesToken: true, contentMatchesPrimaryFile: true, splitMatchesMint: true, filesVerified: true });
+    expect(page.item).toEqual(master.item);
+    expect(page.record.json).toMatchObject({ name: "One" });
+    expect(page.sale.state).toBe("active");
+    expect(page.editionSale?.status).toBe("open");
     const found = await readWorkItem(publicClient, instance, ref);
     expect(found?.source).toBe("record");
     expect(found?.item).toEqual(master.item);

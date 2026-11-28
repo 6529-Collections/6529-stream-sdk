@@ -33,7 +33,8 @@ npm run example:read-work
 [`examples/read-work.ts`](examples/read-work.ts) reads one work from the Sepolia r9 instance,
 with no wallet and no transaction: its facts, the item it was minted from, its files (fetched
 and verified), its sale and its edition sale. Pass a token ID to read another work, and set
-`SEPOLIA_RPC_URL` to use your own RPC.
+`SEPOLIA_RPC_URL` to use your own RPC. `npm run example:work-page` prints the whole of
+`readWorkPage` for a work as JSON.
 
 In your own code:
 
@@ -134,6 +135,7 @@ Two rules the library keeps, and asks of its users:
 
 | Function | What it answers |
 | --- | --- |
+| `readWorkPage` | Everything a page about one work shows, in one call: all of the rows below for that work, its files and record fetched and verified, what was checked (`checks`), and the contract and function behind each part (`sources`). A page about a work needs nothing else |
 | `readWork` | A work's permanent facts: item hash, artist, collection, kind, seed, owner, royalty, license, record, files, and how its first sale ended |
 | `readWorkItem` | The full item it was minted from (parties, payees and shares, license, sale and edition terms), verified against the item hash the token stores |
 | `readWorkMint` | The mint's facts: content hash, package root, seller vault, the start transaction |
