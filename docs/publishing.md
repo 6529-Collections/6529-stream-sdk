@@ -42,7 +42,7 @@ Until step 2 is done, the workflow's last step fails and nothing is published.
 
 ## A new instance
 
-A new deployment of the contracts (r10, say) is one entry in
+A new deployment of the contracts (r11, say) is one entry in
 [`scripts/instances.mjs`](../scripts/instances.mjs) and one run of it; the entry's constant
 (`sepoliaR10`), the list `instances` and `latestInstance` are generated. Then a new version
 is published as above. An older instance stays in the list only while every function the

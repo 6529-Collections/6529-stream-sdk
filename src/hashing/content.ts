@@ -24,7 +24,7 @@ export interface Manifest {
  *
  * Rule: `keccak256(abi.encode(chunkHashes, length, encoding, mimeType, sha256Hash))`.
  *
- * Contract: [`ContentStore.manifestId`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol).
+ * Contract: [`ContentStore.manifestId`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
  */
 export function manifestId(manifest: Manifest): Hex {
   return keccak256(
@@ -60,7 +60,7 @@ export interface PreparedFile extends Manifest {
  * Prepares a file for the content store, stored as it is (identity encoding): chunks, chunk
  * hashes, SHA-256 and the file ID, all computed here.
  *
- * Contract: the arguments of [`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol).
+ * Contract: the arguments of [`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
  */
 export function prepareFile(bytes: Uint8Array, mimeType: string): PreparedFile {
   if (bytes.length === 0) throw new FlowError("INVALID_INPUT", "A stored file cannot be empty.");

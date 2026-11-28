@@ -3,7 +3,7 @@
 /**
  * Produces the Solidity test vectors of one instance, in one command:
  *
- *   npm run vectors -- --contracts ../6529-stream --name sepolia-r9
+ *   npm run vectors -- --contracts ../6529-stream --name sepolia-r10
  *
  * It copies vectors/SdkVectors.t.sol into the contracts checkout (test/sdk/), runs it with
  * forge, removes the copy again, and writes test/vectors/<name>.json from what the test
@@ -146,5 +146,6 @@ const document = {
   ...listify(vectors),
 };
 const file = join(ROOT, "test", "vectors", `${name}.json`);
+mkdirSync(dirname(file), { recursive: true });
 writeFileSync(file, `${JSON.stringify(document, null, 2)}\n`);
 console.log(`make-vectors: wrote ${count} values to test/vectors/${name}.json (contracts at ${commit})`);

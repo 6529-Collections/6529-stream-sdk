@@ -7,9 +7,9 @@
  *
  *   node scripts/generate.mjs \
  *     --contracts ../6529-stream \
- *     --name sepolia-r9 \
+ *     --name sepolia-r10 \
  *     --record deployments/11155111/core-1795840548.json \
- *     --flows deployments/11155111/flows/r9.json
+ *     --flows deployments/11155111/flows/r10.json
  *
  *   --contracts    a 6529-stream checkout (its git history is read, not its working tree)
  *   --ref      the commit to read the record and the flows file from (default: HEAD)
@@ -20,8 +20,6 @@
  *              ABIs, those of its newest instance; an older instance is generated with this.
  *   --also-generated a,b   files of src/generated/ that other runs write (another instance,
  *              the index of instances), so --check does not report them as stale
- *   --committed-gate-abi   take the gate's ABI as committed, for a checkout with no Foundry
- *              build (CI). Everything else is still generated and compared.
  *
  * Where each thing comes from:
  * - addresses, chain ID, start block: the record at --ref. It must say `confirmed: true`.
@@ -34,9 +32,8 @@
  *   identifier and not by file name, so a rename in the contracts is picked up by generating
  *   again. The library hard-codes none of them, and the tests check each against what the
  *   deployed code computes.
- * - the test gate (SepoliaOpenGate): its address from the flows file; its ABI from the
- *   Foundry build output of the checkout (`out/`), which must be built from --ref with the
- *   gate's source unchanged. The contracts repository exports no ABI file for it.
+ * - the test gate (SepoliaOpenGate): its address from the flows file; its ABI from
+ *   `abi/SepoliaOpenGate.json` at the source commit, which the manifest lists as `testOnly`.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -44,7 +41,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { getAddress, keccak256, toBytes } from "viem";
+import { getAddress, keccak256 } from "viem";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "src", "generated");
@@ -110,8 +107,6 @@ const ADDRESSES = {
   workRules: "WorkRules",
 };
 
-const GATE_SOURCE = "script/sepolia/SepoliaOpenGate.sol";
-const GATE_ARTIFACT = "out/SepoliaOpenGate.sol/SepoliaOpenGate.json";
 const REPOSITORY = "https://github.com/6529-Collections/6529-stream";
 
 function fail(message) {
@@ -125,10 +120,6 @@ function parseArgs(argv) {
     const flag = argv[i];
     if (flag === "--check") {
       args.check = true;
-      continue;
-    }
-    if (flag === "--committed-gate-abi") {
-      args.committedGateAbi = true;
       continue;
     }
     if (flag === "--no-abis") {
@@ -246,7 +237,7 @@ function protocolOf(works, commit) {
   if (!initCode) fail("SplitVault.INIT_CODE could not be read");
   const vaultInitCodeHash = keccak256(`0x${[...initCode.matchAll(/hex"([0-9a-fA-F]*)"/g)].map((match) => match[1]).join("")}`);
   // The Independent consent tag. Later code has it as a hashed constant like its siblings
-  // (INDEPENDENT_CONSENT_DOMAIN = keccak256("...")), encoded as a bytes32; r9 has a string
+  // (INDEPENDENT_CONSENT_DOMAIN = keccak256("...")), encoded as a bytes32; r9 had a string
   // literal inside the abi.encode, encoded as a string. Which one is read from the source.
   let consentIsConstant = true;
   try {
@@ -438,31 +429,14 @@ function build(args) {
   if (args.flows) {
     const found = findGate(JSON.parse(show(works, ref, args.flows)));
     if (!found) fail(`${args.flows} names no openGate`);
-    // The build under out/ is the checkout's own, so it is used only from a checkout at --ref.
-    // With --committed-gate-abi nothing of the working tree is read, and any commit will do.
-    if (!args.committedGateAbi) {
-      if (git(works, "status", "--porcelain", "--", GATE_SOURCE).trim() !== "") fail(`${GATE_SOURCE} is modified`);
-      if (git(works, "rev-parse", "HEAD").trim() !== ref) fail("the checkout is not at --ref, so out/ is not its build");
-    }
-    const artifact = join(works, GATE_ARTIFACT);
-    const gateFile = "abis/SepoliaOpenGate.ts";
-    if (args.committedGateAbi) {
-      // For a checkout without a Foundry build (CI): the gate's ABI is taken as committed and
-      // is the one thing this run does not verify. Everything else is.
-      const committed = join(OUT, gateFile);
-      if (!existsSync(committed)) fail(`${gateFile} is not committed`);
-      files.set(gateFile, readFileSync(committed, "utf8").replace(/\r\n/g, "\n"));
-    } else {
-      if (!existsSync(artifact)) fail(`${GATE_ARTIFACT} is missing: run forge build in the checkout`);
-      const built = JSON.parse(readFileSync(artifact, "utf8"));
-      // The compiler records the keccak256 of each source it compiled. It must be the source
-      // at --ref, or the build output is stale and its ABI may be another version's.
-      const compiled = built.metadata?.sources?.[GATE_SOURCE]?.keccak256;
-      const atRef = keccak256(toBytes(show(works, ref, GATE_SOURCE)));
-      const atRefCrlf = keccak256(toBytes(show(works, ref, GATE_SOURCE).replace(/\r?\n/g, "\r\n")));
-      if (compiled !== atRef && compiled !== atRefCrlf) fail(`${GATE_ARTIFACT} was not built from ${GATE_SOURCE} at ${ref}: run forge build`);
-      files.set(gateFile, abiModule("SepoliaOpenGate", built.abi, `Foundry build of ${REPOSITORY}/blob/${ref}/${GATE_SOURCE}`));
-    }
+    // The gate is a test-only contract: the manifest lists its ABI with `testOnly`, and it is
+    // read and checked against the manifest's hash like every other ABI.
+    const gateEntries = manifest.contracts.filter((entry) => entry.kind === "contract" && entry.testOnly === true && entry.name === "SepoliaOpenGate");
+    if (gateEntries.length !== 1) fail("abi/manifest.json does not list the test gate (SepoliaOpenGate, testOnly)");
+    const gatePath = `abi/${gateEntries[0].abi}`;
+    const gateText = show(works, source, gatePath);
+    if (createHash("sha256").update(gateText).digest("hex") !== gateEntries[0].sha256) fail(`${gatePath} does not match its manifest hash`);
+    files.set("abis/SepoliaOpenGate.ts", abiModule("SepoliaOpenGate", JSON.parse(gateText), `${REPOSITORY}/blob/${source}/${gatePath} (test only)`));
     exported.push("SepoliaOpenGate");
     gate = getAddress(found);
   }

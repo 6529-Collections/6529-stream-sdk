@@ -72,7 +72,7 @@ async function deployArtistId(clients: StreamClients, instance: StreamInstance, 
  * over works. Default: the connected wallet. The deployment uses a lot of gas (about 23
  * million on Sepolia).
  *
- * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamDeployer.sol)
+ * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependent721Config`.
  */
 export async function deployIndependentContract(
@@ -98,7 +98,7 @@ export async function deployIndependentContract(
  * Deploys the editions contract that partners an artist's 1/1 contract `master`. It is needed
  * only to sell editions of the artist's works, and must be listed too.
  *
- * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamDeployer.sol)
+ * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependentEditionsConfig`.
  */
 export async function deployIndependentEditions(
@@ -142,7 +142,7 @@ export async function deployIndependentEditions(
  * not taken from an RPC. Signatures expire `lifetimeSeconds` (default 24 hours) after the
  * chain's latest block.
  *
- * Contract: [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamRegistry.sol);
+ * Contract: [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol);
  * messages `ArtistRegistration` and `Consent` in the accounts domain.
  *
  * @returns the transaction, or null when the contract was listed already (also when it was
@@ -218,7 +218,7 @@ export async function listIndependentContract(
  * approval can be changed until the item is minted. Nothing is sent when the item is approved
  * at this rate already.
  *
- * Contract: [`IndependentStreamRegistry.approveItem`, `itemOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamRegistry.sol).
+ * Contract: [`IndependentStreamRegistry.approveItem`, `itemOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol).
  *
  * @throws FlowError `ITEM_NOT_APPROVED` when the item was minted already.
  */
@@ -244,7 +244,7 @@ export async function approveIndependentItem(
  * The item hash and the consent subject are computed here.
  *
  * Contract: message `Consent` with subject `token` and what `independentConsent(itemHash, royaltyRate)`,
- * checked by [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol)
+ * checked by [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol)
  * when the item is minted.
  */
 export async function signIndependentConsent(
@@ -277,7 +277,7 @@ export async function signIndependentConsent(
  * If the item is minted already nothing is sent; the check compares item hashes, not only the
  * content (`readMintedToken`). The record is opened afterwards with `openRecord`.
  *
- * Contract: [`EnglishAuction.start`, `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol)
+ * Contract: [`EnglishAuction.start`, `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol)
  * with `encodeIndependentMint`.
  */
 export async function startIndependentSale(
@@ -313,7 +313,7 @@ export async function startIndependentSale(
  * may send it, from the start of the 1/1 until 15 minutes after the 1/1 ends. Nothing is sent
  * when it is open already.
  *
- * Contract: [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentEditionAuction.sol)
+ * Contract: [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentEditionAuction.sol)
  * with `encodeIndependentEditionOpen(item)`.
  */
 export async function openIndependentEditionSale(

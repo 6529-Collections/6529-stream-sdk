@@ -46,7 +46,7 @@ import {
   releaseAuthorizationTypedData,
   replacementAcceptanceTypedData,
   saleId,
-  sepoliaR9,
+  sepoliaR10,
   signingDomains,
   statementAuthorizationTypedData,
   statementSubjectKey,
@@ -54,13 +54,13 @@ import {
 } from "../../src/index.js";
 
 /**
- * Read-only checks against the deployed Sepolia r9 contracts: each digest this library
+ * Read-only checks against the deployed Sepolia r10 contracts: each digest this library
  * computes equals what the contract's own view function answers, and a real work verifies.
  * Not part of CI (it needs an RPC):
  *
  *   npm run test:live
  */
-const instance = sepoliaR9;
+const instance = sepoliaR10;
 const protocol = instance.protocol;
 const client = createPublicClient({
   chain: sepolia,
@@ -74,7 +74,7 @@ const other: Address = "0x8ad6488f23176914FA2B43ccfd4FA99B07d50fa7";
 const h = (label: string): Hex => keccak256(toBytes(label));
 const identity = { root: other, payout: wallet, profileId: h("profile"), profileDocHash: h("document") };
 
-describe("digests against r9's own view functions", () => {
+describe("digests against r10's own view functions", () => {
   it("every contract code hash is deployed code, on Sepolia", async () => {
     expect(await client.getChainId()).toBe(instance.chainId);
     for (const address of [...Object.values(a), instance.openGate ?? zeroAddress]) {
@@ -204,7 +204,7 @@ describe("digests against r9's own view functions", () => {
 
   it("the gate's oneItemPackage and mediaHashOf agree with the local hashes", async () => {
     const gate = instance.openGate;
-    if (!gate) throw new Error("r9 has a gate");
+    if (!gate) throw new Error("r10 has a gate");
     const { item, media } = buildItem(protocol, {
       artist: wallet,
       artistId: BigInt(wallet),
@@ -222,8 +222,14 @@ describe("digests against r9's own view functions", () => {
   });
 });
 
-describe("a real work on r9 (Stream6529 token 2)", () => {
-  const ref = { tokenId: 2n };
+/**
+ * The work the checks below read. r10's own flows minted token 1, whose primary file was
+ * registered but never stored and has no locator, so its bytes cannot be fetched; the checks
+ * hold for a work whose file can be fetched too. `STREAM_LIVE_TOKEN` names another token.
+ */
+describe("a real work on r10", () => {
+  const tokenId = BigInt(process.env["STREAM_LIVE_TOKEN"] ?? "1");
+  const ref = { tokenId };
 
   it("its item is found and hashes to what the token stores", async () => {
     const [work, found] = await Promise.all([readWork(client, instance, ref), readWorkItem(client, instance, ref)]);
@@ -231,21 +237,21 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     if (!found) return;
     expect(itemHash(protocol, found.item)).toBe(work.itemHash);
     expect(found.media?.[0]?.sha256Hash).toBe(found.item.contentHash);
-    expect(await client.readContract({ address: a.stream, abi: stream6529Abi, functionName: "tokenOfContent", args: [found.item.contentHash] })).toBe(2n);
+    expect(await client.readContract({ address: a.stream, abi: stream6529Abi, functionName: "tokenOfContent", args: [found.item.contentHash] })).toBe(tokenId);
   });
 
   it("its state hash is the one WorkRules answers", async () => {
     const work = await readWork(client, instance, ref);
     const [version, renderer, expected] = await Promise.all([
-      client.readContract({ address: a.workRules, abi: workRulesAbi, functionName: "versionOf", args: [a.stream, 2n] }),
+      client.readContract({ address: a.workRules, abi: workRulesAbi, functionName: "versionOf", args: [a.stream, tokenId] }),
       client.readContract({ address: a.stream, abi: stream6529Abi, functionName: "moduleOf", args: [SLOT_RENDERER] }),
-      client.readContract({ address: a.workRules, abi: workRulesAbi, functionName: "workStateHash", args: [a.stream, 2n] }),
+      client.readContract({ address: a.workRules, abi: workRulesAbi, functionName: "workStateHash", args: [a.stream, tokenId] }),
     ]);
     expect(
       workStateHash(protocol, {
         rules: a.workRules,
         token: a.stream,
-        tokenId: 2n,
+        tokenId,
         version,
         recordFileId: work.record.recordFileId,
         licenseId: work.license?.spdxId ?? "",
@@ -256,41 +262,58 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     ).toBe(expected);
   });
 
-  it("readWorkPage gives the whole page, every check holding", async () => {
+  it("readWorkPage gives the whole page: every check that can hold holds, and a file that cannot be fetched is not called verified", async () => {
     const page = await readWorkPage(client, instance, ref, { fetchFiles: "all" });
-    expect(page.checks).toEqual({ itemMatchesToken: true, contentMatchesPrimaryFile: true, filesMatchItem: true, splitMatchesMint: true, filesVerified: true });
-    expect(page.files.every((file) => file.check.status === "verified" && file.bytes !== null)).toBe(true);
-    expect(page.record.json).toMatchObject({ name: "Meridian" });
-    expect(page.work.firstSale).toBe("sold");
-    expect(page.sale.state).toBe("settled");
-    expect(page.editionSale?.status).toBe("settled");
-    expect(page.split?.payees).toHaveLength(1);
+    expect(page.checks).toMatchObject({ itemMatchesToken: true, contentMatchesPrimaryFile: true, filesMatchItem: true, splitMatchesMint: true });
+    // The record is stored on chain and verifies; it and the token's metadata name the work alike.
+    expect(page.record.check.status).toBe("verified");
+    expect(page.record.parsed?.name?.length ?? 0).toBeGreaterThan(0);
+    expect(page.metadata?.json).toMatchObject({ name: page.record.parsed?.name });
+    // No file is ever a mismatch; one that is fetched is verified and has bytes, one that is not has none.
+    expect(page.files.length).toBeGreaterThan(0);
+    for (const file of page.files) {
+      expect(file.check.status).not.toBe("mismatch");
+      expect(file.bytes !== null).toBe(file.check.status === "verified");
+      expect(file.display.kind.length).toBeGreaterThan(0);
+    }
+    const verified = page.files.filter((file) => file.check.status === "verified").length;
+    expect(page.filesFetched).toEqual({ verified: verified + 1, total: page.files.length + 1 });
+    expect(page.checks.filesVerified).toBe(verified === page.files.length);
+    // The sale and the token agree.
+    expect(["none", "sold", "unsold", "rescued"]).toContain(page.work.firstSale);
+    expect(page.work.firstSale === "none").toBe(["active", "paused", "ended"].includes(page.sale.state));
+    if (page.sale.bidder === null) expect(page.sale.bid).toBe(0n);
     expect(page.parties[0]).toMatchObject({ lead: true });
-    expect(page.sources.record.address).toBe(a.workFacts);
-    expect(page.filesFetched).toEqual({ verified: 2, total: 2 });
-    expect(page.files[0]?.display).toMatchObject({ kind: "svg", active: true });
-    expect(page.record.parsed).toMatchObject({ name: "Meridian", year: 2026, artists: ["Stream QA Artist"] });
+    expect(page.sources.record).toMatchObject({ kind: "contract", address: a.workFacts });
     // CC0 is never left, although the contract's lock flag is not set for it.
-    expect(page.license).toMatchObject({ spdxId: "CC0-1.0", locked: false, canChange: false });
-    expect(page.metadata?.json).toMatchObject({ name: "Meridian" });
-    // The creator capped the edition at 5; the sale sold 3 and sealed it there.
-    expect(page.edition).toMatchObject({ exists: true, cap: 5, minted: 3, maxSupply: 3, sealedMaximum: 3, supplySealed: true });
+    if (page.license?.spdxId === "CC0-1.0") expect(page.license).toMatchObject({ locked: false, canChange: false });
     // A payee named by artist ID names no address of its own: who is paid is `paidTo`.
-    expect(page.split?.payees[0]).toMatchObject({ kind: "artist", account: null, releasableBy: "payoutAddress", paidTo: page.work.artist?.payout, payoutAddress: page.work.artist?.payout });
-    expect(page.split?.payees[0]?.listed).toEqual(page.item?.payees[0]);
-    // The item of a work whose record is not open comes from a transaction, and the source says which.
+    const payees = page.split?.payees ?? [];
+    expect(payees.length).toBe(page.item?.payees.length);
+    for (const payee of payees) {
+      expect(payee.listed).toEqual(page.item?.payees[payee.index]);
+      if (payee.kind === "artist") expect(payee).toMatchObject({ account: null, releasableBy: "payoutAddress" });
+      else expect(payee).toMatchObject({ account: payee.paidTo, releasableBy: "anyone" });
+    }
+    if (payees[0]?.artistId === page.work.artistId) expect(payees[0].paidTo).toBe(page.work.artist?.payout);
+    // The item comes from the record's event when the record is open, else from the start transaction.
     const source = page.sources.item;
-    expect(source.kind === "transaction" ? source.transactionHash : source.kind).toBe(page.item && page.work.record.opened ? "contract" : (page.mint?.transactionHash ?? "contract"));
+    if (source.kind === "transaction") expect(source.transactionHash).toBe(page.mint?.transactionHash);
+    else expect(page.work.record.opened).toBe(true);
     expect(page.royaltyVault?.receiver).toBe(page.work.royalty.receiver);
+    // An edition reports three separate numbers, and the sealed maximum is never below the count.
+    if (page.edition?.exists) {
+      expect(page.edition.sealedMaximum === null).toBe(!page.edition.supplySealed);
+      if (page.edition.sealedMaximum !== null) expect(page.edition.minted).toBeLessThanOrEqual(page.edition.sealedMaximum);
+    }
   });
 
   it("readWorkPage says 'not checked', not 'verified', when nothing was fetched", async () => {
     const page = await readWorkPage(client, instance, ref, { fetchFiles: "none", fetchRecord: false });
     expect(page.checks.filesVerified).toBeNull();
-    expect(page.filesFetched).toEqual({ verified: 0, total: 2 });
+    expect(page.filesFetched).toEqual({ verified: 0, total: page.files.length + 1 });
     expect(page.checks.filesMatchItem).toBe(true);
-    const primaryOnly = await readWorkPage(client, instance, ref);
-    expect(primaryOnly.checks.filesVerified).toBe(true);
+    expect(page.files.every((file) => file.check.status === "notFetched" && file.bytes === null)).toBe(true);
   });
 
   it("the royalty vault is a second vault: the seller vault and the network's fee recipient", async () => {
@@ -298,26 +321,24 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     expect(vault.receiver).toBe(work.royalty.receiver);
     const seller = (await readSplit(client, instance, found?.item.payees ?? [])).wallet;
     expect(vault.receiver).not.toBe(seller);
-    expect(vault.sellerShare?.account).toBe(seller);
-    expect(vault.split?.payees.map((payee) => payee.share).sort()).toEqual([25_000, 75_000]);
+    expect(vault.sellerShare).toMatchObject({ kind: "address", account: seller, paidTo: seller });
     const economics = (await readNetwork(client, instance)).economics.find((entry) => entry.product === "stream");
-    expect(royaltyPayees(seller, economics?.feeRecipient ?? seller, economics?.feeShare ?? 0)).toEqual(
-      vault.split?.payees.map((payee) => payee.listed)
-    );
+    expect(economics?.feeShare ?? 0).toBeGreaterThan(0);
+    expect(royaltyPayees(seller, economics?.feeRecipient ?? seller, economics?.feeShare ?? 0)).toEqual(vault.split?.payees.map((payee) => payee.listed));
   });
 
   it("works can be listed by contract, collection and artist; metadata and statements read", async () => {
     const all = await readWorks(client, instance);
-    expect(all.length).toBeGreaterThanOrEqual(2);
-    const second = all.find((work) => work.tokenId === 2n);
-    expect(second).toMatchObject({ kind: 1, collectionId: 2n });
-    expect((await readWorks(client, instance, { collectionId: 2n })).every((work) => work.collectionId === 2n)).toBe(true);
-    expect((await readWorks(client, instance, { artistId: second?.artistId ?? 0n })).map((work) => work.tokenId)).toContain(2n);
+    const listed = all.find((work) => work.tokenId === tokenId);
+    expect(listed).toBeDefined();
+    if (!listed) return;
+    expect((await readWorks(client, instance, { collectionId: listed.collectionId })).every((work) => work.collectionId === listed.collectionId)).toBe(true);
+    expect((await readWorks(client, instance, { artistId: listed.artistId })).map((work) => work.tokenId)).toContain(tokenId);
     const metadata = await readTokenMetadata(client, instance, ref);
     expect(metadata?.uri.startsWith("data:application/json")).toBe(true);
     expect(metadata?.recordStatus).toBeNull();
     expect(await readTokenMetadata(client, instance, { tokenId: 10n ** 12n })).toBeNull();
-    const statements = await readStatements(client, instance, { token: a.stream, id: 2n });
+    const statements = await readStatements(client, instance, { token: a.stream, id: tokenId });
     expect(statements.complete).toBe(true);
     expect(statements.entries).toHaveLength(statements.count);
   });
@@ -336,9 +357,15 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     expect(state.minters).toEqual({ englishAuctionOnStream: true, editionAuctionOnEditions: true });
   });
 
-  it("its primary file is fetched from the chain and verified", async () => {
-    const file = await fetchWorkFile(client, instance, ref);
-    expect(file.source).toBe("onchain");
-    expect(file.bytes.length).toBeGreaterThan(0);
+  it("its primary file is fetched and verified when it can be, and the fetch says why when it cannot", async () => {
+    const page = await readWorkPage(client, instance, ref, { fetchFiles: "none", fetchRecord: false });
+    const primary = page.files[0];
+    if (primary?.onChain || (primary?.locators.length ?? 0) > 0) {
+      const file = await fetchWorkFile(client, instance, ref);
+      expect(file.bytes.length).toBeGreaterThan(0);
+    } else {
+      // Nothing holds the bytes: not the content store, and no locator was ever recorded.
+      await expect(fetchWorkFile(client, instance, ref)).rejects.toMatchObject({ code: "FILE_NOT_VERIFIED" });
+    }
   });
 });

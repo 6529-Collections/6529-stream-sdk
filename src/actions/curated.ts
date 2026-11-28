@@ -31,7 +31,7 @@ const DEFAULT_SIGNATURE_LIFETIME = 3_600;
  *
  * `metadataHash` is the hash of the collection's metadata document. No contract reads it.
  *
- * Contract: [`SepoliaOpenGate.createCollection`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/script/sepolia/SepoliaOpenGate.sol),
+ * Contract: [`SepoliaOpenGate.createCollection`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/script/sepolia/SepoliaOpenGate.sol),
  * which forwards to `Stream6529.createCollection`. On an instance without a gate only the
  * platform role can create collections.
  */
@@ -57,9 +57,9 @@ export async function createCollectionThroughGate(
  * Registers a package root with the test gate's approval, so no curation signer is needed.
  * Anyone may send it. A root registers once: when it is approved already, nothing is sent.
  *
- * Contract: [`SepoliaOpenGate.attestationOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/script/sepolia/SepoliaOpenGate.sol)
+ * Contract: [`SepoliaOpenGate.attestationOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/script/sepolia/SepoliaOpenGate.sol)
  * supplies the evidence hash and the attestation, passed unchanged to
- * [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol).
+ * [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
  * On an instance without a gate, the attestation is `abi.encode(signer, signature)` of a
  * curation signer's `PackageApproval` (`packageApprovalTypedData`).
  *
@@ -108,7 +108,7 @@ export async function registerPackageThroughGate(clients: StreamClients, instanc
  * are always used. The deadline is `lifetimeSeconds` (default one hour) after the chain's
  * latest block.
  *
- * Contract: [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol);
+ * Contract: [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol);
  * message `PackageAcceptance` (`packageAcceptanceTypedData`).
  *
  * @returns the transaction, or null when the wallet had accepted this root already.
@@ -174,7 +174,7 @@ export interface SignedMove {
  * the first nonce unused on chain, which stays the same until a move is consumed.
  *
  * Contract: message `MoveToStream` (`moveToStreamTypedData`), checked by
- * [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol).
+ * [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
  */
 export async function signMove(
   clients: StreamClients,
@@ -235,7 +235,7 @@ export interface StartedSale {
 
 /**
  * Starts the sale of an approved, accepted curated item: the work is minted into the English
- * auction and its 24-hour sale begins (the duration is the auction's setting; r9 runs one
+ * auction and its 24-hour sale begins (the duration is the auction's setting; r10 runs one
  * hour). Anyone may send it; the artist's signed move is what authorizes it.
  *
  * Without `firstBid` it goes through `SaleStarter.start`, which also deploys the payout vaults
@@ -246,8 +246,8 @@ export interface StartedSale {
  * If the item is minted already nothing is sent and its token is returned. The check compares
  * item hashes, not only the content (`readMintedToken`).
  *
- * Contract: [`SaleStarter.start`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/SaleStarter.sol),
- * [`EnglishAuction.startWithBid`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol);
+ * Contract: [`SaleStarter.start`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/SaleStarter.sol),
+ * [`EnglishAuction.startWithBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol);
  * the request is `encodeStreamMintRequest`.
  */
 export async function startCuratedSale(
@@ -301,7 +301,7 @@ export async function startCuratedSale(
  * `SaleStarter.start` opens the record itself; a work started with `startWithBid` or any
  * Independent Stream work needs this call.
  *
- * Contract: [`StreamWorkFacts6529.open`, `markOnChainComplete`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamWorkFacts6529.sol).
+ * Contract: [`StreamWorkFacts6529.open`, `markOnChainComplete`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamWorkFacts6529.sol).
  */
 export async function openRecord(
   clients: StreamClients,
@@ -334,7 +334,7 @@ export async function openRecord(
  * sale closes. Until someone opens it, nobody can bid on the editions. Nothing is sent when it
  * is open already.
  *
- * Contract: [`UniformEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/UniformEditionAuction.sol)
+ * Contract: [`UniformEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol)
  * with `encodeCuratedEditionOpen(item, packageRoot, proof)`.
  *
  * @returns the edition sale's ID and the transaction (null when it was open already).

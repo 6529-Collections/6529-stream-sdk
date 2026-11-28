@@ -6,14 +6,14 @@
  *   node scripts/instances.mjs --contracts ../6529-stream            # write src/generated/
  *   node scripts/instances.mjs --contracts ../6529-stream --check    # compare, write nothing
  *
- * Adding an instance (r10, say) is one entry below: its name, its deployment record, its flows
+ * Adding an instance (r11, say) is one entry below: its name, its deployment record, its flows
  * file (if it has a test gate), and the commit of the contracts repository to read them at.
  * Nothing else is edited by hand: the instance's file, the index of instances
  * (src/generated/instances.ts) and, for the newest instance, the ABIs are all written here.
  *
  * The library has ONE set of ABIs: those of the LAST entry, its newest instance. An older
  * instance stays in the list only while every function the library calls kept its shape.
- * Extra flags (`--committed-gate-abi`) are passed on to scripts/generate.mjs.
+ * Extra flags are passed on to scripts/generate.mjs.
  */
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
@@ -22,10 +22,10 @@ import { fileURLToPath } from "node:url";
 
 export const INSTANCES = [
   {
-    name: "sepolia-r9",
-    record: "deployments/11155111/core-1795840548.json",
-    flows: "deployments/11155111/flows/r9.json",
-    recordCommit: "034b31312eea83222b65489d0dad5913bedafb50",
+    name: "sepolia-r10",
+    record: "deployments/11155111/core-1795871904.json",
+    flows: "deployments/11155111/flows/r10.json",
+    recordCommit: "08089e00222586057d4a16b9aaa3e197f0e8fd87",
   },
 ];
 

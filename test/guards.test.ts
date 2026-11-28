@@ -32,7 +32,7 @@ import {
   readArtistId,
   readMintedToken,
   royaltyPayees,
-  sepoliaR9,
+  sepoliaR10,
   streamAbiForTests,
   type StreamInstance,
 } from "./helpers/exports.js";
@@ -40,18 +40,21 @@ import { MockRevert, mockChain } from "./helpers/mockChain.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
 import { saleStarterAbi } from "../src/generated/abis/SaleStarter.js";
 
-const vectors: any = JSON.parse(readFileSync(new URL("./vectors/sepolia-r9.json", import.meta.url), "utf8"));
-const instance: StreamInstance = sepoliaR9;
+const vectors: any = JSON.parse(readFileSync(new URL("./vectors/sepolia-r10.json", import.meta.url), "utf8"));
+const instance: StreamInstance = sepoliaR10;
 const protocol = instance.protocol;
 const artist = vectors.independent.artist as Address;
 const other = vectors.accounts.next.root as Address;
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
 
 describe("the generated instance", () => {
-  it("is Sepolia r9, from its deployment record", () => {
-    expect(instance.name).toBe("sepolia-r9");
+  it("is Sepolia r10, from its deployment record", () => {
+    expect(instance.name).toBe("sepolia-r10");
     expect(instance.chainId).toBe(11_155_111);
-    expect(instance.record).toBe("deployments/11155111/core-1795840548.json");
+    expect(instance.record).toBe("deployments/11155111/core-1795871904.json");
+    expect(instance.addresses.stream).toBe("0x697bF4f9B1894d9769Dd5A1c160F22fcFb62A5FC");
+    expect(instance.addresses.accessManager).toBe("0xc29A7DE2599c645eb8788531CCd4AfaED9fd0912");
+    expect(instance.openGate).toBe("0xD40A02677136bd5F147775FC2C143d90c42A424F");
     expect(instance.sourceCommit).toMatch(/^[0-9a-f]{40}$/);
     expect(instance.openGate).not.toBeNull();
     const addresses = Object.values(instance.addresses);

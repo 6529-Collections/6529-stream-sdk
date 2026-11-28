@@ -69,7 +69,7 @@ import {
   releaseSigned,
   renouncePowers,
   sendRescuedToMuseum,
-  sepoliaR9,
+  sepoliaR10,
   setRecord,
   settleEditionSale,
   settleOrRefund,
@@ -92,13 +92,13 @@ import { allowClockDifferenceForTests, testProfile, send } from "../../src/testi
 import { art, forkOfSepolia, record } from "./anvil.js";
 
 /**
- * The rest of what a wallet can do, run on a local fork of Sepolia r9: a work by two parties
+ * The rest of what a wallet can do, run on a local fork of Sepolia r10: a work by two parties
  * with a split, a paused sale and a withdrawn bid, a refused delivery, record edits,
  * consents to a royalty change and a relicense (the network's call is made by impersonating
  * the network on the fork), finalizing, renouncing, account changes, and the Independent
  * consent and refund paths.
  */
-const instance: StreamInstance = sepoliaR9;
+const instance: StreamInstance = sepoliaR10;
 const protocol = instance.protocol;
 const fork = forkOfSepolia(8_598);
 const { publicClient } = fork;
@@ -178,11 +178,11 @@ describe("a work by two parties, and everything that can happen to it", () => {
     const proofOf = (built: typeof kept) => tree.proofOf(itemHash(protocol, built.item));
     await registerPackageThroughGate(other, instance, tree.root);
 
-    // Before anyone signs: the registry cannot be asked yet (the lead has no account), the local rules pass.
-    expect(await previewCuratedItem(publicClient, instance, { packageRoot: tree.root, item: kept.item, proof: proofOf(kept) })).toMatchObject({
-      checkedOnChain: false,
-      itemHash: itemHash(protocol, kept.item),
-    });
+    // Before anyone signs or has an account: the registry itself checks the item and answers
+    // what the sale will pay, the lead counted as the artist its first acceptance will make it.
+    const unsigned = await previewCuratedItem(publicClient, instance, { packageRoot: tree.root, item: kept.item, proof: proofOf(kept) });
+    expect(unsigned).toMatchObject({ checkedOnChain: true, itemHash: itemHash(protocol, kept.item), artistId, royaltyRate: 6_529 });
+    expect(unsigned.seller).toBe(vaultAddress(instance, kept.item.payees));
     // An item with its payees out of order is refused by name, before any signature.
     const unordered = { ...kept.item, payees: [...kept.item.payees].reverse() };
     await expect(previewCuratedItem(publicClient, instance, { packageRoot: tree.root, item: unordered, proof: [] })).rejects.toThrow(/PAYEE_ORDER/);
@@ -198,7 +198,7 @@ describe("a work by two parties, and everything that can happen to it", () => {
       profile: testProfile(collaborator.address),
       items: [paused, kept, master].map((each) => ({ item: each.item, proof: proofOf(each) })),
     });
-    // Now the registry answers: the vaults the sale will pay, and the royalty rate.
+    // After the acceptances the answer is the same.
     const previewed = await previewCuratedItem(publicClient, instance, { packageRoot: tree.root, item: kept.item, proof: proofOf(kept) });
     expect(previewed).toMatchObject({ checkedOnChain: true, artistId, royaltyRate: 6_529 });
     expect(previewed.seller).toBe((await readSplit(publicClient, instance, kept.item.payees)).wallet);
@@ -425,7 +425,7 @@ describe("Independent Stream with a collaborator", () => {
       collectionId: 1n,
       primary: { fileId: media.fileId, sha256: media.sha256 },
       recordFileId: json.fileId,
-      license: { spdxId: "CC0-1.0", textFileId: (await readWorkPage(publicClient, instance, { tokenId: 2n }, { fetchFiles: "none", fetchRecord: false })).license?.textFileId as Hex },
+      license: { spdxId: "CC0-1.0", textFileId: (await readWorkPage(publicClient, instance, { tokenId: 1n }, { fetchFiles: "none", fetchRecord: false })).license?.textFileId as Hex },
       collaborators: [collaborator.address],
       // A collaborator without an account is paid at its own address.
       payees: [

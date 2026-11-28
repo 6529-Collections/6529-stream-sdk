@@ -60,7 +60,7 @@ export interface StreamMintRequest {
  * `abi.encode(StreamMintRequest)`: the `request` of `EnglishAuction.start`, `startWithBid`
  * and `SaleStarter.start` for a curated work.
  *
- * Contract: decoded by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol).
+ * Contract: decoded by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
  */
 export function encodeStreamMintRequest(request: StreamMintRequest): Hex {
   return encodeAbiParameters(STREAM_MINT_REQUEST, [
@@ -80,7 +80,7 @@ export interface IndependentMint {
  * `abi.encode(IIndependentStream.IndependentMint)`: the `request` of `EnglishAuction.start`
  * and `startWithBid` for an Independent Stream work.
  *
- * Contract: decoded by [`IndependentStreamRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamRegistry.sol).
+ * Contract: decoded by [`IndependentStreamRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol).
  */
 export function encodeIndependentMint(mint: IndependentMint): Hex {
   return encodeAbiParameters(INDEPENDENT_MINT, [{ item: mint.item, media: mint.media, consents: mint.consents }]);
@@ -90,7 +90,7 @@ export function encodeIndependentMint(mint: IndependentMint): Hex {
  * The `data` of `UniformEditionAuction.open` for a curated edition master:
  * `abi.encode(item, packageRoot, proof)`.
  *
- * Contract: [`UniformEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/UniformEditionAuction.sol).
+ * Contract: [`UniformEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
  */
 export function encodeCuratedEditionOpen(item: PackageItem, packageRoot: Hex, proof: readonly Hex[]): Hex {
   return encodeAbiParameters([PACKAGE_ITEM_ABI, { type: "bytes32" }, { type: "bytes32[]" }], [item, packageRoot, proof]);
@@ -100,7 +100,7 @@ export function encodeCuratedEditionOpen(item: PackageItem, packageRoot: Hex, pr
  * The `data` of `IndependentEditionAuction.open` for an Independent Stream edition master:
  * `abi.encode(item)`.
  *
- * Contract: [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentEditionAuction.sol).
+ * Contract: [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentEditionAuction.sol).
  */
 export function encodeIndependentEditionOpen(item: PackageItem): Hex {
   return encodeAbiParameters([PACKAGE_ITEM_ABI], [item]);
@@ -127,7 +127,7 @@ export interface Independent721Config {
  * The `config` of `IndependentStreamDeployer.deploy` for a 1/1 contract:
  * `abi.encode(name, symbol, workFacts, streamDirectory, artistId, owner, renderer)`.
  *
- * Contract: the constructor of [`IndependentStream6529`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStream6529.sol).
+ * Contract: the constructor of [`IndependentStream6529`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStream6529.sol).
  */
 export function encodeIndependent721Config(config: Independent721Config): Hex {
   return encodeAbiParameters(
@@ -151,7 +151,7 @@ export interface IndependentEditionsConfig {
  * The `config` of `IndependentStreamDeployer.deploy` for an editions contract:
  * `abi.encode(name, symbol, master, streamDirectory, artistId, owner)`.
  *
- * Contract: the constructor of [`IndependentStreamEditions6529`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamEditions6529.sol).
+ * Contract: the constructor of [`IndependentStreamEditions6529`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamEditions6529.sol).
  */
 export function encodeIndependentEditionsConfig(config: IndependentEditionsConfig): Hex {
   return encodeAbiParameters(

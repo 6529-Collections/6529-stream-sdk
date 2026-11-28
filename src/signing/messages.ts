@@ -11,7 +11,7 @@ import type { ArtistIdentity, PartyAcceptance } from "../types.js";
  * Each signing contract uses the domain `(name, "1", chainId, itself)`. The tests check
  * every message here against digests and signatures the Solidity code produced and accepted.
  *
- * Source of the type strings: [`Typehashes.sol`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types/Typehashes.sol),
+ * Source of the type strings: [`Typehashes.sol`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/interfaces/types/Typehashes.sol),
  * and beside their code for `WorkRules`, `SplitLedger` and `StatementLog`.
  */
 
@@ -54,7 +54,7 @@ export function signingDomains(instance: StreamInstance) {
  * The proof form the contracts read a wallet's signature in: the wallet's 20 bytes followed
  * by its signature (`abi.encodePacked(wallet, signature)`).
  *
- * Contract: [`Accounts.requireSigned`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
+ * Contract: [`Accounts.requireSigned`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  */
 export function walletProof(wallet: Address, signature: Hex): Hex {
   return concat([wallet, signature]).toLowerCase() as Hex;
@@ -68,7 +68,7 @@ export function walletProof(wallet: Address, signature: Hex): Hex {
  *
  * Type: `PackageAcceptance(bytes32 packageRoot,address account,bytes32 profileId,bytes32 profileDocHash,uint64 deadline)`
  *
- * Contract: checked by [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol);
+ * Contract: checked by [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol);
  * the digest is `PackageRegistry.acceptanceDigest`.
  */
 export function packageAcceptanceTypedData(packageRegistry: SigningDomain, packageRoot: Hex, acceptance: PartyAcceptance) {
@@ -110,7 +110,7 @@ export interface MoveToStream {
  *
  * Type: `MoveToStream(bytes32 packageRoot,bytes32 itemHash,uint256 nonce,uint64 deadline)`
  *
- * Contract: checked by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol)
+ * Contract: checked by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol)
  * when a sale starts; the digest is `PackageRegistry.moveDigest`.
  */
 export function moveToStreamTypedData(packageRegistry: SigningDomain, move: MoveToStream) {
@@ -146,7 +146,7 @@ export interface PackageApproval {
  *
  * Type: `PackageApproval(bytes32 packageRoot,bytes32 evidenceHash,uint256 signerEpoch)`
  *
- * Contract: checked by [`Eip712CurationVerifier`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/Eip712CurationVerifier.sol)
+ * Contract: checked by [`Eip712CurationVerifier`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/Eip712CurationVerifier.sol)
  * for `PackageRegistry.registerPackage`; the digest is `approvalDigest`. The attestation the
  * registry takes is `abi.encode(signer, signature)`.
  */
@@ -173,7 +173,7 @@ export function packageApprovalTypedData(curationVerifier: SigningDomain, approv
  *
  * Type: `ArtistRegistration(address account,bytes32 profileId,bytes32 profileDocHash,uint64 deadline)`
  *
- * Contract: checked by [`Accounts.registerIndependent`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol),
+ * Contract: checked by [`Accounts.registerIndependent`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol),
  * called from `IndependentStreamRegistry.register`; the digest is `Accounts.registrationDigest`.
  */
 export function artistRegistrationTypedData(accounts: SigningDomain, registration: PartyAcceptance) {
@@ -206,7 +206,7 @@ export function artistRegistrationTypedData(accounts: SigningDomain, registratio
  *
  * Type: `Consent(address subject,bytes32 what)`
  *
- * Contract: checked by [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol),
+ * Contract: checked by [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol),
  * where `subject` is the calling contract; the digest is `Accounts.consentDigest`.
  */
 export function consentTypedData(accounts: SigningDomain, consent: { readonly subject: Address; readonly what: Hex }) {
@@ -228,7 +228,7 @@ export function consentTypedData(accounts: SigningDomain, consent: { readonly su
  *
  * Type: `IdentityChange(uint256 artistId,address root,address payout,bytes32 profileId,bytes32 profileDocHash,uint256 nonce,uint64 deadline)`
  *
- * Contract: checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol)
+ * Contract: checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol)
  * when the change is staged; the digest is `Accounts.changeDigest`. `nonce` is
  * `Accounts.changeNonce(artistId)`.
  */
@@ -267,7 +267,7 @@ export function identityChangeTypedData(
  *
  * Type: `ReplacementAcceptance(uint256 artistId,address root,address payout,bytes32 profileId,bytes32 profileDocHash,bytes32 evidenceHash,uint64 deadline)`
  *
- * Contract: checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol);
+ * Contract: checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol);
  * the digest is `Accounts.replacementDigest`.
  */
 export function replacementAcceptanceTypedData(
@@ -318,7 +318,7 @@ export interface WorkChange {
  *
  * Type: `Relicense(address token,uint256 tokenId,bytes32 licenseKey,bytes32 textFileId,bytes32 stateHash,uint64 deadline)`
  *
- * Contract: checked by [`WorkRules.relicense`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/records/WorkRules.sol),
+ * Contract: checked by [`WorkRules.relicense`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol),
  * one signature per party, and the network makes the call.
  */
 export function relicenseTypedData(workRules: SigningDomain, change: WorkChange & { readonly licenseKey: Hex; readonly textFileId: Hex }) {
@@ -351,7 +351,7 @@ export function relicenseTypedData(workRules: SigningDomain, change: WorkChange 
  *
  * Type: `RoyaltyRateChange(address token,uint256 tokenId,uint24 rate,bytes32 stateHash,uint64 deadline)`
  *
- * Contract: checked by [`WorkRules.setRoyaltyRate`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/records/WorkRules.sol),
+ * Contract: checked by [`WorkRules.setRoyaltyRate`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol),
  * one signature per party, and the network makes the call.
  */
 export function royaltyRateChangeTypedData(workRules: SigningDomain, change: WorkChange & { readonly rate: number }) {
@@ -376,7 +376,7 @@ export function royaltyRateChangeTypedData(workRules: SigningDomain, change: Wor
  *
  * Type: `RenouncePowers(address token,uint256 tokenId,uint16 powers,bytes32 stateHash,uint64 deadline)`
  *
- * Contract: checked by [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/records/WorkRules.sol).
+ * Contract: checked by [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
  */
 export function renouncePowersTypedData(workRules: SigningDomain, change: WorkChange & { readonly powers: number }) {
   return {
@@ -421,7 +421,7 @@ export interface ReleaseAuthorization {
  *
  * Type: `ReleaseAuthorization(address wallet,address asset,uint256 payee,address account,address recipient,uint256 amount,uint256 nonce,uint256 deadline)`
  *
- * Contract: checked by [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol);
+ * Contract: checked by [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol);
  * the digest is `SplitLedger.releaseDigest`.
  */
 export function releaseAuthorizationTypedData(splitLedger: SigningDomain, authorization: ReleaseAuthorization) {
@@ -476,7 +476,7 @@ export interface Statement {
  * with `Statement(address token,uint256 id,bytes32 kind,bytes32 schema,HashRef content,string uri,bytes32 fileId,bytes32 supersedes)`
  * and `HashRef(uint16 algorithm,bytes32 digest)`.
  *
- * Contract: checked by [`StatementLog.appendSigned`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/records/StatementLog.sol);
+ * Contract: checked by [`StatementLog.appendSigned`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/StatementLog.sol);
  * the digest is `StatementLog.authorizationDigest`.
  */
 export function statementAuthorizationTypedData(

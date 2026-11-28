@@ -5,7 +5,8 @@ release, any version may change the API.
 
 ## 0.1.0 (unreleased)
 
-The first release, for the Sepolia r9 instance of 6529 Stream.
+The first release, for the Sepolia r10 instance of 6529 Stream. (It was developed against
+r9; r10 is the same contracts under their final names, and replaces it here.)
 
 - Addresses, ABIs, the protocol's strings (EIP-712 domains, hash labels, module slots) and the
   governance table, generated from the contracts repository. A chain guard on every read and
@@ -29,5 +30,9 @@ The first release, for the Sepolia r9 instance of 6529 Stream.
   (`sealedMaximum`, a ceiling and not a count) and the creator's original cap.
 - The Independent consent tag is read from the source in either form: a string inside the
   encoding (r9) or a hashed constant (later code).
+- Sepolia r10 (`sepoliaR10`) is the instance; r9 is removed. r10's signing domains and hash
+  labels say "6529 Stream", its Independent consent tag is a hashed constant, and its
+  registry checks an item in full before anyone has accepted (`previewCuratedItem` now always
+  answers from the chain). The test gate's ABI is generated like every other.
 - `instances`, `latestInstance` and `instanceFromRecord`, so a new instance needs no change
   in a consumer beyond its name.

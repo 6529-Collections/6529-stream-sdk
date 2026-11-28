@@ -11,7 +11,7 @@ This folder holds the test that produces them.
   deploys the whole test stack through the contracts repository's own integration fixtures and
   prints one value per line: `SDKVEC <path> <hex|uint|str> <value>`.
 - `../test/vectors/<instance>.json`: the collected output for one instance (today
-  [`sepolia-r9.json`](../test/vectors/sepolia-r9.json)), with the commit of the contracts
+  [`sepolia-r10.json`](../test/vectors/sepolia-r10.json)), with the commit of the contracts
   repository it came from and the SHA-256 of the test that made it.
 
 ## What counts as a vector
@@ -43,7 +43,7 @@ You need [Foundry](https://getfoundry.sh) and a checkout of the contracts reposi
 submodules, at a commit whose `src/` is the instance's source commit.
 
 ```sh
-npm run vectors -- --contracts ../6529-stream --name sepolia-r9
+npm run vectors -- --contracts ../6529-stream --name sepolia-r10
 npm test
 ```
 
@@ -64,6 +64,5 @@ When the contracts are renamed or a new instance is deployed:
 3. `npm run vectors -- --contracts <checkout> --name <instance>`, then `npm test`.
 
 The current file was produced at
-[`034b3131`](https://github.com/6529-Collections/6529-stream/commit/034b31312eea83222b65489d0dad5913bedafb50).
-The contracts under `src/` are unchanged between that commit and `355a7a71`, the commit the
-Sepolia r9 instance was deployed from.
+[`c6d49658`](https://github.com/6529-Collections/6529-stream/commit/c6d4965861907841519cf3878c9db7052424a9a0),
+the commit the Sepolia r10 instance was deployed from.

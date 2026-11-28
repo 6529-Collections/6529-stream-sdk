@@ -58,7 +58,7 @@ import {
   replacementAcceptanceTypedData,
   royaltyRateChangeTypedData,
   saleId,
-  sepoliaR9,
+  sepoliaR10,
   statementAuthorizationTypedData,
   statementSubjectKey,
   vaultAddressOf,
@@ -69,15 +69,15 @@ import {
 
 /**
  * Every hash, typed message and byte encoding of the library, checked against values the
- * Solidity code produced (test/vectors/sepolia-r9.json; see vectors/README.md for how the file
+ * Solidity code produced (test/vectors/sepolia-r10.json; see vectors/README.md for how the file
  * is made). A signed message is a vector only after the real contract accepted the signature,
  * or its digest came from the contract's own view function.
  */
 
-const vectors: any = JSON.parse(readFileSync(new URL("./vectors/sepolia-r9.json", import.meta.url), "utf8"));
+const vectors: any = JSON.parse(readFileSync(new URL("./vectors/sepolia-r10.json", import.meta.url), "utf8"));
 
 /** The instance whose contracts the vectors were produced from: its protocol strings are under test too. */
-const instance = sepoliaR9;
+const instance = sepoliaR10;
 const protocol = instance.protocol;
 const chainId = Number(vectors.env.chainId);
 type SigningContract = keyof typeof protocol.domainNames;
@@ -119,7 +119,7 @@ describe("the vectors file", () => {
 });
 
 describe("constants", () => {
-  it("match WorksHashing, SaleKind and EconomicsTypes", () => {
+  it("match StreamHashing, SaleKind and EconomicsTypes", () => {
     const c = vectors.constants;
     expect(keccak256(toBytes(protocol.labels.packageItem))).toBe(c.PACKAGE_ITEM_DOMAIN);
     expect(keccak256(toBytes(protocol.labels.media))).toBe(c.MEDIA_DOMAIN);
@@ -273,16 +273,15 @@ describe("identifiers", () => {
     expect(independentConsent(protocol, ids.independentConsentItem, 5_000)).toBe(ids.independentConsent);
   });
 
-  it("independentConsent with the tag as a hashed constant, as code after r9 has it", () => {
+  it("independentConsent: the tag is the hashed constant, one word like the other labels", () => {
     // Core.INDEPENDENT_CONSENT_DOMAIN = keccak256("6529STREAM_INDEPENDENT_CONSENT_V1"), and
     // independentConsent = keccak256(abi.encode(INDEPENDENT_CONSENT_DOMAIN, itemHash, royaltyRate)).
-    const later = { ...protocol, independentConsentTag: "bytes32" as const, labels: { ...protocol.labels, independentConsent: "6529STREAM_INDEPENDENT_CONSENT_V1" } };
+    expect(protocol.independentConsentTag).toBe("bytes32");
     const tag = "0x22fa010d48b30efa0ad886886afa983972547c8d73a243ed9c0bb0fe4c451283";
-    expect(keccak256(toBytes(later.labels.independentConsent))).toBe(tag);
-    expect(independentConsent(later, ids.independentConsentItem, 5_000)).toBe(
-      keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }, { type: "uint24" }], [tag, ids.independentConsentItem, 5_000]))
-    );
-    expect(independentConsent(later, ids.independentConsentItem, 5_000)).not.toBe(ids.independentConsent);
+    expect(keccak256(toBytes(protocol.labels.independentConsent))).toBe(tag);
+    expect(ids.independentConsent).toBe(keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }, { type: "uint24" }], [tag, ids.independentConsentItem, 5_000])));
+    // The form of the r9 code (the label as a string inside the encoding) gives another hash.
+    expect(independentConsent({ ...protocol, independentConsentTag: "string" }, ids.independentConsentItem, 5_000)).not.toBe(ids.independentConsent);
   });
 
   it("newArtistId is the address as a number", () => {

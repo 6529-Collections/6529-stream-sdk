@@ -40,8 +40,8 @@ export function gateOf(instance: StreamInstance): Address {
  *
  * Both answers come from simulating the real calls, so they hold for the block read.
  *
- * Contract: [`SepoliaOpenGate.createCollection`, `attestationOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/script/sepolia/SepoliaOpenGate.sol),
- * [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol).
+ * Contract: [`SepoliaOpenGate.createCollection`, `attestationOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/script/sepolia/SepoliaOpenGate.sol),
+ * [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
  * A TEST CONVENIENCE: with the gate open nothing is curated.
  */
 export async function readGate(client: Client, instance: StreamInstance, account: Address): Promise<{ collections: boolean; packages: boolean }> {
@@ -90,7 +90,7 @@ export async function readGate(client: Client, instance: StreamInstance, account
  * The state of a package root in the registry: not registered, approved, or revoked (also
  * when its signer's approvals were stopped).
  *
- * Contract: [`PackageRegistry.packageOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol).
+ * Contract: [`PackageRegistry.packageOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
  */
 export async function readPackageStatus(client: Client, instance: StreamInstance, packageRoot: Hex): Promise<"none" | "approved" | "revoked"> {
   await assertInstanceChain(client, instance);
@@ -109,7 +109,7 @@ export async function readPackageStatus(client: Client, instance: StreamInstance
  * an account (every later acceptance must repeat them), otherwise null, and the caller decides
  * what the new account's fields are.
  *
- * Contract: [`Accounts.artistIdOf`, `artist`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
+ * Contract: [`Accounts.artistIdOf`, `artist`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  */
 export async function readStoredProfile(
   client: Client,
@@ -131,7 +131,7 @@ export async function readStoredProfile(
  * An artist's first unused move nonce, counting up from 0. Any unused number is valid; small
  * ones share storage words, which costs the least gas.
  *
- * Contract: [`PackageRegistry.isMoveNonceUsed`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol).
+ * Contract: [`PackageRegistry.isMoveNonceUsed`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
  *
  * @throws FlowError `NO_MOVE_NONCE` when the first `limit` (default 1,024) are all used.
  */
@@ -167,7 +167,7 @@ export async function readNextMoveNonce(client: Client, instance: StreamInstance
  * once the network released it. A burned token therefore answers null here: whether the
  * content may be minted again is the contract's decision when the sale starts.
  *
- * Contract: [`Stream6529.tokenOfContent`, `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamBase.sol).
+ * Contract: [`Stream6529.tokenOfContent`, `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol).
  *
  * @throws FlowError `CONTENT_ALREADY_MINTED` when the content is minted as another item.
  */
@@ -188,7 +188,10 @@ export async function readMintedToken(client: Client, instance: StreamInstance, 
 /** What the registry answers for an item it would accept. */
 export interface ItemPreview {
   readonly itemHash: Hex;
-  /** The lead artist's account, when it exists already; null before its first acceptance. */
+  /**
+   * The lead artist's ID: its account's, or, while it has no account, the ID its first
+   * acceptance will give it (its own address as a number).
+   */
   readonly artistId: bigint | null;
   /** The vault the artist portion of the first sale will go to, and the royalty vault. */
   readonly seller: Address | null;
@@ -196,9 +199,8 @@ export interface ItemPreview {
   /** The royalty rate the work will get, out of 100,000. */
   readonly royaltyRate: number | null;
   /**
-   * True when the registry itself was asked and accepted the item. False when it could not be
-   * asked yet (the lead artist has no account until its first acceptance): then only the
-   * local rules were checked.
+   * True: the registry itself was asked and accepted the item. (An earlier instance could not
+   * be asked before the lead artist's first acceptance, and this was then false.)
    */
   readonly checkedOnChain: boolean;
 }
@@ -209,13 +211,16 @@ export interface ItemPreview {
  * then the first acceptance has stored each new party's profile for good.
  *
  * First the rules that need no chain, each named (`itemProblems`). Then the registry's own
- * dry run, which also checks the payee list against the vault rules, the license against the
- * instance's CC0 text, and that the economics give usable terms. The registry cannot be asked
- * before the lead artist has an account (it answers `InvalidLeadArtist`); the result then
- * says so. The dry run does not check that every party has accepted, nor the item's proof
- * (checked here), nor the media files: the start itself checks those.
+ * dry run, which runs every item check the start runs, with the same errors: the item rules,
+ * the party and payee rules, the license against the instance's CC0 text, and that the
+ * economics give usable terms. It answers before any party has accepted: a party without an
+ * account counts as the artist its first acceptance will make it.
  *
- * Contract: [`PackageRegistry.preview`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol).
+ * The dry run does not check that the root is approved, that every party has accepted, the
+ * item's proof (checked here), the media files, or whether the content was minted before
+ * (`readMintedToken` answers that): the start itself checks those.
+ *
+ * Contract: [`PackageRegistry.preview`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
  *
  * @throws FlowError `INVALID_INPUT`, naming the broken rule or the registry's error.
  */
@@ -246,8 +251,6 @@ export async function previewCuratedItem(
   } catch (error) {
     if (!isContractRevert(error)) throw error;
     const name = revertName(error);
-    // Every item rule is checked before the lead artist is looked up, so this answer means the item passed them.
-    if (name === "InvalidLeadArtist") return { itemHash: hash, artistId: null, seller: null, royaltyReceiver: null, royaltyRate: null, checkedOnChain: false };
     throw new FlowError("INVALID_INPUT", `The package registry refuses this item${name ? ` (${name})` : ""}. Nobody should sign for it as it is.`);
   }
 }
@@ -269,9 +272,9 @@ export interface ListingPlan {
  * What listing `token` will record: which template deployed it, its partner, and the network
  * share the listing fixes. Show `feeShare` to the artist: the consent they sign names it.
  *
- * Contract: [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamDeployer.sol),
- * [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamEditions6529.sol),
- * [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/EconomicsResolver.sol).
+ * Contract: [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamDeployer.sol),
+ * [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamEditions6529.sol),
+ * [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/EconomicsResolver.sol).
  */
 export async function readListingPlan(client: Client, instance: StreamInstance, token: Address): Promise<ListingPlan> {
   await assertInstanceChain(client, instance);
@@ -300,7 +303,7 @@ export async function readListingPlan(client: Client, instance: StreamInstance, 
 /**
  * Whether a file is registered in the content store.
  *
- * Contract: [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol),
+ * Contract: [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol),
  * which reverts for an unknown file.
  */
 export async function isFileRegistered(client: Client, instance: StreamInstance, fileId: Hex): Promise<boolean> {

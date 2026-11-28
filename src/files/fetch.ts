@@ -81,7 +81,7 @@ const IPFS_URI = /^ipfs:\/\/(baf(?:krei|ybei)[a-z2-7]{52})$/;
  * file ID. Whether that file ID belongs to a given work is another question, answered by
  * whoever supplied it (for a work: the token contract, through your RPC).
  *
- * Contract: [`ContentStore.fileInfo`, `chunkHash`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol).
+ * Contract: [`ContentStore.fileInfo`, `chunkHash`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
  */
 export async function readManifest(client: Client, instance: StreamInstance, fileId: Hex): Promise<ChainManifest> {
   await assertInstanceChain(client, instance);
@@ -181,8 +181,8 @@ function reason(error: unknown): string {
  * what was tried. Bytes that do not match the file ID are never returned. The default
  * gateways are public services: they see the address of whoever fetches.
  *
- * Contract: [`ContentStore.readChunk`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol);
- * locators from [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/stream/WorkDelivery.sol).
+ * Contract: [`ContentStore.readChunk`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol);
+ * locators from [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/stream/WorkDelivery.sol).
  */
 export async function fetchFile(client: Client, instance: StreamInstance, fileId: Hex, options: FetchFileOptions = {}): Promise<VerifiedFile> {
   const manifest = await readManifest(client, instance, fileId);
@@ -248,7 +248,7 @@ export async function fetchWorkFile(
  * verified like any file, then parsed. The fields are whatever the artist wrote: treat them
  * as untrusted text.
  *
- * Contract: `factsOf(token, tokenId).recordFileId` in [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamWorkFacts6529.sol).
+ * Contract: `factsOf(token, tokenId).recordFileId` in [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamWorkFacts6529.sol).
  */
 export async function fetchRecord(client: Client, instance: StreamInstance, recordFileId: Hex, options: FetchFileOptions = {}): Promise<unknown> {
   // A record is at most 12,288 bytes (`Limits.MAX_RECORD_BYTES`); a caller's larger limit for media does not apply.
