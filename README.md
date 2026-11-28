@@ -125,6 +125,7 @@ and never typed by hand.
   and the library hard-codes none of them. If a later instance is built from source that
   spells them differently, generating it picks that up, and the tests compare each domain with
   what the deployed contract reports about itself.
+- **Every deployed contract and its source** (`instance.contracts`, `contractAt(instance, address)`): the address, the Solidity contract and its source file at `sourceCommit`, with a URL. A page can link every fact and action to the code without keeping its own list.
 - **The governance table** (`instance.governance`): roles, their holders at genesis, the role
   and wait of every governed function, the settings.
 - **The chain guard.** Every read and every action checks that the client is on the instance's
@@ -220,11 +221,12 @@ Two rules the library keeps, and asks of its users:
 | `parseRecord` | The known keys of a descriptive record, typed |
 | `readEdition` | The edition of a master: copies minted, the cap, whether it is sealed, a holder's balance |
 | `readSplit`, `readVault`, `readRoyaltyVault`, `readRoyalty` | The seller vault and what each payee can release; any vault by address; the royalty vault; a royalty for a price |
+| `readEscrow`, `readNetworkVaults` | What the revenue escrow holds for an account; the network's fee vault and museum vault |
 | `readSale`, `readSaleHistory` | The 1/1 auction: state, top bid, end time, minimum bid; its bids and settlement |
 | `readEditionSale`, `readEditionBid`, `readEditionBids` | The edition auction: status, ladder, units per step, end times, result; bids and outcomes |
 | `readWorkState` | A work's changeable state, its state hash, renounced powers, a pending finalize notice |
 | `readStatements` | The statements made about a token or a package |
-| `readArtistId`, `readAccountOf`, `readAccount`, `readIsWallet`, `readPendingChange`, `readClaimable` | Accounts, and the ETH an account can withdraw |
+| `readArtistId`, `readAccountOf`, `readAccount`, `readIsWallet`, `readPendingChange`, `readIsConsolidated`, `readClaimable` | Accounts, consolidated wallets, and the ETH an account can withdraw |
 | `readCollections`, `readGate`, `readPackageStatus`, `previewCuratedItem`, `readListingPlan`, `readMintedToken` | What a creation flow checks before it signs or sends |
 | `readNetwork` | How the instance is governed (section 6) |
 
@@ -264,10 +266,10 @@ sends it and waits for the receipt. Steps that are done already send nothing and
 | Independent Stream | `deployIndependentContract`, `deployIndependentEditions`, `listIndependentContract`, `approveIndependentItem`, `signIndependentConsent`, `startIndependentSale`, `openIndependentEditionSale`, `openRecord` |
 | The 1/1 sale | `placeBid`, `settleSale`, `claimAuctionCredit`, `claimDelivery`, `restartSale`, `settleOrRefund`, `withdrawBid`, `sendRescuedToMuseum` |
 | The edition sale | `bidEdition`, `raiseEditionBid`, `settleEditionSale`, `claimEditionBid`, `claimEditionBidFor`, `claimEditionCredit`, `abandonEditionSale` |
-| The vaults | `releaseFromVault`, `releaseFromVaultTo`, `collectRoyalties` |
+| The vaults | `releaseFromVault`, `releaseFromVaultTo`, `collectRoyalties`, `claimMany` (batch, through the claim router), `signReleaseAuthorization` and `releaseSigned` (a payee lets someone else send its share), `flushEscrow`, `expireEscrow`, `forwardVault` |
 | A work's record | `setRecord`, `finalizeRecord`, `addLocator` |
 | Changes that need every party | `signRelicenseConsent`, `signRoyaltyRateConsent` (the network then makes the call), `signRenounce`, `renouncePowers` |
-| Accounts | `stageIdentityChange`, `executeIdentityChange`, `cancelIdentityChange` |
+| Accounts | `stageIdentityChange`, `executeIdentityChange`, `cancelIdentityChange` (also contests a replacement), `signReplacementAcceptance` (the new root accepts a replacement by the network) |
 
 A complete, runnable curated flow (store the files, register, accept, start, publish the
 record) is in [`examples/wallet.ts`](examples/wallet.ts), in the `create` command. Works by

@@ -17,6 +17,14 @@ export interface StreamInstance {
   /** The deployment record in 6529-stream, and the commit it was read at. */
   readonly record: string;
   readonly recordCommit: string;
+  /** The 6529 delegation contract the accounts module reads consolidations from. */
+  readonly delegation: Address;
+  /**
+   * Every contract of the deployment by its name in the deployment record: its address, the
+   * Solidity contract it is an instance of, and the source file at `sourceCommit`. Use it to
+   * link a fact or an action to the code (`sourceUrl`), or an address to its name.
+   */
+  readonly contracts: Readonly<Record<string, DeployedContract>>;
   /** The account that governs the instance: on a test instance, a throwaway multisig. */
   readonly network: Address;
   readonly addresses: StreamAddresses;
@@ -29,6 +37,30 @@ export interface StreamInstance {
   readonly protocol: StreamProtocol;
   /** Who may call what, as the instance's genesis file sets it. Read the live state with `readNetwork`. */
   readonly governance: StreamGovernance;
+}
+
+/** One deployed contract of an instance. */
+export interface DeployedContract {
+  readonly address: Address;
+  /** The Solidity contract, for example `GovernedVault` for the record's `MuseumVault`. */
+  readonly contract: string;
+  /** The source file in the contracts repository, and its URL at the instance's `sourceCommit`. */
+  readonly source: string;
+  readonly sourceUrl: string;
+  readonly deployedInBlock: number;
+  readonly codeHash: string;
+}
+
+/**
+ * The deployed contract at `address`, with its record name, or null. For a page that shows an
+ * address and wants to say what it is and link its source.
+ */
+export function contractAt(instance: StreamInstance, address: Address): (DeployedContract & { readonly name: string }) | null {
+  const wanted = address.toLowerCase();
+  for (const [name, entry] of Object.entries(instance.contracts)) {
+    if (entry.address.toLowerCase() === wanted) return { name, ...entry };
+  }
+  return null;
 }
 
 /** The governance table of an instance at genesis: roles, holders, governed functions, settings. */
@@ -102,6 +134,14 @@ export interface StreamProtocol {
 }
 
 export interface StreamAddresses {
+  /** `ClaimRouter`: batch claims across vaults. */
+  readonly claimRouter: Address;
+  /** `ConsolidationAdapter`: answers whether a wallet is consolidated with a root. */
+  readonly consolidationAdapter: Address;
+  /** The network's fee vault (a `GovernedVault`, recorded as `FeeRecipientVault`). */
+  readonly feeVault: Address;
+  /** `RevenueEscrow`: holds a payment that could not be delivered, until someone flushes it. */
+  readonly revenueEscrow: Address;
   /** The access manager (an OpenZeppelin `AccessManager`): who may call each governed function, and after what wait. */
   readonly accessManager: Address;
   readonly accounts: Address;

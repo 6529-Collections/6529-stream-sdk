@@ -13,10 +13,16 @@ export const sepoliaR9 = {
   /** The deployment record, and the commit it was read at. */
   record: "deployments/11155111/core-1795840548.json",
   recordCommit: "034b31312eea83222b65489d0dad5913bedafb50",
+  /** The 6529 delegation contract the instance reads consolidations from. */
+  delegation: "0x8f86c644f845A077999939C69Bc787662377d915",
   /** The account that governs the instance (on a test instance, a throwaway multisig). */
   network: "0x54a769fe591c3F47CF83d30b69e576497CE34454",
   addresses: {
     accounts: "0x509108946499fc8aA1c3B7A8341C16ac5e7079a3",
+    claimRouter: "0xeA85c6143d5fCd3EBcee57E7b5B7ae63F351bc86",
+    consolidationAdapter: "0x2b77486483897A6acEaee9B904B92995A7c63714",
+    feeVault: "0xEBb38ceEEb8000e81eBAc189B0C223336454ADDe",
+    revenueEscrow: "0xD2b3bDb1A8E540E40911a72e7E891A1Fc9027aF1",
     contentStore: "0xA23b2382Fd18A579E2e42D6c0Cf0EE34DFC27a6F",
     curationVerifier: "0xc7c7493D670C810a6cc16D784BCf5Bf69A387686",
     economics: "0xDF35955c8Adcb3bCfb56E6e240e2a6056613cC0C",
@@ -104,6 +110,289 @@ export const sepoliaR9 = {
       "independentListing": "6529WORKS_INDEPENDENT_LISTING_V1",
       "workState": "6529WORKS_WORK_STATE_V2",
       "independentConsent": "6529WORKS_INDEPENDENT_CONSENT_V1"
+    }
+  },
+  /** Every deployed contract by its name in the record: address, Solidity contract and source file at `sourceCommit`. */
+  contracts: {
+    "Accounts": {
+      "address": "0x509108946499fc8aA1c3B7A8341C16ac5e7079a3",
+      "contract": "Accounts",
+      "source": "src/identity/Accounts.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/identity/Accounts.sol",
+      "deployedInBlock": 12227850,
+      "codeHash": "0xa5198f566cb6e508cae0fa9093392ec6b0fb717db007a44876602cc21aebb5fe"
+    },
+    "AssetAllowlist": {
+      "address": "0x189C912974b8b3A63B538950c100694790573bF1",
+      "contract": "AssetAllowlist",
+      "source": "src/economics/AssetAllowlist.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/economics/AssetAllowlist.sol",
+      "deployedInBlock": 12227851,
+      "codeHash": "0xe6c0751dcf7d31055d74467af65d56237870c4c95aa115090cc4b769b4320927"
+    },
+    "ClaimRouter": {
+      "address": "0xeA85c6143d5fCd3EBcee57E7b5B7ae63F351bc86",
+      "contract": "ClaimRouter",
+      "source": "src/economics/ClaimRouter.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/economics/ClaimRouter.sol",
+      "deployedInBlock": 12227845,
+      "codeHash": "0xf0ae4dbd938eb2fe010378bbe99d3b751b542d0f7cb1039ed53cbee31f7565f2"
+    },
+    "ConsolidationAdapter": {
+      "address": "0x2b77486483897A6acEaee9B904B92995A7c63714",
+      "contract": "ConsolidationAdapter",
+      "source": "src/identity/ConsolidationAdapter.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/identity/ConsolidationAdapter.sol",
+      "deployedInBlock": 12227849,
+      "codeHash": "0xac30bd22d422a6e9ba5958481e1c772b940da1b03718ec933ccdcc43e505998c"
+    },
+    "ContentStore": {
+      "address": "0xA23b2382Fd18A579E2e42D6c0Cf0EE34DFC27a6F",
+      "contract": "ContentStore",
+      "source": "src/content/ContentStore.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/content/ContentStore.sol",
+      "deployedInBlock": 12227837,
+      "codeHash": "0x5011e3cab7ead62a4e4c259d6209899fcd3593980a3e87d7d40fc500d8d6f4cd"
+    },
+    "CoreFactory": {
+      "address": "0xfCa93975b731a6261c203511301D943098df55a8",
+      "contract": "CoreFactory",
+      "source": "script/CoreFactory.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/script/CoreFactory.sol",
+      "deployedInBlock": 12227835,
+      "codeHash": "0x7643371fd44db241aa1f16e607e03b15757133610b9d08e8bb25fc197394b6a9"
+    },
+    "CurationVerifier": {
+      "address": "0xc7c7493D670C810a6cc16D784BCf5Bf69A387686",
+      "contract": "Eip712CurationVerifier",
+      "source": "src/curation/Eip712CurationVerifier.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/curation/Eip712CurationVerifier.sol",
+      "deployedInBlock": 12227853,
+      "codeHash": "0x67e63ab5e38ae3e8c5f5a00fa015be27f55696d1aeb409c927b6fc27856ce0c4"
+    },
+    "DependencyRegistry": {
+      "address": "0xAAaE1B829f85831b3c70D595D0CbEE7c11197849",
+      "contract": "DependencyRegistry",
+      "source": "src/content/DependencyRegistry.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/content/DependencyRegistry.sol",
+      "deployedInBlock": 12227857,
+      "codeHash": "0xa072b9bcebc7a4be4c1781f0704b3f851c92cff76b0065e035fe477e0e3f951d"
+    },
+    "EconomicsResolver": {
+      "address": "0xDF35955c8Adcb3bCfb56E6e240e2a6056613cC0C",
+      "contract": "EconomicsResolver",
+      "source": "src/economics/EconomicsResolver.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/economics/EconomicsResolver.sol",
+      "deployedInBlock": 12227852,
+      "codeHash": "0x72ee4ec240ad1ac714803520c59924ac89eb16cb8f253f91c4bf5643a4921ae2"
+    },
+    "EnglishAuction": {
+      "address": "0x7fEe60049548c6d89c0053D220eF1f631B0c76cF",
+      "contract": "EnglishAuction",
+      "source": "src/sales/EnglishAuction.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/sales/EnglishAuction.sol",
+      "deployedInBlock": 12227862,
+      "codeHash": "0x78e33fd3b04d887d4afb3e0ec8c5764f1da023d58c9d0e486e46cf69127e5960"
+    },
+    "EntropyModule": {
+      "address": "0x3B026A28ecF70168015Ff1EBAc782864463214a5",
+      "contract": "VrfEntropyModule",
+      "source": "src/entropy/VrfEntropyModule.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/entropy/VrfEntropyModule.sol",
+      "deployedInBlock": 12227855,
+      "codeHash": "0xfc3eb0cba4cb7429e8b000dbc0934a082846b8049b0d0f55f4c7b3edca60fa5c"
+    },
+    "FeeRecipientVault": {
+      "address": "0xEBb38ceEEb8000e81eBAc189B0C223336454ADDe",
+      "contract": "GovernedVault",
+      "source": "src/economics/GovernedVault.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/economics/GovernedVault.sol",
+      "deployedInBlock": 12227842,
+      "codeHash": "0xfda4a7035ac880770769f9ff67e0cacbea9452469361de25dee7c3cd2ea6c233"
+    },
+    "GovernanceConfigurator": {
+      "address": "0x1c1f5DbC739Bc56baB157cF010788dF9be304A3b",
+      "contract": "GovernanceConfigurator",
+      "source": "src/governance/GovernanceConfigurator.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/governance/GovernanceConfigurator.sol",
+      "deployedInBlock": 12227836,
+      "codeHash": "0xc81b146507317d3d4f1f55c408b5206b8e9b03716fbdc27f7b027ceab80d1f57"
+    },
+    "IndependentEditionAuction": {
+      "address": "0x38AA3873B8D55D5D88178f1aC9D748497cC5Ebe8",
+      "contract": "IndependentEditionAuction",
+      "source": "src/independent/IndependentEditionAuction.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/independent/IndependentEditionAuction.sol",
+      "deployedInBlock": 12227869,
+      "codeHash": "0x647b9c2495c003726015585b0268494aea0c15b58196d8efb9f47c11dd809153"
+    },
+    "IndependentEditionAuctionLens": {
+      "address": "0x6f4752C305C64dA5588F2FC07269212651B2F56c",
+      "contract": "IndependentEditionAuctionLens",
+      "source": "src/independent/IndependentEditionAuctionLens.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/independent/IndependentEditionAuctionLens.sol",
+      "deployedInBlock": 12227868,
+      "codeHash": "0x1cf57510f2ad5dcbca1f9d87c48b1ab30abdb68fbb46ecf72a0b70cac25a054f"
+    },
+    "IndependentStream721Deployer": {
+      "address": "0xC6Ed895d3F97868Df97fD91f03DC099c525BC90B",
+      "contract": "IndependentStreamDeployer",
+      "source": "src/independent/IndependentStreamDeployer.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/independent/IndependentStreamDeployer.sol",
+      "deployedInBlock": 12227866,
+      "codeHash": "0x6a95c2c8be2d6883d3e884830210dae7aeca542f0f705beb0e63c751a6805578"
+    },
+    "IndependentStreamEditionsDeployer": {
+      "address": "0x4b604Be4f0781b1ABe151DD38492E890fd78a42C",
+      "contract": "IndependentStreamDeployer",
+      "source": "src/independent/IndependentStreamDeployer.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/independent/IndependentStreamDeployer.sol",
+      "deployedInBlock": 12227867,
+      "codeHash": "0x6a95c2c8be2d6883d3e884830210dae7aeca542f0f705beb0e63c751a6805578"
+    },
+    "IndependentStreamRegistry": {
+      "address": "0xef1320be5d3968Fc2B2cd9eFc04dEeD478d23fD6",
+      "contract": "IndependentStreamRegistry",
+      "source": "src/independent/IndependentStreamRegistry.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/independent/IndependentStreamRegistry.sol",
+      "deployedInBlock": 12227865,
+      "codeHash": "0x9896011221384497bbd6fe7e3c007621eb5c3e54a7acc474241c7a45e969891d"
+    },
+    "MuseumVault": {
+      "address": "0x9c666FbA44650cC934b5Cb2cd352dDd79b5DD1fd",
+      "contract": "GovernedVault",
+      "source": "src/economics/GovernedVault.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/economics/GovernedVault.sol",
+      "deployedInBlock": 12227843,
+      "codeHash": "0xfda4a7035ac880770769f9ff67e0cacbea9452469361de25dee7c3cd2ea6c233"
+    },
+    "PackageRegistry": {
+      "address": "0x192e6D3fDb17Da0E8B7e0b473d6A7DEBEe1f63e6",
+      "contract": "PackageRegistry",
+      "source": "src/curation/PackageRegistry.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/curation/PackageRegistry.sol",
+      "deployedInBlock": 12227854,
+      "codeHash": "0x24547499ce3fa5607f227ee372e857bdf88d95af993af6859ad7cd8f5be970bc"
+    },
+    "Renderer": {
+      "address": "0x203b5BD6F112FD242fB7cA578c8C45F145c8B545",
+      "contract": "Renderer",
+      "source": "src/content/Renderer.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/content/Renderer.sol",
+      "deployedInBlock": 12227858,
+      "codeHash": "0x98fb42b0cea69cb5bca179d34f66d2e38a5a3885418106b356e33ad4023243da"
+    },
+    "RevenueEscrow": {
+      "address": "0xD2b3bDb1A8E540E40911a72e7E891A1Fc9027aF1",
+      "contract": "RevenueEscrow",
+      "source": "src/economics/RevenueEscrow.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/economics/RevenueEscrow.sol",
+      "deployedInBlock": 12227846,
+      "codeHash": "0xd16e3f4ebfee8d3239a3b51a36e225579374ff074b54e901e1737a721cb96257"
+    },
+    "SaleStarter": {
+      "address": "0x46E308c970C6848e0aD1EF61867A6B46cFFb2c57",
+      "contract": "SaleStarter",
+      "source": "src/sales/SaleStarter.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/sales/SaleStarter.sol",
+      "deployedInBlock": 12227870,
+      "codeHash": "0x4b4008b0d61f23fcda907f340746924fd58987966549e9375a281c6f08fd3b15"
+    },
+    "SplitFactory": {
+      "address": "0x408a9082956Bc5A0E225Ff020F59c53161915a09",
+      "contract": "SplitLedger",
+      "source": "src/economics/SplitLedger.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/economics/SplitLedger.sol",
+      "deployedInBlock": 12227844,
+      "codeHash": "0x41b9aa12b0e39b0c9efd8bc824074712a49ce96ebe59550019f31135842537b6"
+    },
+    "StatementLog": {
+      "address": "0xcA0b33B5879344Aeb15840c18C9a99a5dA350BcA",
+      "contract": "StatementLog",
+      "source": "src/records/StatementLog.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/records/StatementLog.sol",
+      "deployedInBlock": 12227856,
+      "codeHash": "0x014684c17c0958962baef01ca422bf0e9d65142fa3da688cf2f39713183dd7d0"
+    },
+    "Stream6529": {
+      "address": "0xdbc691bb75C5477d2cdCF2c441219D31b32A8dd9",
+      "contract": "Stream6529",
+      "source": "src/core/Stream6529.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/core/Stream6529.sol",
+      "deployedInBlock": 12227847,
+      "codeHash": "0x913e391732502a00df7da098e06bcc59a8d3805c2a801818ff62af6fc4998293"
+    },
+    "StreamDirectory6529": {
+      "address": "0x6EA81164A6b1F3D56ED996aeAAAA9Bb178Caf367",
+      "contract": "StreamDirectory6529",
+      "source": "src/core/StreamDirectory6529.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/core/StreamDirectory6529.sol",
+      "deployedInBlock": 12227841,
+      "codeHash": "0x209c201ae759c4a703337303cec98cc56845426674d9db429f7889bf30a13994"
+    },
+    "StreamEditions6529": {
+      "address": "0x1e6681a0BE89179a39ae64e89082894FDd05A169",
+      "contract": "StreamEditions6529",
+      "source": "src/core/StreamEditions6529.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/core/StreamEditions6529.sol",
+      "deployedInBlock": 12227848,
+      "codeHash": "0x28b63dc05e812679f2476df259eefeaecef890525d6103e7674a7401fe487358"
+    },
+    "StreamTerms": {
+      "address": "0xcCC6060A2aBCD600fDE9EA84F096778FaDd73b0D",
+      "contract": "StreamTerms",
+      "source": "src/terms/StreamTerms.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/terms/StreamTerms.sol",
+      "deployedInBlock": 12227861,
+      "codeHash": "0x8e365d48870df63b15cfd5ef802f8faa3826dcde1a00ef882250d45ec9594f2e"
+    },
+    "StreamWorkFacts6529": {
+      "address": "0x145841212F20CBb7b527aceb7bD8d1f4A93628A0",
+      "contract": "StreamWorkFacts6529",
+      "source": "src/core/StreamWorkFacts6529.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/core/StreamWorkFacts6529.sol",
+      "deployedInBlock": 12227840,
+      "codeHash": "0xacf914809e8f19c754f6e316d9d34a2fecfc80a5fe7f833ccb27120abf0e94b8"
+    },
+    "UniformEditionAuction": {
+      "address": "0xf18b767E96DC557cf272e472C1202432a887F9e8",
+      "contract": "UniformEditionAuction",
+      "source": "src/sales/UniformEditionAuction.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/sales/UniformEditionAuction.sol",
+      "deployedInBlock": 12227864,
+      "codeHash": "0x5d0a4d34e77f2b02ffc96d2cfdb12b219a12e714880e9c63f0902d6f9d51eb12"
+    },
+    "UniformEditionAuctionLens": {
+      "address": "0xA2202156a7eE778B5405AABa14D5cAa8d41D2250",
+      "contract": "UniformEditionAuctionLens",
+      "source": "src/sales/UniformEditionAuctionLens.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/sales/UniformEditionAuctionLens.sol",
+      "deployedInBlock": 12227863,
+      "codeHash": "0x5cd12ee4cde28873bcb563f02db9c70b96d7dba3bd5f2573661768946fbcc4fb"
+    },
+    "WorkDelivery": {
+      "address": "0xbCD628092e49564F2607a6F6826D67a6f6f2D328",
+      "contract": "WorkDelivery",
+      "source": "src/stream/WorkDelivery.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/stream/WorkDelivery.sol",
+      "deployedInBlock": 12227860,
+      "codeHash": "0x8262d710f6658fd578254de46fec7b25fcc573709584a311a1b253c02560c733"
+    },
+    "WorkRules": {
+      "address": "0x9a7a92144200f589bCDDF35F2d6acfD63E92b8af",
+      "contract": "WorkRules",
+      "source": "src/records/WorkRules.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/records/WorkRules.sol",
+      "deployedInBlock": 12227859,
+      "codeHash": "0xf416d515b4d4391f1f54f76eb5ad43c7377a5208f818c0b8151d513637fb3a09"
+    },
+    "WorksAccessManager": {
+      "address": "0x60A2C59b68d39738d14345E4326B87BD6C7ca920",
+      "contract": "WorksAccessManager",
+      "source": "src/governance/WorksAccessManager.sol",
+      "sourceUrl": "https://github.com/6529-Collections/6529-stream/blob/355a7a71da2dc68b05434bd5c734789eabf4c056/src/governance/WorksAccessManager.sol",
+      "deployedInBlock": 12227836,
+      "codeHash": "0x27ceaaaca124abf9af2759afe33c2c262c292e6683d06c84146b5491837495ad"
     }
   },
   /** Who may call what, as the genesis file (config/sepolia-r9/genesis.json) sets it. */

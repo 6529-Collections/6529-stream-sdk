@@ -2,6 +2,8 @@
 import { encodeFunctionData, keccak256, parseEther, toBytes, zeroAddress, type Abi, type Address, type Hex } from "viem";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
+import { accountsAbi } from "../../src/generated/abis/Accounts.js";
+import { revenueEscrowAbi } from "../../src/generated/abis/RevenueEscrow.js";
 import { accessManagerAbi } from "../../src/generated/abis/AccessManager.js";
 import { englishAuctionAbi } from "../../src/generated/abis/EnglishAuction.js";
 import { stream6529Abi } from "../../src/generated/abis/Stream6529.js";
@@ -16,14 +18,19 @@ import {
   placeBid,
   bidEdition,
   buildItem,
+  cancelIdentityChange,
   claimAuctionCredit,
   claimDelivery,
   claimEditionBidFor,
   claimEditionCredit,
+  claimMany,
   collectRoyalties,
   createCollectionThroughGate,
   deployIndependentContract,
   executeIdentityChange,
+  expireEscrow,
+  flushEscrow,
+  forwardVault,
   finalizeRecord,
   itemHash,
   listIndependentContract,
@@ -37,6 +44,9 @@ import {
   readArtistId,
   readCc0TextFileId,
   readClaimable,
+  readEscrow,
+  readIsConsolidated,
+  readNetworkVaults,
   readListingPlan,
   readNetwork,
   readPendingChange,
@@ -50,6 +60,7 @@ import {
   registerPackageThroughGate,
   releaseFromVault,
   releaseFromVaultTo,
+  releaseSigned,
   renouncePowers,
   sendRescuedToMuseum,
   sepoliaR9,
@@ -58,7 +69,9 @@ import {
   settleOrRefund,
   settleSale,
   signIndependentConsent,
+  signReleaseAuthorization,
   signRelicenseConsent,
+  signReplacementAcceptance,
   signRenounce,
   signRoyaltyRateConsent,
   stageIdentityChange,
@@ -226,6 +239,22 @@ describe("a work by two parties, and everything that can happen to it", () => {
       collaboratorPart.releasable
     );
 
+    // --- The network's share of the sale sits in the fee vault; anyone forwards it to its destination.
+    const fee = (await readNetworkVaults(publicClient, instance)).find((vault) => vault.vault === "fee");
+    if (!fee) throw new Error("the instance has a fee vault");
+    expect(fee.balance).toBeGreaterThan(0n);
+    const destinationBefore = await publicClient.getBalance({ address: fee.destination });
+    await forwardVault(other, instance, { vault: "fee", amount: fee.balance });
+    expect((await publicClient.getBalance({ address: fee.destination })) - destinationBefore).toBe(fee.balance);
+
+    // --- The escrow: a payment that could not be delivered waits there; anyone flushes it to its wallet.
+    const escrowed = fork.wallet().address;
+    await send(other, instance, { address: instance.addresses.revenueEscrow, abi: revenueEscrowAbi, functionName: "depositETH", args: [escrowed], value: parseEther("0.2") });
+    expect(await readEscrow(publicClient, instance, escrowed)).toMatchObject({ owed: parseEther("0.2"), expirableNow: 0n });
+    await expect(expireEscrow(other, instance, { wallet: escrowed })).rejects.toThrow();
+    expect((await flushEscrow(other, instance, { wallet: escrowed })).amount).toBe(parseEther("0.2"));
+    expect(await publicClient.getBalance({ address: escrowed })).toBe(parseEther("0.2"));
+
     // --- Royalties: a marketplace pays the royalty vault; anyone moves the seller vault's part on.
     const royaltyVault = await readRoyaltyVault(publicClient, instance, ref);
     expect(royaltyVault.receiver).not.toBe(split.wallet);
@@ -239,6 +268,13 @@ describe("a work by two parties, and everything that can happen to it", () => {
     const afterRoyalty = await readSplit(publicClient, instance, kept.item.payees);
     expect(afterRoyalty.payees.reduce((sum, payee) => sum + payee.releasable, 0n)).toBe(waiting);
     expect((await releaseFromVault(collaborator, instance, { payees: kept.item.payees, index: collaboratorPart.index })).amount).toBe((waiting * 3n) / 10n);
+
+    // --- The artist signs a release of its royalty share to another address; someone else sends it.
+    const beforeSigned = await publicClient.getBalance({ address: bidder.address });
+    const signedRelease = await signReleaseAuthorization(artist, instance, { payees: kept.item.payees, index: artistPart.index, recipient: bidder.address, nonce: 1n });
+    await releaseSigned(other, instance, signedRelease);
+    expect((await publicClient.getBalance({ address: bidder.address })) - beforeSigned).toBe((waiting * 7n) / 10n);
+    await expect(releaseSigned(other, instance, signedRelease)).rejects.toThrow();
 
     // --- An edition action refuses an auction address that is not the instance's.
     await expect(claimEditionCredit(bidder, instance, { auction: other.address })).rejects.toMatchObject({ code: "INVALID_INPUT" });
@@ -334,6 +370,17 @@ describe("a work by two parties, and everything that can happen to it", () => {
     await executeIdentityChange(other, instance, artistId);
     expect(await readAccount(publicClient, instance, artistId)).toMatchObject({ payoutAddress: payout, identity: { root: artist.address } });
     expect(await readPendingChange(publicClient, instance, artistId)).toBeNull();
+
+    // --- The network replaces the root: the new root signs its acceptance, and a wallet of the account contests.
+    const newRoot = fork.wallet();
+    const next = { root: newRoot.address, payout: newRoot.address, profileId: testProfile(artist.address).profileId, profileDocHash: testProfile(artist.address).profileDocHash };
+    await expect(signReplacementAcceptance(other, instance, { artistId, next, evidenceHash: keccak256(toBytes("evidence")) })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    const acceptance = await signReplacementAcceptance(newRoot, instance, { artistId, next, evidenceHash: keccak256(toBytes("evidence")) });
+    await govern("Accounts", instance.addresses.accounts, accountsAbi, "stageReplacement", [artistId, next, keccak256(toBytes("evidence")), acceptance.deadline, acceptance.signature]);
+    expect(await readPendingChange(publicClient, instance, artistId)).toMatchObject({ kind: "replacement", next: { root: newRoot.address }, contestedAt: 0 });
+    expect(await readIsConsolidated(publicClient, instance, artist.address, newRoot.address)).toBe(false);
+    await cancelIdentityChange(artist, instance, artistId);
+    expect((await readPendingChange(publicClient, instance, artistId))?.contestedAt).toBeGreaterThan(0);
   });
 });
 
@@ -392,6 +439,13 @@ describe("Independent Stream with a collaborator", () => {
     const split = await readSplit(publicClient, instance, built.item.payees);
     expect(split.payees.map((payee) => payee.share)).toEqual([20_000, 80_000]);
     expect(split.payees.every((payee) => payee.releasable > 0n)).toBe(true);
+    // The collaborator, a payee at a fixed address, is paid by anyone through the claim router.
+    const fixed = split.payees.find((payee) => payee.artistId === 0n);
+    if (!fixed) throw new Error("the collaborator is a fixed payee");
+    const collaboratorBefore = await publicClient.getBalance({ address: collaborator.address });
+    await expect(claimMany(bidder, instance, { claims: [{ payees: built.item.payees, index: 1 - fixed.index }] })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await claimMany(bidder, instance, { claims: [{ payees: built.item.payees, index: fixed.index }] });
+    expect((await publicClient.getBalance({ address: collaborator.address })) - collaboratorBefore).toBe(fixed.releasable);
   });
 });
 

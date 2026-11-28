@@ -3,6 +3,8 @@
 // ABIs of https://github.com/6529-Collections/6529-stream at 355a7a71da2dc68b05434bd5c734789eabf4c056.
 export { accessManagerAbi } from "./AccessManager.js";
 export { accountsAbi } from "./Accounts.js";
+export { claimRouterAbi } from "./ClaimRouter.js";
+export { consolidationAdapterAbi } from "./ConsolidationAdapter.js";
 export { contentStoreAbi } from "./ContentStore.js";
 export { economicsResolverAbi } from "./EconomicsResolver.js";
 export { eip712CurationVerifierAbi } from "./Eip712CurationVerifier.js";
@@ -14,6 +16,7 @@ export { independentStreamDeployerAbi } from "./IndependentStreamDeployer.js";
 export { independentStreamEditions6529Abi } from "./IndependentStreamEditions6529.js";
 export { independentStreamRegistryAbi } from "./IndependentStreamRegistry.js";
 export { packageRegistryAbi } from "./PackageRegistry.js";
+export { revenueEscrowAbi } from "./RevenueEscrow.js";
 export { saleStarterAbi } from "./SaleStarter.js";
 export { sepoliaOpenGateAbi } from "./SepoliaOpenGate.js";
 export { splitLedgerAbi } from "./SplitLedger.js";
