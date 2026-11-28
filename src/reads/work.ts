@@ -180,8 +180,8 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
   };
 }
 
-const WORK_MINTED = getAbiItem({ abi: stream6529Abi, name: "WorkMinted" });
-const RECORD_OPENED = getAbiItem({ abi: streamWorkFacts6529Abi, name: "RecordOpened" });
+const WORK_MINTED = /*#__PURE__*/ getAbiItem({ abi: stream6529Abi, name: "WorkMinted" });
+const RECORD_OPENED = /*#__PURE__*/ getAbiItem({ abi: streamWorkFacts6529Abi, name: "RecordOpened" });
 
 /** What the mint of a work recorded, from its `WorkMinted` event. */
 export interface WorkMint {

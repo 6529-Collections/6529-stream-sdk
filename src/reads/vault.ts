@@ -25,7 +25,7 @@ export function royaltyPayees(seller: Address, feeRecipient: Address, feeShare: 
   return BigInt(seller) < BigInt(feeRecipient) ? [sellerPayee, feePayee] : [feePayee, sellerPayee];
 }
 
-const WALLET_CREATED = getAbiItem({ abi: splitLedgerAbi, name: "WalletCreated" });
+const WALLET_CREATED = /*#__PURE__*/ getAbiItem({ abi: splitLedgerAbi, name: "WalletCreated" });
 
 /**
  * A vault (split wallet) by its address: its payees, and what each has released and can

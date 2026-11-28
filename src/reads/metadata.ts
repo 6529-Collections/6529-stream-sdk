@@ -188,8 +188,8 @@ export async function readEdition(
   };
 }
 
-const WORK_MINTED = getAbiItem({ abi: stream6529Abi, name: "WorkMinted" });
-const EDITION_CREATED = getAbiItem({ abi: streamEditions6529Abi, name: "EditionCreated" });
+const WORK_MINTED = /*#__PURE__*/ getAbiItem({ abi: stream6529Abi, name: "WorkMinted" });
+const EDITION_CREATED = /*#__PURE__*/ getAbiItem({ abi: streamEditions6529Abi, name: "EditionCreated" });
 
 /** One work in a listing. */
 export interface WorkListing {
@@ -246,7 +246,7 @@ export async function readWorks(
   }));
 }
 
-const STATEMENT_APPENDED = getAbiItem({ abi: statementLogAbi, name: "StatementAppended" });
+const STATEMENT_APPENDED = /*#__PURE__*/ getAbiItem({ abi: statementLogAbi, name: "StatementAppended" });
 
 /** One entry of a subject's statement chain. */
 export interface StatementEntry {

@@ -8,6 +8,7 @@
 export * from "./constants.js";
 export * from "./errors.js";
 export * from "./instance.js";
+export * from "./generated/instances.js";
 export * from "./types.js";
 export * from "./display.js";
 

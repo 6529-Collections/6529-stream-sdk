@@ -47,7 +47,7 @@ const SECTIONS = [
 
 /** Pure helpers that call no contract and mirror no single contract rule. */
 const NO_CONTRACT = new Set([
-  "assertInstanceChain", "contractAt", "allowClockDifferenceForTests", "vaultAddressOf", "splitChunks", "sha256Hex", "chunkData", "artistIdAddress", "signingDomains", "decodeStartCalldata", "cc0License", "testProfile",
+  "assertInstanceChain", "instanceFromRecord", "contractAt", "allowClockDifferenceForTests", "vaultAddressOf", "splitChunks", "sha256Hex", "chunkData", "artistIdAddress", "signingDomains", "decodeStartCalldata", "cc0License", "testProfile",
   "chainTime", "chainDeadline", "isContractRevert", "orOnRevert", "scanEvents", "decodeStored", "assertDecoded", "verifyStored", "verifyFetched",
   "concatBytes", "randomSalt", "accountOf", "assertReady", "send", "sign", "startedTokenId", "tokenOfRef", "revertName", "gateOf",
 ]);

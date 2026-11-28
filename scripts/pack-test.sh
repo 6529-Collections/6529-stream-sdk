@@ -1,19 +1,57 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: Apache-2.0
-# Packs the library, installs the tarball in an empty project and imports it: what a user's
-# first minute looks like. Run after `npm run build`.
+# Packs the library exactly as `npm publish` would, installs the tarball in an empty project
+# with install scripts turned off, and uses it the ways a consumer does: Node's own ESM
+# loader, and TypeScript under the two module resolutions in use ("NodeNext" for Node,
+# "Bundler" for Next.js, Vite and the like). Run after `npm run build`.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
-(cd "$root" && npm pack --silent --pack-destination "$work" >/dev/null)
+(cd "$root" && npm pack --silent --ignore-scripts --pack-destination "$work" >/dev/null)
 cd "$work"
+
+# What must and must not be in the tarball.
+tar -tzf ./*.tgz > files.txt
+for wanted in package/dist/index.js package/dist/index.d.ts package/dist/testing.js package/dist/generated/abis/Stream6529.js package/README.md package/LICENSE package/NOTICE; do
+  grep -qx "$wanted" files.txt || { echo "pack-test: the tarball lacks $wanted"; exit 1; }
+done
+if grep -E '^package/(src|test|scripts|vectors|examples|\.github)/|\.map$|\.test\.' files.txt; then
+  echo "pack-test: the tarball holds files that are not for consumers"; exit 1
+fi
+
 printf '{ "name": "consumer", "private": true, "type": "module" }\n' > package.json
-npm install ./*.tgz viem >/dev/null
+# --ignore-scripts: a consumer needs no script of this package (or of viem) to run.
+npm install --ignore-scripts ./*.tgz viem >/dev/null
+
 cat > check.mjs <<'JS'
 const sdk = await import("@6529-collections/stream-sdk");
 const testing = await import("@6529-collections/stream-sdk/testing");
-if (sdk.sepoliaR9.chainId !== 11155111) throw new Error("wrong instance");
+const abis = await import("@6529-collections/stream-sdk/abis");
+const one = await import("@6529-collections/stream-sdk/abis/Stream6529");
+if (sdk.sepoliaR9.chainId !== 11155111 || sdk.latestInstance !== sdk.instances["sepolia-r9"]) throw new Error("wrong instance");
 if (typeof sdk.readWorkPage !== "function" || typeof testing.testProfile !== "function") throw new Error("missing export");
+if (one.stream6529Abi !== abis.stream6529Abi || !Array.isArray(one.stream6529Abi)) throw new Error("the per-contract ABI is not the same module");
 console.log(`pack-test: ${Object.keys(sdk).length} exports import from the packed library`);
 JS
 node check.mjs
+
+# The types resolve for a consumer, under both resolutions, with no `skipLibCheck`.
+cat > check.ts <<'TS'
+import { readWorkPage, sepoliaR9, instanceFromRecord, type StreamInstance, type WorkPage } from "@6529-collections/stream-sdk";
+import { stream6529Abi } from "@6529-collections/stream-sdk/abis/Stream6529";
+import { englishAuctionAbi } from "@6529-collections/stream-sdk/abis";
+import { testProfile } from "@6529-collections/stream-sdk/testing";
+import type { Client } from "viem";
+
+export async function page(client: Client, instance: StreamInstance = sepoliaR9): Promise<WorkPage> {
+  return readWorkPage(client, instance, { tokenId: 2n });
+}
+export const used = [stream6529Abi.length, englishAuctionAbi.length, testProfile, instanceFromRecord];
+TS
+for resolution in NodeNext Bundler; do
+  module=$([ "$resolution" = NodeNext ] && echo NodeNext || echo ESNext)
+  printf '{ "compilerOptions": { "noEmit": true, "strict": true, "target": "ES2022", "lib": ["ES2022", "DOM"], "types": [], "module": "%s", "moduleResolution": "%s" }, "files": ["check.ts"] }
+' "$module" "$resolution" > tsconfig.json
+  "$root/node_modules/.bin/tsc" -p tsconfig.json
+  echo "pack-test: types resolve with moduleResolution $resolution"
+done

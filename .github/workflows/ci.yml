@@ -40,8 +40,10 @@ jobs:
         run: npm run reference -- --check
       - name: Build
         run: npm run build
-      - name: The packed library installs in an empty project and can be imported
+      - name: The packed library installs in an empty project, imports, and type-checks
         run: bash scripts/pack-test.sh
+      - name: Size of the package and of typical imports
+        run: npm run size
 
   oldest-viem:
     name: The oldest viem the package allows
