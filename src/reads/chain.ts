@@ -2,6 +2,7 @@
 import { BaseError, ContractFunctionRevertedError, type AbiEvent, type Address, type Client, type GetLogsReturnType } from "viem";
 import { getBlock, getBlockNumber, getLogs } from "viem/actions";
 
+import { StreamSdkError } from "../errors.js";
 import type { StreamInstance } from "../instance.js";
 
 /**
@@ -15,12 +16,38 @@ export async function chainTime(client: Client): Promise<bigint> {
   return block.timestamp;
 }
 
-/** A signature deadline on the chain's clock: the latest block's time plus `lifetimeSeconds`. */
-export async function chainDeadline(client: Client, lifetimeSeconds: number): Promise<bigint> {
+/** How far the chain's clock and this computer's may differ before a deadline is refused: one day. */
+export const MAX_CLOCK_DIFFERENCE_SECONDS = 86_400;
+
+/**
+ * A signature deadline on the chain's clock: the latest block's time plus `lifetimeSeconds`.
+ *
+ * The block time comes from the RPC, and a deadline is part of what gets signed, so it is
+ * checked against this computer's clock: if the two differ by more than a day the call throws
+ * instead of producing a signature that lives far longer (or shorter) than asked. A local
+ * fork whose clock was moved needs `allowClockDifference`.
+ */
+export async function chainDeadline(client: Client, lifetimeSeconds: number, options: { readonly allowClockDifference?: boolean } = {}): Promise<bigint> {
   if (!Number.isSafeInteger(lifetimeSeconds) || lifetimeSeconds <= 0) {
     throw new RangeError("A deadline's lifetime is a positive whole number of seconds.");
   }
-  return (await chainTime(client)) + BigInt(lifetimeSeconds);
+  const now = await chainTime(client);
+  const local = BigInt(Math.floor(Date.now() / 1000));
+  const difference = now > local ? now - local : local - now;
+  if (!options.allowClockDifference && !clockDifferenceAllowed && difference > BigInt(MAX_CLOCK_DIFFERENCE_SECONDS)) {
+    throw new StreamSdkError("CLOCK_MISMATCH", `The chain's clock, as the RPC reports it, and this computer's differ by ${difference} seconds. Refusing to set a signature deadline from it.`);
+  }
+  return now + BigInt(lifetimeSeconds);
+}
+
+let clockDifferenceAllowed = false;
+
+/**
+ * Turns the clock check of `chainDeadline` off for the whole process. FOR LOCAL FORKS ONLY,
+ * where tests move the chain's clock by days; never in a page or a script that signs for real.
+ */
+export function allowClockDifferenceForTests(allowed: boolean): void {
+  clockDifferenceAllowed = allowed;
 }
 
 /** Whether `error` is a revert of the contract itself (not a network failure), optionally one named `errorName`. */

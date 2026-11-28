@@ -71,6 +71,9 @@ npm run example:wallet -- status
 
 `SEPOLIA_RPC_URL` chooses the RPC for every example.
 
+Building pages on it? [`docs/using-from-a-site.md`](docs/using-from-a-site.md) has the shape of
+`readWorkPage`, the rules for showing files, and what to show a signer.
+
 ## What verified means
 
 The library checks data against the hashes the contracts store. It does not check your RPC.
@@ -205,7 +208,11 @@ Two rules the library keeps, and asks of its users:
 
 - **Do not sign a hash an RPC supplied.** Every hash that goes into a signature is computed
   locally from values the signer can see.
-- **Deadlines come from the chain's clock** (`chainDeadline`), never from the computer's.
+- **Deadlines come from the chain's clock** (`chainDeadline`), never from the computer's. The
+  block time itself comes from the RPC, so it is refused when it is more than a day from the
+  computer's clock: a wrong answer cannot stretch a signature's life.
+- **A vault's address in a signature is computed here** (`vaultAddress`): it follows from the
+  payee list alone, and the ledger's answer must agree.
 
 ### 3. Reads
 

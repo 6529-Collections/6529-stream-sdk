@@ -68,7 +68,7 @@ import {
   type StreamClients,
   type StreamInstance,
 } from "../../src/index.js";
-import { testProfile } from "../../src/testing.js";
+import { allowClockDifferenceForTests, testProfile } from "../../src/testing.js";
 
 /**
  * Every action of the library, run in order against a local anvil fork of Sepolia r9: the
@@ -119,6 +119,9 @@ function art(label: string): Uint8Array {
 function record(name: string): Uint8Array {
   return toBytes(JSON.stringify({ name, description: "Made by the SDK's fork test.", artists: ["SDK Test"], year: 2026 }));
 }
+
+// The scenarios move the fork's clock; deadlines are still set from the chain's clock.
+allowClockDifferenceForTests(true);
 
 beforeAll(async () => {
   anvil = spawn("anvil", ["--fork-url", forkFrom, "--port", String(PORT), "--silent"], { stdio: "ignore" });

@@ -88,6 +88,7 @@ export const sepoliaR9 = {
         "what": "the RECORDS module of every Independent Stream token."
       }
     ],
+    "vaultInitCodeHash": "0xb9eef1357f6b37574caf5dac663c3a2daa34e486366257eacc5c9cdba5eb5518",
     "domainVersions": {
       "packageRegistry": "1",
       "curationVerifier": "1",

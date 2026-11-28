@@ -100,6 +100,11 @@ export interface StreamGovernance {
 export interface StreamProtocol {
   /** The module slots: each one's name, the kind of contract that has it, and what it is for. */
   readonly slots: readonly { readonly name: string; readonly on: "token" | "directory"; readonly what: string }[];
+  /**
+   * keccak256 of the init code every vault (split wallet) is created with: the ledger's
+   * `walletInitCodeHash`. With it a vault's address follows from its payee list alone.
+   */
+  readonly vaultInitCodeHash: `0x${string}`;
   /** The EIP-712 domain version of each signing contract, as each one passes it to its own domain. */
   readonly domainVersions: {
     readonly packageRegistry: string;

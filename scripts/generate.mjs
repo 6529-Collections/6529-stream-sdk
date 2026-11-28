@@ -220,8 +220,22 @@ function protocolOf(works, commit) {
   if (slots.length === 0 || slots.length !== (slotsBody.match(/bytes32 internal constant/g) ?? []).length) {
     fail("not every constant of library Slots could be read");
   }
+  // Every vault is created with the same init code (`SplitVault.INIT_CODE`, a hex constant of
+  // the source), so a vault's address follows from its payee list alone. Its keccak256 is the
+  // ledger's `walletInitCodeHash`.
+  let vaultFiles;
+  try {
+    vaultFiles = git(works, "grep", "-l", "-F", "-e", "library SplitVault", commit, "--", "src").trim().split("\n");
+  } catch {
+    return fail(`no library SplitVault under src/ at ${commit}`);
+  }
+  if (vaultFiles.length !== 1) fail("library SplitVault is declared in more than one file");
+  const initCode = /\bINIT_CODE\s*=\s*((?:hex"[0-9a-fA-F]*"\s*)+);/.exec(show(works, commit, vaultFiles[0].slice(commit.length + 1)))?.[1];
+  if (!initCode) fail("SplitVault.INIT_CODE could not be read");
+  const vaultInitCodeHash = keccak256(`0x${[...initCode.matchAll(/hex"([0-9a-fA-F]*)"/g)].map((match) => match[1]).join("")}`);
   return {
     slots,
+    vaultInitCodeHash,
     domainVersions: {
       packageRegistry: versionOf("PackageRegistry"),
       curationVerifier: versionOf("Eip712CurationVerifier"),

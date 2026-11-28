@@ -12,6 +12,7 @@ import { stream6529Abi } from "../generated/abis/Stream6529.js";
 import { streamWorkFacts6529Abi } from "../generated/abis/StreamWorkFacts6529.js";
 import { workDeliveryAbi } from "../generated/abis/WorkDelivery.js";
 import { itemHash, licenseKey, mediaHash } from "../hashing/items.js";
+import { vaultAddress } from "../hashing/vault.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import type { ArtistIdentity, MediaFile, PackageItem, Payee } from "../types.js";
 import { orOnRevert, scanEvents, type LogScanOptions } from "./chain.js";
@@ -435,7 +436,12 @@ export interface Split {
 export async function readSplit(client: Client, instance: StreamInstance, payees: readonly Payee[]): Promise<Split> {
   await assertInstanceChain(client, instance);
   const ledger = { address: instance.addresses.splitLedger, abi: splitLedgerAbi } as const;
-  const wallet = await readContract(client, { ...ledger, functionName: "walletFor", args: [payees, ZERO_HASH] });
+  // The address is computed here; the ledger's answer must be the same.
+  const wallet = vaultAddress(instance, payees);
+  const answered = await readContract(client, { ...ledger, functionName: "walletFor", args: [payees, ZERO_HASH] });
+  if (!isAddressEqual(answered, wallet)) {
+    throw new StreamSdkError("MISMATCH", `The ledger answers vault ${answered} for this payee list, but its address computed here is ${wallet}.`);
+  }
   const rows = await Promise.all(
     payees.map(async (payee, index): Promise<SplitPayee> => {
       const [releasable, released] = await Promise.all([

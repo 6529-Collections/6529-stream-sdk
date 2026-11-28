@@ -44,9 +44,12 @@ export async function readPendingChange(client: Client, instance: StreamInstance
  * account signs it (`IdentityChange`) and anyone relays it; here the connected wallet does
  * both. It takes effect when someone calls `executeIdentityChange` at least 2 days later.
  *
- * Pass only what changes: the other fields keep their current values. A new root must already
- * be a wallet of the account, and a payout address must be one the network allows
- * (`Accounts.isPayoutAllowed`).
+ * `next` is the whole identity after the change: root, payout address and the two profile
+ * fields. All four are signed, so all four come from the caller: read the current ones with
+ * `readAccount`, show them, and pass them back with what changes. (Filling the unchanged
+ * fields in from an RPC here would let a wrong answer redirect the account's payouts inside a
+ * signature for something else.) A new root must already be a wallet of the account, and a
+ * payout address must be one the network allows (`Accounts.isPayoutAllowed`).
  *
  * Contract: [`Accounts.stageChange`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol);
  * message `IdentityChange` (`identityChangeTypedData`) at the account's `changeNonce`.
@@ -54,20 +57,13 @@ export async function readPendingChange(client: Client, instance: StreamInstance
 export async function stageIdentityChange(
   clients: StreamClients,
   instance: StreamInstance,
-  args: { readonly artistId: bigint; readonly change: Partial<ArtistIdentity>; readonly lifetimeSeconds?: number }
+  args: { readonly artistId: bigint; readonly next: ArtistIdentity; readonly lifetimeSeconds?: number }
 ): Promise<Sent & { next: ArtistIdentity }> {
   const account = await assertReady(clients, instance);
   const accounts = { address: instance.addresses.accounts, abi: accountsAbi } as const;
-  const [[current], nonce] = await Promise.all([
-    readContract(clients.public, { ...accounts, functionName: "artist", args: [args.artistId] }),
-    readContract(clients.public, { ...accounts, functionName: "changeNonce", args: [args.artistId] }),
-  ]);
-  const next: ArtistIdentity = {
-    root: args.change.root ?? current.root,
-    payout: args.change.payout ?? current.payout,
-    profileId: args.change.profileId ?? current.profileId,
-    profileDocHash: args.change.profileDocHash ?? current.profileDocHash,
-  };
+  // The nonce is the account's counter: a wrong one makes the change fail, it cannot change what is signed for.
+  const nonce = await readContract(clients.public, { ...accounts, functionName: "changeNonce", args: [args.artistId] });
+  const next: ArtistIdentity = { root: args.next.root, payout: args.next.payout, profileId: args.next.profileId, profileDocHash: args.next.profileDocHash };
   if (isAddressEqual(next.payout, zeroAddress) || isAddressEqual(next.root, zeroAddress)) {
     throw new FlowError("INVALID_INPUT", "An account's root and payout address are never zero.");
   }
