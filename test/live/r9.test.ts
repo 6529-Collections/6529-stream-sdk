@@ -274,7 +274,7 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     expect(page.license).toMatchObject({ spdxId: "CC0-1.0", locked: false, canChange: false });
     expect(page.metadata?.json).toMatchObject({ name: "Meridian" });
     // The creator capped the edition at 5; the sale sold 3 and sealed it there.
-    expect(page.edition).toMatchObject({ exists: true, cap: 5, minted: 3, maxSupply: 3, supplySealed: true });
+    expect(page.edition).toMatchObject({ exists: true, cap: 5, minted: 3, maxSupply: 3, sealedMaximum: 3, supplySealed: true });
     // A payee named by artist ID names no address of its own: who is paid is `paidTo`.
     expect(page.split?.payees[0]).toMatchObject({ kind: "artist", account: null, releasableBy: "payoutAddress", paidTo: page.work.artist?.payout, payoutAddress: page.work.artist?.payout });
     expect(page.split?.payees[0]?.listed).toEqual(page.item?.payees[0]);

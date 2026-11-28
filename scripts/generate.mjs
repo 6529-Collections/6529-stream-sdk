@@ -245,9 +245,23 @@ function protocolOf(works, commit) {
   const initCode = /\bINIT_CODE\s*=\s*((?:hex"[0-9a-fA-F]*"\s*)+);/.exec(show(works, commit, vaultFiles[0].slice(commit.length + 1)))?.[1];
   if (!initCode) fail("SplitVault.INIT_CODE could not be read");
   const vaultInitCodeHash = keccak256(`0x${[...initCode.matchAll(/hex"([0-9a-fA-F]*)"/g)].map((match) => match[1]).join("")}`);
+  // The Independent consent tag. Later code has it as a hashed constant like its siblings
+  // (INDEPENDENT_CONSENT_DOMAIN = keccak256("...")), encoded as a bytes32; r9 has a string
+  // literal inside the abi.encode, encoded as a string. Which one is read from the source.
+  let consentIsConstant = true;
+  try {
+    git(works, "grep", "-q", "-F", "-e", "INDEPENDENT_CONSENT_DOMAIN", commit, "--", "src");
+  } catch {
+    consentIsConstant = false;
+  }
+  if (consentIsConstant) {
+    // The function must use the constant, and nothing else, as the first word.
+    sourceString(works, commit, "independentConsent uses the constant", "function independentConsent", /abi\.encode\(\s*(INDEPENDENT_CONSENT_DOMAIN)\s*,\s*itemHash\s*,\s*royaltyRate\s*\)/g);
+  }
   return {
     slots,
     vaultInitCodeHash,
+    independentConsentTag: consentIsConstant ? "bytes32" : "string",
     domainVersions: {
       packageRegistry: versionOf("PackageRegistry"),
       curationVerifier: versionOf("Eip712CurationVerifier"),
@@ -269,13 +283,9 @@ function protocolOf(works, commit) {
       media: label("MEDIA_DOMAIN"),
       independentListing: label("LISTING_DOMAIN"),
       workState: label("STATE_DOMAIN"),
-      independentConsent: sourceString(
-        works,
-        commit,
-        "independentConsent",
-        "function independentConsent",
-        /abi\.encode\(\s*"([^"]+)"\s*,\s*itemHash\s*,\s*royaltyRate\s*\)/g
-      ),
+      independentConsent: consentIsConstant
+        ? label("INDEPENDENT_CONSENT_DOMAIN")
+        : sourceString(works, commit, "independentConsent", "function independentConsent", /abi\.encode\(\s*"([^"]+)"\s*,\s*itemHash\s*,\s*royaltyRate\s*\)/g),
     },
   };
 }
@@ -428,8 +438,12 @@ function build(args) {
   if (args.flows) {
     const found = findGate(JSON.parse(show(works, ref, args.flows)));
     if (!found) fail(`${args.flows} names no openGate`);
-    if (git(works, "status", "--porcelain", "--", GATE_SOURCE).trim() !== "") fail(`${GATE_SOURCE} is modified`);
-    if (git(works, "rev-parse", "HEAD").trim() !== ref) fail("the checkout is not at --ref, so out/ is not its build");
+    // The build under out/ is the checkout's own, so it is used only from a checkout at --ref.
+    // With --committed-gate-abi nothing of the working tree is read, and any commit will do.
+    if (!args.committedGateAbi) {
+      if (git(works, "status", "--porcelain", "--", GATE_SOURCE).trim() !== "") fail(`${GATE_SOURCE} is modified`);
+      if (git(works, "rev-parse", "HEAD").trim() !== ref) fail("the checkout is not at --ref, so out/ is not its build");
+    }
     const artifact = join(works, GATE_ARTIFACT);
     const gateFile = "abis/SepoliaOpenGate.ts";
     if (args.committedGateAbi) {

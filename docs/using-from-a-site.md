@@ -39,7 +39,7 @@ const page = await readWorkPage(client, sepoliaR9, { tokenId }, { fetchFiles: "p
 | `royaltyVault` | The second vault royalties are paid to, and the seller vault's part waiting there | `collectRoyalties` moves that part on; anyone may |
 | `split` | The seller vault, and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released` | Below, "Payees" |
 | `sale`, `saleHistory` | The 1/1 auction now, and its bids and settlement | `sale.bid` is 0 and `bidder` null when nobody holds a bid. `minimumBid` is null when the sale takes no bids |
-| `editionSale`, `edition` | An edition master's edition sale, and the edition (copies minted, `cap`, sealed) | Null for an original. Use `editionSale.biddingOpen`, not the clock. "3 of 5, sealed at 3" is `minted`, `cap`, `supplySealed` |
+| `editionSale`, `edition` | An edition master's edition sale, and the edition (`minted`, `sealedMaximum`, `cap`) | Null for an original. Use `editionSale.biddingOpen`, not the clock. Show three separate numbers: copies minted, the sealed maximum (null until sealed) and the creator's original cap. The sealed maximum is a ceiling, not a count: do not write "sealed at N minted" |
 | `checks` | What was checked | Below |
 | `filesFetched` | `{ verified, total }`, the record included | |
 | `sources` | For each part, where it came from: `kind: "contract"` (a contract, its address, the functions or events read) or `kind: "transaction"` (decoded from a transaction's input: its `transactionHash` and the contract it called) | `contractAt(instance, address)` or `instance.contracts[name]` gives the Solidity source URL. The item is the part that can come from a transaction: link the transaction |
@@ -148,6 +148,8 @@ If your adapter was written against the first version:
   `canRelease(payee, viewer)`. `sources.*` have a `kind`, and `sources.item` is
   `kind: "transaction"` with a `transactionHash` when the item was decoded from the start
   transaction; its `contract` is now the contract that transaction called.
+- `edition.sealedMaximum` is new. A sealed edition's `maxSupply` is its final maximum, not
+  the number of copies minted; earlier text here said otherwise.
 - Elsewhere: `bid` is `placeBid`; `createCollection` is `createCollectionThroughGate`;
   `testProfile`, `send` and `sign` are in `@6529-collections/stream-sdk/testing`;
   `listIndependentContract` needs `expectedFeeShare`; `settleEditionSale` returns

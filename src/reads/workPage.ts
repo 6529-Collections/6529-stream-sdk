@@ -107,7 +107,7 @@ export interface WorkPage {
   /** The 1/1's first sale: its state now, its bids and settlement. */
   readonly sale: Sale;
   readonly saleHistory: SaleHistory;
-  /** An edition master's edition sale and the edition itself (copies minted, cap); null for an original. */
+  /** An edition master's edition sale and the edition itself (copies minted, sealed maximum, original cap: three separate numbers); null for an original. */
   readonly editionSale: EditionSale | null;
   readonly edition: Edition | null;
   /**
