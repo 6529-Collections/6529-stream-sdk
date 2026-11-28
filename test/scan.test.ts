@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+import { createPublicClient, custom, parseAbiItem, RpcRequestError } from "viem";
+import { sepolia } from "viem/chains";
+import { describe, expect, it } from "vitest";
+
+import { scanEvents, sepoliaR10 } from "../src/index.js";
+
+const event = parseAbiItem("event Ping(uint256 indexed id)");
+
+/** A node that answers the block number, and refuses the first `refusals` log requests as past its head. */
+function lagging(refusals: number, message: string) {
+  let asked = 0;
+  const client = createPublicClient({
+    chain: sepolia,
+    transport: custom(
+      {
+        request: ({ method }: { method: string }) => {
+          if (method === "eth_blockNumber") return Promise.resolve("0x64");
+          if (method !== "eth_getLogs") return Promise.reject(new Error(`unexpected ${method}`));
+          asked += 1;
+          if (asked <= refusals) return Promise.reject(new RpcRequestError({ body: {}, url: "http://node", error: { code: -32602, message } }));
+          return Promise.resolve([]);
+        },
+      },
+      { retryCount: 0 }
+    ),
+  });
+  return { client, asked: () => asked };
+}
+
+describe("scanEvents on an RPC whose nodes disagree about the head", () => {
+  const query = { address: sepoliaR10.addresses.stream, event };
+
+  it("asks again when the range is said to be beyond the head", async () => {
+    const node = lagging(2, "block range extends beyond current head block");
+    expect(await scanEvents(node.client, sepoliaR10, query, { fromBlock: 90n })).toEqual([]);
+    expect(node.asked()).toBe(3);
+  });
+
+  it("gives up after three more tries, with the node's own error", async () => {
+    const node = lagging(10, "block range extends beyond current head block");
+    await expect(scanEvents(node.client, sepoliaR10, query, { fromBlock: 90n })).rejects.toThrow(/beyond current head/);
+    expect(node.asked()).toBe(4);
+  }, 15_000);
+
+  it("does not ask again for any other failure", async () => {
+    const node = lagging(10, "query returned more than 10000 results");
+    await expect(scanEvents(node.client, sepoliaR10, query, { fromBlock: 90n })).rejects.toThrow(/more than 10000/);
+    expect(node.asked()).toBe(1);
+  });
+});

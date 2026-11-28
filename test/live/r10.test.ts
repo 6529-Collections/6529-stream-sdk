@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createPublicClient, hashTypedData, http, keccak256, toBytes, zeroAddress, type Address, type Hex } from "viem";
+import { createPublicClient, hashTypedData, http, keccak256, parseEther, toBytes, zeroAddress, type Address, type Hex } from "viem";
 import { sepolia } from "viem/chains";
 import { describe, expect, it } from "vitest";
 
@@ -25,6 +25,7 @@ import {
   consentTypedData,
   fetchWorkFile,
   identityChangeTypedData,
+  ITEM_KIND,
   itemHash,
   itemLeaf,
   listingSubject,
@@ -224,13 +225,34 @@ describe("digests against r10's own view functions", () => {
 });
 
 /**
- * The work the checks below read: `SAMPLE_TOKEN_ID` of examples/sample.ts. r10's own flows minted token 1, whose primary file was
- * registered but never stored and has no locator, so its bytes cannot be fetched; the checks
- * hold for a work whose file can be fetched too. `STREAM_LIVE_TOKEN` names another token.
+ * The work the checks below read: `SAMPLE_TOKEN_ID` of examples/sample.ts, or the token
+ * `STREAM_LIVE_TOKEN` names. The checks are derived from the work's own state, so they hold
+ * for a work whose file cannot be fetched too (token 1: registered, never stored, no locator).
+ * What the documents say about the sample work itself is checked at the end.
  */
 describe("a real work on r10", () => {
   const tokenId = process.env["STREAM_LIVE_TOKEN"] ? BigInt(process.env["STREAM_LIVE_TOKEN"]) : SAMPLE_TOKEN_ID;
   const ref = { tokenId };
+
+  it("the sample work is what the README and examples/sample.ts say it is", async () => {
+    const page = await readWorkPage(client, instance, { tokenId: SAMPLE_TOKEN_ID }, { fetchFiles: "all" });
+    expect(page.record.parsed?.name).toBe("Tidal Lines");
+    expect(page.work).toMatchObject({ kind: ITEM_KIND.EDITION_MASTER, firstSale: "sold" });
+    // It verifies in full: every check, and the art's bytes from the chain.
+    expect(page.checks).toEqual({ itemMatchesToken: true, contentMatchesPrimaryFile: true, filesMatchItem: true, splitMatchesMint: true, filesVerified: true });
+    expect(page.files).toHaveLength(1);
+    expect(page.files[0]).toMatchObject({ mimeType: "image/svg+xml", onChain: true, check: { status: "verified", source: "onchain" }, display: { kind: "svg" } });
+    expect(page.files[0]?.bytes?.length).toBe(10229);
+    // The 1/1 sold for 0.05 ETH; the edition sale is over: 1 minted, sealed maximum 1, cap 5.
+    expect(page.sale.state).toBe("settled");
+    expect(page.saleHistory?.settlement).toMatchObject({ buyer: page.work.owner, price: parseEther("0.05"), sellerProceeds: parseEther("0.0375") });
+    expect(page.editionSale).toMatchObject({ status: "settled", maxCount: 5, biddingOpen: false, clearing: { count: 1n } });
+    expect(page.edition).toMatchObject({ minted: 1, sealedMaximum: 1, cap: 5, supplySealed: true });
+    // The artist has taken at least the 1/1 proceeds out of the seller vault.
+    expect(page.split?.payees).toHaveLength(1);
+    expect(page.split?.payees[0]).toMatchObject({ kind: "artist", share: 100000, paidTo: page.work.artist?.payout });
+    expect(page.split?.payees[0]?.released ?? 0n).toBeGreaterThanOrEqual(parseEther("0.0375"));
+  });
 
   it("its item is found and hashes to what the token stores", async () => {
     const [work, found] = await Promise.all([readWork(client, instance, ref), readWorkItem(client, instance, ref)]);

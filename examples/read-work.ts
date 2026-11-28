@@ -3,7 +3,7 @@
  * Reads one work from the Sepolia r10 test instance and prints what the chain says about it.
  * Read-only: no wallet, no transaction.
  *
- *   npm run example:read-work            # token 1 of the curated Stream contract
+ *   npm run example:read-work            # token 2 of the curated Stream contract
  *   npm run example:read-work -- 5       # another token
  *   SEPOLIA_RPC_URL=https://... npm run example:read-work
  *
@@ -107,7 +107,7 @@ async function main(): Promise<void> {
     console.log(`  cap           ${edition.maxCount === 0 ? "none" : edition.maxCount}`);
     console.log(`  bids          ${edition.bidCount}`);
     if (edition.clearing) {
-      console.log(`  result        ${edition.clearing.count} copies at ${formatEther(edition.clearing.price)} ETH each`);
+      console.log(`  result        ${edition.clearing.count} ${edition.clearing.count === 1n ? "copy" : "copies"} at ${formatEther(edition.clearing.price)} ETH each`);
     }
   }
 }

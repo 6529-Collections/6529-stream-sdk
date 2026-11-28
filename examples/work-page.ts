@@ -2,7 +2,7 @@
 /**
  * Everything a page about one work shows, from one call, printed as JSON. Read-only.
  *
- *   npm run example:work-page            # token 1 of the curated Stream contract on Sepolia r10
+ *   npm run example:work-page            # token 2 of the curated Stream contract on Sepolia r10
  *   npm run example:work-page -- 5
  *   SEPOLIA_RPC_URL=https://... npm run example:work-page
  */

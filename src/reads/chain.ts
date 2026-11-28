@@ -75,6 +75,23 @@ export async function orOnRevert<T, F>(read: Promise<T>, fallback: F): Promise<T
   }
 }
 
+/**
+ * Runs a log request, and again (up to three more times, a little later each time) when the
+ * node answers that the range is beyond its head. A public RPC is many nodes: the one asked
+ * for the logs can be a block behind the one that gave the block number.
+ */
+async function pastHeadRetried<T>(request: () => Promise<T>): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await request();
+    } catch (error) {
+      const text = error instanceof BaseError ? `${error.details} ${error.message}` : "";
+      if (attempt === 3 || !/beyond current head|block range is in the future/i.test(text)) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+    }
+  }
+}
+
 /** How event scans are cut into block ranges. */
 export interface LogScanOptions {
   /** The first block to scan. Default: the instance's start block. */
@@ -102,14 +119,16 @@ export async function scanEvents<const TEvent extends AbiEvent>(
   const logs: GetLogsReturnType<TEvent, [TEvent], true> = [];
   for (let from = options.fromBlock ?? instance.startBlock; from <= last; from += window) {
     const to = from + window - 1n > last ? last : from + window - 1n;
-    const page = await getLogs(client, {
-      address: query.address,
-      event: query.event,
-      args: query.args as never,
-      fromBlock: from,
-      toBlock: to,
-      strict: true,
-    });
+    const page = await pastHeadRetried(() =>
+      getLogs(client, {
+        address: query.address,
+        event: query.event,
+        args: query.args as never,
+        fromBlock: from,
+        toBlock: to,
+        strict: true,
+      })
+    );
     logs.push(...(page as unknown as GetLogsReturnType<TEvent, [TEvent], true>));
   }
   return logs;
