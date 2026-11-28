@@ -1,0 +1,580 @@
+import { readFileSync } from "node:fs";
+
+import { SimpleMerkleTree } from "@openzeppelin/merkle-tree";
+import {
+  decodeAbiParameters,
+  encodeAbiParameters,
+  hashTypedData,
+  hexToBigInt,
+  hexToBytes,
+  keccak256,
+  sha256,
+  toBytes,
+  toHex,
+  zeroAddress,
+  type Address,
+  type Hex,
+} from "viem";
+import { privateKeyToAccount } from "viem/accounts";
+import { describe, expect, it } from "vitest";
+
+import {
+  CC0_LICENSE_KEY,
+  CHUNK_SIZE,
+  CURRENCY_DEFAULT,
+  CURRENCY_ETH,
+  DOMAIN_NAME,
+  DOMAIN_VERSION,
+  INDEPENDENT_FORM,
+  MEDIA_DOMAIN,
+  MEDIA_FILES_ABI,
+  PACKAGE_ITEM_ABI,
+  PACKAGE_ITEM_DOMAIN,
+  PRODUCT,
+  SALE_KIND,
+  SLOT_RENDERER,
+  artistRegistrationTypedData,
+  consentTypedData,
+  encodeCuratedEditionOpen,
+  encodeIndependent721Config,
+  encodeIndependentEditionOpen,
+  encodeIndependentMint,
+  encodeStreamMintRequest,
+  identityChangeTypedData,
+  independentConsent,
+  isPackageItem,
+  itemHash,
+  itemLeaf,
+  licenseKey,
+  listingSubject,
+  manifestId,
+  mediaHash,
+  moveToStreamTypedData,
+  newArtistId,
+  packageAcceptanceTypedData,
+  packageApprovalTypedData,
+  packageTree,
+  prepareFile,
+  releaseAuthorizationTypedData,
+  relicenseTypedData,
+  renouncePowersTypedData,
+  replacementAcceptanceTypedData,
+  royaltyRateChangeTypedData,
+  saleId,
+  statementAuthorizationTypedData,
+  statementSubjectKey,
+  walletProof,
+  workStateHash,
+  type SigningDomain,
+} from "../src/index.js";
+
+/**
+ * Every hash, typed message and byte encoding of the library, checked against values the
+ * Solidity code produced (test/vectors/solidity.json; see vectors/README.md for how the file
+ * is made). A signed message is a vector only after the real contract accepted the signature,
+ * or its digest came from the contract's own view function.
+ */
+
+/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
+const vectors: any = JSON.parse(readFileSync(new URL("./vectors/solidity.json", import.meta.url), "utf8"));
+
+const chainId = Number(vectors.env.chainId);
+const at = (verifyingContract: Address): SigningDomain => ({ chainId, verifyingContract });
+
+/** A vector signer's test key: keccak256 of its label, as forge's `makeAddrAndKey` derives it. */
+function signer(label: string) {
+  return privateKeyToAccount(keccak256(toBytes(label)));
+}
+
+/** The digest and the signature of a typed message must both be the Solidity ones. */
+async function expectSigned(typedData: any, label: string, digest: Hex, signature: Hex) {
+  expect(hashTypedData(typedData)).toBe(digest);
+  expect(await signer(label).signTypedData(typedData)).toBe(signature);
+}
+
+/** Rows for `it.each`: a label and the vector. */
+function rows(list: any[], label: (vector: any, index: number) => unknown = (_vector, index) => index): [unknown, any][] {
+  return list.map((vector, index) => [label(vector, index), vector]);
+}
+
+const decodeItem = (encoded: Hex) => decodeAbiParameters([PACKAGE_ITEM_ABI], encoded)[0];
+const decodeMedia = (encoded: Hex) => decodeAbiParameters([MEDIA_FILES_ABI], encoded)[0];
+
+describe("the vectors file", () => {
+  it("names the commit and the test it came from", () => {
+    expect(vectors.source.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(vectors.source.testSha256).toMatch(/^[0-9a-f]{64}$/);
+    const test = readFileSync(new URL("../vectors/SdkVectors.t.sol", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+    expect(sha256(toBytes(test)).slice(2)).toBe(vectors.source.testSha256);
+  });
+});
+
+describe("constants", () => {
+  it("match WorksHashing, SaleKind and EconomicsTypes", () => {
+    const c = vectors.constants;
+    expect(PACKAGE_ITEM_DOMAIN).toBe(c.PACKAGE_ITEM_DOMAIN);
+    expect(MEDIA_DOMAIN).toBe(c.MEDIA_DOMAIN);
+    expect(CC0_LICENSE_KEY).toBe(c.CC0_LICENSE_KEY);
+    expect(SALE_KIND.ENGLISH_AUCTION).toBe(c.SALE_KIND_ENGLISH_AUCTION);
+    expect(SALE_KIND.UNIFORM_AUCTION).toBe(c.SALE_KIND_UNIFORM_AUCTION);
+    expect(PRODUCT.STREAM).toBe(c.PRODUCT_STREAM);
+    expect(PRODUCT.EDITIONS).toBe(c.PRODUCT_EDITIONS);
+    expect(PRODUCT.INDEPENDENT).toBe(c.PRODUCT_INDEPENDENT);
+    expect(CURRENCY_ETH).toBe(c.CURRENCY_ETH);
+    expect(CURRENCY_DEFAULT).toBe(c.CURRENCY_DEFAULT);
+    expect(SLOT_RENDERER).toBe(c.SLOT_RENDERER);
+    expect(CHUNK_SIZE).toBe(Number(vectors.content.chunkSize));
+  });
+
+  it("use the domain names and version the contracts were deployed with", () => {
+    expect(DOMAIN_NAME).toEqual({
+      packageRegistry: vectors.domains.packageRegistry,
+      curationVerifier: vectors.domains.curationVerifier,
+      accounts: vectors.domains.accounts,
+      workRules: vectors.domains.workRules,
+      splitLedger: vectors.domains.splitLedger,
+      statementLog: vectors.domains.statementLog,
+    });
+    expect(DOMAIN_VERSION).toBe(vectors.domains.version);
+  });
+});
+
+describe("item hashing", () => {
+  it.each(rows(vectors.items))("item %i: itemHash and leaf", (_i, v: any) => {
+    const item = decodeItem(v.encoded);
+    expect(encodeAbiParameters([PACKAGE_ITEM_ABI], [item])).toBe(v.encoded);
+    expect(itemHash(item)).toBe(v.itemHash);
+    expect(itemLeaf(itemHash(item))).toBe(v.leaf);
+  });
+
+  it("changes when any field of the item changes", () => {
+    const item = decodeItem(vectors.items[0].encoded);
+    const base = itemHash(item);
+    expect(itemHash({ ...item, collectionId: item.collectionId + 1n })).not.toBe(base);
+    expect(itemHash({ ...item, license: { ...item.license, spdxId: "cc0-1.0" } })).not.toBe(base);
+    expect(itemHash({ ...item, sale: { ...item.sale, params: "0x00" } })).not.toBe(base);
+  });
+
+  it.each(rows(vectors.media))("media list %i: mediaHash", (_i, v: any) => {
+    expect(mediaHash(decodeMedia(v.encoded))).toBe(v.mediaHash);
+  });
+
+  it.each(rows(vectors.licenseKeys, (v) => v.spdxId))("licenseKey(%s)", (_spdxId, v: any) => {
+    expect(licenseKey(v.spdxId)).toBe(v.key);
+  });
+
+  it("lowercases only the ASCII letters A to Z", () => {
+    expect(licenseKey("CC0-1.0")).toBe(CC0_LICENSE_KEY);
+    expect(licenseKey("É")).toBe(keccak256(toBytes("É")));
+  });
+});
+
+describe("package trees", () => {
+  it.each(rows(vectors.packages, (v) => v.itemHashes.length))("%i items: root and every proof", (_n, v: any) => {
+    const tree = packageTree(v.itemHashes);
+    expect(tree.root).toBe(v.root);
+    v.itemHashes.forEach((hash: Hex, index: number) => {
+      const proof = tree.proofOf(hash);
+      expect(proof).toEqual(v.proofs[index]);
+      expect(isPackageItem(proof, tree.root, hash)).toBe(true);
+    });
+  });
+
+  it("does not depend on the order of the items", () => {
+    const v = vectors.packages[4];
+    expect(packageTree([...v.itemHashes].reverse()).root).toBe(v.root);
+  });
+
+  it("is the tree OpenZeppelin's merkle-tree library builds over the leaves", () => {
+    // StandardMerkleTree hashes each value twice; a leaf here is keccak256(itemHash), and the
+    // item hash is already keccak256(abi.encode(DOMAIN, item)), so the leaves are given as they are.
+    for (const v of vectors.packages) {
+      const reference = SimpleMerkleTree.of(v.itemHashes.map((hash: Hex) => itemLeaf(hash)));
+      const tree = packageTree(v.itemHashes);
+      expect(tree.root).toBe(reference.root);
+      v.itemHashes.forEach((hash: Hex) => {
+        expect(tree.proofOf(hash)).toEqual(reference.getProof(itemLeaf(hash)));
+      });
+    }
+  });
+
+  it("gives a one-item package its leaf as root and an empty proof", () => {
+    const hash = vectors.items[0].itemHash as Hex;
+    const tree = packageTree([hash]);
+    expect(tree.root).toBe(vectors.items[0].leaf);
+    expect(tree.proofOf(hash)).toEqual([]);
+  });
+
+  it("refuses a wrong proof, a wrong root and an item that is not in the package", () => {
+    const v = vectors.packages[3];
+    const tree = packageTree(v.itemHashes);
+    const proof = tree.proofOf(v.itemHashes[0]);
+    expect(isPackageItem(proof, tree.root, v.itemHashes[1])).toBe(false);
+    expect(isPackageItem(proof.slice(1), tree.root, v.itemHashes[0])).toBe(false);
+    expect(isPackageItem(proof, v.itemHashes[0], v.itemHashes[0])).toBe(false);
+    expect(() => tree.proofOf(vectors.items[0].itemHash)).toThrow(/not in this package/);
+    expect(() => packageTree([])).toThrow();
+    expect(() => packageTree([v.itemHashes[0], v.itemHashes[0]])).toThrow(/twice/);
+  });
+});
+
+describe("content store", () => {
+  /** Byte `i` of a vector file is `uint8(i * 31 + 7)`. */
+  const pattern = (length: number) => Uint8Array.from({ length }, (_, i) => (i * 31 + 7) & 0xff);
+
+  it.each(rows(vectors.content.files, (v) => Number(v.length)))("a file of %i bytes: chunks, SHA-256 and file ID", (_length, v: any) => {
+    const file = prepareFile(pattern(Number(v.length)), v.mimeType);
+    expect(file.sha256).toBe(v.sha256);
+    expect(file.chunkHashes).toEqual(v.chunkHashes);
+    expect(file.length).toBe(BigInt(v.length));
+    expect(file.fileId).toBe(v.fileId);
+  });
+
+  it.each(rows(vectors.content.manifests, (v) => Number(v.encoding)))("manifestId with encoding %i", (_encoding, v: any) => {
+    expect(
+      manifestId({
+        chunkHashes: [vectors.content.manifestChunk],
+        length: 5n,
+        encoding: Number(v.encoding),
+        mimeType: "text/plain",
+        sha256: vectors.content.manifestSha256,
+      })
+    ).toBe(v.fileId);
+  });
+});
+
+describe("identifiers", () => {
+  const ids = vectors.ids;
+
+  it("saleId is the same rule on the English auction and the edition auctions", () => {
+    expect(toHex(saleId(ids.token, 42n), { size: 32 })).toBe(ids.saleId);
+    expect(toHex(saleId(ids.token, 42n), { size: 32 })).toBe(ids.editionSaleId);
+  });
+
+  it("statementSubjectKey", () => {
+    expect(statementSubjectKey(ids.token, 42n)).toBe(ids.subjectKey);
+  });
+
+  it("listingSubject for a 1/1 contract and for an editions contract", () => {
+    expect(
+      listingSubject({ token: ids.token, form: INDEPENDENT_FORM.ERC721, partner: zeroAddress, feeShare: 10_000, deadline: 1_900_000_000n })
+    ).toBe(ids.listingSubject721);
+    expect(
+      listingSubject({ token: ids.token, form: INDEPENDENT_FORM.ERC1155, partner: ids.partner, feeShare: 7_500, deadline: 1_900_000_001n })
+    ).toBe(ids.listingSubject1155);
+  });
+
+  it("independentConsent", () => {
+    expect(independentConsent(ids.independentConsentItem, 5_000)).toBe(ids.independentConsent);
+  });
+
+  it("newArtistId is the address as a number", () => {
+    expect(newArtistId(vectors.independent.artist)).toBe(BigInt(vectors.accounts.artistId));
+  });
+});
+
+describe("the curated path (signatures the PackageRegistry accepted)", () => {
+  const c = vectors.curated;
+  const registry = at(c.packageRegistry);
+
+  it("the package root is the tree of the three started items", () => {
+    const hashes = c.starts.map((s: any) => itemHash(decodeItem(s.item)));
+    const tree = packageTree(hashes);
+    expect(tree.root).toBe(c.root);
+    c.starts.forEach((s: any, i: number) => {
+      expect(tree.proofOf(hashes[i])).toEqual(s.proof);
+    });
+  });
+
+  it("PackageApproval: the curation signer's approval", async () => {
+    const typedData = packageApprovalTypedData(at(c.curationVerifier), {
+      packageRoot: c.root,
+      evidenceHash: c.approval.evidenceHash,
+      signerEpoch: BigInt(c.approval.signerEpoch),
+    });
+    await expectSigned(typedData, c.approval.signer, c.approval.digest, c.approval.signature);
+    expect(
+      encodeAbiParameters([{ type: "address" }, { type: "bytes" }], [signer(c.approval.signer).address, c.approval.signature])
+    ).toBe(c.approval.attestation);
+  });
+
+  it.each(rows(c.acceptances, (v) => v.signer))("PackageAcceptance by %s", async (_label, v: any) => {
+    const typedData = packageAcceptanceTypedData(registry, c.root, {
+      account: v.account,
+      profileId: v.profileId,
+      profileDocHash: v.profileDocHash,
+      deadline: BigInt(v.deadline),
+    });
+    await expectSigned(typedData, v.signer, v.digest, v.signature);
+    expect(signer(v.signer).address).toBe(v.account);
+    expect(walletProof(v.account, v.signature)).toBe(v.proof);
+  });
+
+  it.each(rows(c.starts))("MoveToStream and the start request of item %i", async (_i, v: any) => {
+    const item = decodeItem(v.item);
+    const move = { packageRoot: c.root, itemHash: itemHash(item), nonce: BigInt(v.nonce), deadline: BigInt(v.deadline) };
+    await expectSigned(moveToStreamTypedData(registry, move), "sdk vector artist", v.digest, v.signature);
+    const artist = signer("sdk vector artist").address;
+    expect(
+      encodeStreamMintRequest({
+        packageRoot: c.root,
+        item,
+        proof: v.proof,
+        move: { nonce: move.nonce, deadline: move.deadline, signature: walletProof(artist, v.signature) },
+      })
+    ).toBe(v.request);
+    expect(saleId(c.stream, BigInt(v.tokenId))).toBe(hexToBigInt(v.saleId));
+    expect(item.mediaHash).toBe(mediaHash(decodeMedia(v.media)));
+  });
+
+  it("a signature for one chain or contract is not valid for another", () => {
+    const v = c.starts[0];
+    const move = { packageRoot: c.root, itemHash: itemHash(decodeItem(v.item)), nonce: BigInt(v.nonce), deadline: BigInt(v.deadline) };
+    expect(hashTypedData(moveToStreamTypedData({ ...registry, chainId: 1 }, move))).not.toBe(v.digest);
+    expect(hashTypedData(moveToStreamTypedData(at(c.stream), move))).not.toBe(v.digest);
+    expect(hashTypedData(moveToStreamTypedData(registry, { ...move, nonce: move.nonce + 1n }))).not.toBe(v.digest);
+  });
+
+  it("the edition sale's open data and sale ID", () => {
+    const master = c.starts[1];
+    expect(encodeCuratedEditionOpen(decodeItem(master.item), c.root, master.proof)).toBe(c.editionOpen.data);
+    expect(saleId(c.editions, BigInt(master.tokenId))).toBe(hexToBigInt(c.editionOpen.saleId));
+  });
+});
+
+describe("Independent Stream (signatures the registry and the token accepted)", () => {
+  const v = vectors.independent;
+  const accounts = at(v.accounts);
+
+  it("the deploy configuration of a 1/1 contract", () => {
+    expect(
+      encodeIndependent721Config({
+        name: "SDK Vector Works",
+        symbol: "SDKV",
+        workFacts: v.deploy.workFacts,
+        streamDirectory: v.deploy.directory,
+        artistId: newArtistId(v.artist),
+        owner: v.deploy.owner,
+        renderer: v.deploy.renderer,
+      })
+    ).toBe(v.deploy.config);
+  });
+
+  it("ArtistRegistration: the new account", async () => {
+    const typedData = artistRegistrationTypedData(accounts, {
+      account: v.artist,
+      profileId: v.list.profileId,
+      profileDocHash: v.list.profileDocHash,
+      deadline: BigInt(v.list.deadline),
+    });
+    await expectSigned(typedData, v.signer, v.list.registrationDigest, v.list.registration);
+  });
+
+  it("Consent to the listing, with the subject computed here", async () => {
+    const what = listingSubject({
+      token: v.token,
+      form: INDEPENDENT_FORM.ERC721,
+      partner: zeroAddress,
+      feeShare: Number(v.list.feeShare),
+      deadline: BigInt(v.list.deadline),
+    });
+    expect(what).toBe(v.list.subject);
+    const typedData = consentTypedData(accounts, { subject: v.registry, what });
+    const signature = await signer(v.signer).signTypedData(typedData);
+    expect(hashTypedData(typedData)).toBe(v.list.consentDigest);
+    expect(walletProof(v.artist, signature)).toBe(v.list.consent);
+  });
+
+  it("a collaborator's Consent to an item, and the start request", async () => {
+    const item = decodeItem(v.start.item);
+    expect(itemHash(item)).toBe(v.start.itemHash);
+    const what = independentConsent(v.start.itemHash, Number(v.start.royaltyRate));
+    expect(what).toBe(v.start.consentWhat);
+    const typedData = consentTypedData(accounts, { subject: v.token, what });
+    expect(hashTypedData(typedData)).toBe(v.start.consentDigest);
+    const collaborator = signer(v.start.consentSigner);
+    const consent = walletProof(collaborator.address, await collaborator.signTypedData(typedData));
+    expect(consent).toBe(v.start.consent);
+    expect(encodeIndependentMint({ item, media: decodeMedia(v.start.media), consents: [consent] })).toBe(v.start.request);
+    expect(encodeIndependentEditionOpen(item)).toBe(v.editionOpen.data);
+  });
+});
+
+describe("accounts (digests from Accounts' own view functions)", () => {
+  const v = vectors.accounts;
+  const accounts = at(v.verifyingContract);
+  const next = v.next;
+
+  it("IdentityChange", async () => {
+    const typedData = identityChangeTypedData(accounts, {
+      artistId: BigInt(v.artistId),
+      next,
+      nonce: BigInt(v.change.nonce),
+      deadline: BigInt(v.change.deadline),
+    });
+    await expectSigned(typedData, v.signer, v.change.digest, v.change.signature);
+  });
+
+  it("ReplacementAcceptance", async () => {
+    const typedData = replacementAcceptanceTypedData(accounts, {
+      artistId: BigInt(v.artistId),
+      next,
+      evidenceHash: v.replacement.evidenceHash,
+      deadline: BigInt(v.replacement.deadline),
+    });
+    await expectSigned(typedData, v.signer, v.replacement.digest, v.replacement.signature);
+  });
+
+  it("Consent", async () => {
+    await expectSigned(consentTypedData(accounts, v.consent), v.signer, v.consent.digest, v.consent.signature);
+  });
+
+  it("ArtistRegistration", async () => {
+    const typedData = artistRegistrationTypedData(accounts, {
+      account: signer(v.signer).address,
+      profileId: v.registration.profileId,
+      profileDocHash: v.registration.profileDocHash,
+      deadline: BigInt(v.registration.deadline),
+    });
+    await expectSigned(typedData, v.signer, v.registration.digest, v.registration.signature);
+  });
+});
+
+describe("vault release (digest from SplitLedger.releaseDigest)", () => {
+  it("ReleaseAuthorization", async () => {
+    const v = vectors.release;
+    const [wallet, asset, payee, account, recipient, amount, nonce, deadline] = decodeAbiParameters(
+      [
+        { type: "address" },
+        { type: "address" },
+        { type: "uint256" },
+        { type: "address" },
+        { type: "address" },
+        { type: "uint256" },
+        { type: "uint256" },
+        { type: "uint256" },
+      ],
+      v.authorization
+    );
+    const typedData = releaseAuthorizationTypedData(at(v.verifyingContract), {
+      wallet,
+      asset,
+      payee,
+      account,
+      recipient,
+      amount,
+      nonce,
+      deadline,
+    });
+    await expectSigned(typedData, v.signer, v.digest, v.signature);
+  });
+});
+
+describe("statements (digest from StatementLog.authorizationDigest)", () => {
+  it("Authorization of a Statement", async () => {
+    const v = vectors.statement;
+    const [statement] = decodeAbiParameters(
+      [
+        {
+          type: "tuple",
+          components: [
+            { name: "token", type: "address" },
+            { name: "id", type: "uint256" },
+            { name: "kind", type: "bytes32" },
+            { name: "schema", type: "bytes32" },
+            {
+              name: "content",
+              type: "tuple",
+              components: [
+                { name: "algorithm", type: "uint16" },
+                { name: "digest", type: "bytes32" },
+              ],
+            },
+            { name: "uri", type: "string" },
+            { name: "fileId", type: "bytes32" },
+            { name: "supersedes", type: "bytes32" },
+          ],
+        },
+      ],
+      v.statement
+    );
+    const typedData = statementAuthorizationTypedData(at(v.verifyingContract), {
+      role: Number(v.role),
+      signer: signer(v.signer).address,
+      nonce: BigInt(v.nonce),
+      deadline: BigInt(v.deadline),
+      statement,
+    });
+    await expectSigned(typedData, v.signer, v.digest, v.signature);
+  });
+});
+
+describe("work rules (signatures WorkRules accepted)", () => {
+  const v = vectors.rules;
+  const rules = at(v.verifyingContract);
+
+  const stateOf = (s: any) =>
+    workStateHash({
+      rules: s.rules,
+      token: s.token,
+      tokenId: BigInt(s.tokenId),
+      version: Number(s.version),
+      recordFileId: s.recordFileId,
+      licenseId: s.licenseId,
+      licenseTextFileId: s.licenseTextFileId,
+      royaltyRate: Number(s.royaltyRate),
+      renderer: s.renderer,
+    });
+
+  it("workStateHash before and after each change", () => {
+    expect(stateOf(v.royalty.state)).toBe(v.royalty.state.stateHash);
+    expect(stateOf(v.relicense.state)).toBe(v.relicense.state.stateHash);
+    expect(stateOf(v.renounce.state)).toBe(v.renounce.state.stateHash);
+    expect(new Set([v.royalty.state.stateHash, v.relicense.state.stateHash, v.renounce.state.stateHash]).size).toBe(3);
+  });
+
+  it("RoyaltyRateChange", async () => {
+    const s = v.royalty.state;
+    const typedData = royaltyRateChangeTypedData(rules, {
+      token: s.token,
+      tokenId: BigInt(s.tokenId),
+      rate: Number(v.royalty.rate),
+      stateHash: stateOf(s),
+      deadline: BigInt(v.royalty.deadline),
+    });
+    await expectSigned(typedData, v.signer, v.royalty.digest, v.royalty.signature);
+  });
+
+  it("Relicense", async () => {
+    const s = v.relicense.state;
+    const typedData = relicenseTypedData(rules, {
+      token: s.token,
+      tokenId: BigInt(s.tokenId),
+      licenseKey: licenseKey(v.relicense.spdxId),
+      textFileId: v.relicense.textFileId,
+      stateHash: stateOf(s),
+      deadline: BigInt(v.relicense.deadline),
+    });
+    await expectSigned(typedData, v.signer, v.relicense.digest, v.relicense.signature);
+  });
+
+  it("RenouncePowers", async () => {
+    const s = v.renounce.state;
+    const typedData = renouncePowersTypedData(rules, {
+      token: s.token,
+      tokenId: BigInt(s.tokenId),
+      powers: Number(v.renounce.powers),
+      stateHash: stateOf(s),
+      deadline: BigInt(v.renounce.deadline),
+    });
+    await expectSigned(typedData, v.signer, v.renounce.digest, v.renounce.signature);
+  });
+});
+
+describe("walletProof", () => {
+  it("is the wallet's 20 bytes followed by the signature", () => {
+    const proof = walletProof("0x1277118A0Bb4c35E0FaE7d739DF6248A10f0Bd7c", `0x${"ab".repeat(65)}`);
+    expect(hexToBytes(proof)).toHaveLength(85);
+    expect(proof.slice(0, 42)).toBe("0x1277118a0bb4c35e0fae7d739df6248a10f0bd7c");
+  });
+});

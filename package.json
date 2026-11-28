@@ -1,0 +1,55 @@
+{
+  "name": "@6529-collections/stream-sdk",
+  "version": "0.1.0",
+  "description": "Reference TypeScript library for 6529 Stream: read a work, verify it, and use the contracts. Pre-audit; Sepolia only.",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/6529-Collections/6529-stream-sdk.git"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./abis": {
+      "types": "./dist/generated/abis/index.d.ts",
+      "import": "./dist/generated/abis/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.ts",
+    "example:read-work": "tsx examples/read-work.ts",
+    "generate": "node scripts/generate.mjs",
+    "vectors": "node scripts/collect-vectors.mjs"
+  },
+  "peerDependencies": {
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@openzeppelin/merkle-tree": "^1.0.8",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "viem": "^2.58.0",
+    "vitest": "^5.0.0"
+  }
+}
