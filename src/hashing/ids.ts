@@ -65,17 +65,17 @@ export function listingSubject(protocol: StreamProtocol, terms: ListingTerms): H
  * What a collaborator of an Independent Stream work consents to: the item and its royalty
  * rate. It is the `what` of the `Consent` message, whose `subject` is the token contract.
  *
- * Rule: `keccak256(abi.encode("6529WORKS_INDEPENDENT_CONSENT_V1", itemHash, royaltyRate))`.
+ * Rule: `keccak256(abi.encode(tag, itemHash, royaltyRate))`. The tag is the instance's consent
+ * label: on r9 the label itself, encoded as a string; on later code its keccak256
+ * (`INDEPENDENT_CONSENT_DOMAIN`), one word like the other labels. `protocol` says which.
  *
  * Contract: [`Core.independentConsent`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/core/CoreTypes.sol).
  */
 export function independentConsent(protocol: StreamProtocol, itemHash: Hex, royaltyRate: number): Hex {
-  return keccak256(
-    encodeAbiParameters(
-      [{ type: "string" }, { type: "bytes32" }, { type: "uint24" }],
-      [protocol.labels.independentConsent, itemHash, royaltyRate]
-    )
-  );
+  const label = protocol.labels.independentConsent;
+  return protocol.independentConsentTag === "bytes32"
+    ? keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }, { type: "uint24" }], [keccak256(toBytes(label)), itemHash, royaltyRate]))
+    : keccak256(encodeAbiParameters([{ type: "string" }, { type: "bytes32" }, { type: "uint24" }], [label, itemHash, royaltyRate]));
 }
 
 /**

@@ -237,7 +237,7 @@ Two rules the library keeps, and asks of its users:
 | `readWorks` | The works of a contract, a collection or an artist |
 | `readTokenMetadata`, `readContractMetadata` | What marketplaces and wallets see: `tokenURI` and `contractURI`, parsed. Compare it with what you show |
 | `parseRecord` | The known keys of a descriptive record, typed |
-| `readEdition` | The edition of a master: copies minted, the creator's original cap (from the creation event), whether it is sealed, a holder's balance |
+| `readEdition` | The edition of a master: copies minted, the sealed maximum (a ceiling, not a count), the creator's original cap (from the creation event), a holder's balance |
 | `readSplit`, `readVault`, `readRoyaltyVault`, `readRoyalty` | The seller vault and what each payee can release; any vault by address; the royalty vault; a royalty for a price |
 | `readEscrow`, `readNetworkVaults` | What the revenue escrow holds for an account; the network's fee vault and museum vault |
 | `readSale`, `readSaleHistory` | The 1/1 auction: state, top bid, end time, minimum bid; its bids and settlement |

@@ -128,19 +128,30 @@ export interface Edition {
   /** The sale contract that may mint it. */
   readonly minter: Address;
   /**
-   * What the contract stores as `maxSupply`: the creator's cap (0 for none) while the sale
-   * runs, and the final count once the edition is sealed. For display use `cap` and `minted`.
+   * What the contract stores as `maxSupply`, which means two things. Before the edition is
+   * sealed: the creator's cap, 0 for none. Once sealed: the final MAXIMUM, where 0 means no
+   * copy can exist. It is a ceiling, not a count: sealing accepts any value from the copies
+   * minted up to the cap, and the sale contract can still mint up to it. For display use the
+   * three separate numbers `minted`, `sealedMaximum` and `cap`.
    */
   readonly maxSupply: number;
   /**
+   * The final maximum number of copies, once the edition is sealed; null while it is not. No
+   * more than this many copies can ever exist. It is NOT the number minted (`minted`), which
+   * can be lower and can still rise to it.
+   */
+  readonly sealedMaximum: number | null;
+  /**
    * The creator's original cap on copies, from the event that created the edition; 0 for no
-   * cap, null if the event was not found in the range scanned. With `minted` and
-   * `supplySealed` a page can say "3 of 5, sealed at 3".
+   * cap, null if the event was not found in the range scanned.
    */
   readonly cap: number | null;
   /** Copies minted so far. */
   readonly minted: number;
-  /** True once no more copies can ever be minted. */
+  /**
+   * True once the maximum is final (`sealedMaximum`) and can never rise. More copies can
+   * still be minted while `minted` is below it.
+   */
   readonly supplySealed: boolean;
   readonly royaltyReceiver: Address;
   /** Out of 100,000. */
@@ -178,6 +189,7 @@ export async function readEdition(
     exists: BigInt(edition.minter) !== 0n,
     minter: edition.minter,
     maxSupply: edition.maxSupply,
+    sealedMaximum: edition.supplySealed ? edition.maxSupply : null,
     cap: created[0] ? created[0].args.maxSupply : null,
     minted: edition.minted,
     supplySealed: edition.supplySealed,

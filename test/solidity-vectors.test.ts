@@ -273,6 +273,18 @@ describe("identifiers", () => {
     expect(independentConsent(protocol, ids.independentConsentItem, 5_000)).toBe(ids.independentConsent);
   });
 
+  it("independentConsent with the tag as a hashed constant, as code after r9 has it", () => {
+    // Core.INDEPENDENT_CONSENT_DOMAIN = keccak256("6529STREAM_INDEPENDENT_CONSENT_V1"), and
+    // independentConsent = keccak256(abi.encode(INDEPENDENT_CONSENT_DOMAIN, itemHash, royaltyRate)).
+    const later = { ...protocol, independentConsentTag: "bytes32" as const, labels: { ...protocol.labels, independentConsent: "6529STREAM_INDEPENDENT_CONSENT_V1" } };
+    const tag = "0x22fa010d48b30efa0ad886886afa983972547c8d73a243ed9c0bb0fe4c451283";
+    expect(keccak256(toBytes(later.labels.independentConsent))).toBe(tag);
+    expect(independentConsent(later, ids.independentConsentItem, 5_000)).toBe(
+      keccak256(encodeAbiParameters([{ type: "bytes32" }, { type: "bytes32" }, { type: "uint24" }], [tag, ids.independentConsentItem, 5_000]))
+    );
+    expect(independentConsent(later, ids.independentConsentItem, 5_000)).not.toBe(ids.independentConsent);
+  });
+
   it("newArtistId is the address as a number", () => {
     expect(newArtistId(vectors.independent.artist)).toBe(BigInt(vectors.accounts.artistId));
   });

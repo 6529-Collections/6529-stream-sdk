@@ -134,9 +134,15 @@ export interface StreamProtocol {
     readonly independentListing: string;
     /** Starts every work state hash (`STATE_DOMAIN`). */
     readonly workState: string;
-    /** Starts every Independent Stream collaborator consent (encoded as a string, not hashed first). */
+    /** Starts every Independent Stream collaborator consent; how it is encoded is `independentConsentTag`. */
     readonly independentConsent: string;
   };
+  /**
+   * How the consent label enters the hash: `"string"`, the label itself as an ABI string (the
+   * r9 code), or `"bytes32"`, its keccak256 as one word like the other labels (later code:
+   * `INDEPENDENT_CONSENT_DOMAIN`).
+   */
+  readonly independentConsentTag: "string" | "bytes32";
 }
 
 export interface StreamAddresses {

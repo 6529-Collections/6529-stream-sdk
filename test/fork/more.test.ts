@@ -562,7 +562,7 @@ describe("the paths that run rarely", () => {
     // Every bid comes back in full, and no copy exists.
     const claimed = await claimEditionBid(bidder, instance, { ...venue, bidId: placed.bidId });
     expect(claimed).toMatchObject({ unitsWon: 0n, refund: placed.paid });
-    expect(await readEdition(publicClient, instance, { editionId: started.tokenId })).toMatchObject({ minted: 0, supplySealed: true });
+    expect(await readEdition(publicClient, instance, { editionId: started.tokenId })).toMatchObject({ minted: 0, supplySealed: true, sealedMaximum: 0 });
   });
 
   it("an escrow credit nobody collects for the unclaimed period moves to the network", async () => {
