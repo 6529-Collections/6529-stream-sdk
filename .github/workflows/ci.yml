@@ -1,0 +1,87 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Typecheck, lint, test, build (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Lint
+        run: npm run lint
+      - name: Unit tests (hashes and signatures against the Solidity vectors)
+        run: npm test
+      - name: The reference table matches the source
+        run: npm run reference -- --check
+      - name: Build
+        run: npm run build
+      - name: The packed library installs in an empty project and can be imported
+        run: bash scripts/pack-test.sh
+
+  oldest-viem:
+    name: The oldest viem the package allows
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # The lower end of peerDependencies.viem. The lockfile tests the upper end.
+      - run: npm install --no-save viem@2.21.0
+      - run: npm run build
+      - run: npm test
+
+  generated:
+    name: src/generated matches the contracts repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: 6529-Collections/6529-stream
+          path: contracts
+          fetch-depth: 0
+          persist-credentials: false
+      # Addresses, ABIs, protocol strings and the governance table are generated again from
+      # the contracts repository, each instance at the commit scripts/instances.mjs names,
+      # and compared. The test gate's ABI comes from a Foundry build, which this job does
+      # not make: it is the one file taken as committed.
+      - run: node scripts/instances.mjs --contracts contracts --check --committed-gate-abi

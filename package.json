@@ -1,0 +1,68 @@
+{
+  "name": "@6529-collections/stream-sdk",
+  "version": "0.1.0",
+  "description": "Reference TypeScript library for 6529 Stream: read a work, verify it, and use the contracts. Pre-audit; Sepolia only.",
+  "license": "Apache-2.0",
+  "private": true,
+  "type": "module",
+  "sideEffects": false,
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/6529-Collections/6529-stream-sdk.git"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE",
+    "NOTICE",
+    "CHANGELOG.md",
+    "docs"
+  ],
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./abis": {
+      "types": "./dist/generated/abis/index.d.ts",
+      "import": "./dist/generated/abis/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
+    }
+  },
+  "scripts": {
+    "prepare": "npm run build",
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "test:live": "vitest run --config vitest.live.config.ts",
+    "example:read-work": "tsx examples/read-work.ts",
+    "example:work-page": "tsx examples/work-page.ts",
+    "example:network": "tsx examples/network.ts",
+    "example:wallet": "tsx examples/wallet.ts",
+    "generate": "node scripts/generate.mjs",
+    "vectors": "node scripts/make-vectors.mjs",
+    "reference": "node scripts/reference.mjs",
+    "test:fork": "vitest run --config vitest.fork.config.ts"
+  },
+  "peerDependencies": {
+    "viem": "^2.21.0"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.0",
+    "@openzeppelin/merkle-tree": "^1.0.8",
+    "@types/node": "^24.0.0",
+    "eslint": "^10.0.0",
+    "tsx": "^4.20.0",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "viem": "^2.58.0",
+    "vitest": "^5.0.0"
+  }
+}

@@ -1,0 +1,120 @@
+#!/usr/bin/env node
+// SPDX-License-Identifier: Apache-2.0
+/**
+ * Writes docs/reference.md: every exported function of the library with what it does and the
+ * contract function it calls, taken from the doc comment above it in the source. The table is
+ * generated so that it cannot drift from the code.
+ *
+ *   npm run reference            # write docs/reference.md
+ *   npm run reference -- --check # exit 1 if docs/reference.md is out of date (CI runs this)
+ *
+ * A function without a doc comment, or (outside the helpers listed below) without a
+ * `Contract:` paragraph, fails the run: every function must say what it rests on.
+ */
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const TARGET = join(ROOT, "docs", "reference.md");
+
+/** The sections of the reference, in order, and the files each one covers. */
+const SECTIONS = [
+  ["Instance and chain guard", "Which deployment, and the check that a client is on its chain.", ["src/instance.ts"]],
+  ["Hashing", "Every hash the contracts compute, computed locally.", ["src/hashing/items.ts", "src/hashing/packages.ts", "src/hashing/content.ts", "src/hashing/ids.ts", "src/hashing/workState.ts"]],
+  ["Signed messages", "Every EIP-712 message the contracts check, as typed data.", ["src/signing/messages.ts"]],
+  ["Encodings", "The byte encodings the contracts take as opaque `bytes`.", ["src/encoding.ts"]],
+  ["Building an item", "From a draft to the item that is hashed, approved and signed.", ["src/items.ts"]],
+  ["Reads: works", "What the chain says about a work.", ["src/reads/workPage.ts", "src/reads/work.ts", "src/reads/metadata.ts"]],
+  ["Reads: vaults", "Where sale proceeds and royalties wait.", ["src/reads/vault.ts"]],
+  ["Reads: before creating", "What a creation flow checks before it signs or sends.", ["src/reads/creation.ts"]],
+  ["Display", "Showing a verified file safely.", ["src/display.ts"]],
+  ["Reads: sales", "The 1/1 auction and the edition auction.", ["src/reads/sale.ts", "src/reads/editionSale.ts"]],
+  ["Reads: accounts", "Artist accounts and credits.", ["src/reads/accounts.ts"]],
+  ["Reads: the network", "How the instance is governed.", ["src/reads/network.ts"]],
+  ["Reads: chain helpers", "Time, deadlines and event scans.", ["src/reads/chain.ts"]],
+  ["Files", "Fetching files and verifying them.", ["src/files/fetch.ts", "src/files/verify.ts"]],
+  ["Actions: files", "Putting files into the content store.", ["src/actions/content.ts"]],
+  ["Actions: a curated work", "The curated flow, through the test gate on a test instance.", ["src/actions/curated.ts"]],
+  ["Actions: Independent Stream", "An artist's own contract.", ["src/actions/independent.ts"]],
+  ["Actions: the 1/1 sale", "Bidding, settling, claiming.", ["src/actions/sale.ts"]],
+  ["Actions: the edition sale", "Edition bids, settlement and claims.", ["src/actions/editions.ts"]],
+  ["Actions: the vault", "Taking proceeds out of a work's vault.", ["src/actions/vault.ts"]],
+  ["Actions: a work's record", "Record, license, royalty and powers after the mint.", ["src/actions/record.ts"]],
+  ["Actions: accounts", "Changes to an artist account.", ["src/actions/accounts.ts"]],
+  ["Actions: shared", "How every action checks, sends and signs.", ["src/actions/shared.ts"]],
+];
+
+/** Pure helpers that call no contract and mirror no single contract rule. */
+const NO_CONTRACT = new Set([
+  "assertInstanceChain", "splitChunks", "sha256Hex", "chunkData", "artistIdAddress", "signingDomains", "decodeStartCalldata", "cc0License", "testProfile",
+  "chainTime", "chainDeadline", "isContractRevert", "orOnRevert", "scanEvents", "decodeStored", "assertDecoded", "verifyStored", "verifyFetched",
+  "concatBytes", "randomSalt", "accountOf", "assertReady", "send", "sign", "startedTokenId", "tokenOfRef", "revertName", "gateOf",
+]);
+
+function fail(message) {
+  console.error(`reference: ${message}`);
+  process.exit(1);
+}
+
+/** Markdown links become their text, code stays, line breaks become spaces, and a pipe cannot break the table. */
+function cell(text) {
+  return text.replace(/\s*\n\s*\*?\s*/g, " ").replace(/\|/g, "\\|").trim();
+}
+
+function functionsOf(file) {
+  const source = readFileSync(join(ROOT, file), "utf8");
+  const found = [];
+  const pattern = /(\/\*\*(?:(?!\*\/)[\s\S])*\*\/\s*)?export (?:async )?function (\w+)/g;
+  for (const match of source.matchAll(pattern)) {
+    const name = match[2];
+    const comment = match[1];
+    if (!comment) fail(`${file}: ${name} has no doc comment`);
+    const body = comment
+      .replace(/^\/\*\*\s?/, "")
+      .replace(/\*\/\s*$/, "")
+      .split("\n")
+      .map((line) => line.replace(/^\s*\* ?/, ""))
+      .join("\n")
+      .trim();
+    const paragraphs = body.split(/\n\s*\n/);
+    const summary = paragraphs[0];
+    const contract = paragraphs.find((paragraph) => paragraph.startsWith("Contract:"));
+    if (!contract && !NO_CONTRACT.has(name)) fail(`${file}: ${name} does not say which contract function it rests on (a "Contract:" paragraph)`);
+    found.push({ name, summary: cell(summary), contract: contract ? cell(contract.slice("Contract:".length)) : "none: a local helper" });
+  }
+  return found;
+}
+
+const lines = [
+  "<!-- Generated by scripts/reference.mjs from the doc comments in src/. Do not edit: run `npm run reference`. -->",
+  "",
+  "# Reference: every function and the contract function behind it",
+  "",
+  "Each row is one exported function: what it does, and the contract function, event or rule it",
+  "rests on, with a link to the source of the contracts at the commit this release was written",
+  "against. The text comes from the doc comment above the function, so this page and the code",
+  "cannot say different things; CI fails if they do.",
+  "",
+];
+let count = 0;
+for (const [title, lead, files] of SECTIONS) {
+  const rows = files.flatMap((file) => functionsOf(file).map((entry) => ({ ...entry, file })));
+  if (rows.length === 0) continue;
+  lines.push(`## ${title}`, "", lead, "", "| Function | What it does | Contract |", "| --- | --- | --- |");
+  for (const row of rows) lines.push(`| [\`${row.name}\`](../${row.file}) | ${row.summary} | ${row.contract} |`);
+  lines.push("");
+  count += rows.length;
+}
+const text = `${lines.join("\n")}`;
+
+if (process.argv.includes("--check")) {
+  if (!existsSync(TARGET) || readFileSync(TARGET, "utf8").replace(/\r\n/g, "\n") !== text) {
+    fail("docs/reference.md is out of date: run `npm run reference`");
+  }
+  console.log(`reference: docs/reference.md matches (${count} functions)`);
+} else {
+  mkdirSync(dirname(TARGET), { recursive: true });
+  writeFileSync(TARGET, text);
+  console.log(`reference: wrote ${count} functions to docs/reference.md`);
+}

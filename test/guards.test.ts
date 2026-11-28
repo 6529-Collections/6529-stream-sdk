@@ -1,0 +1,364 @@
+// SPDX-License-Identifier: Apache-2.0
+import { readFileSync } from "node:fs";
+
+import { decodeAbiParameters, encodeFunctionData, zeroAddress, type Address, type Hex } from "viem";
+import { describe, expect, it } from "vitest";
+
+import {
+  FILE_ROLE,
+  FlowError,
+  ITEM_KIND,
+  PACKAGE_ITEM_ABI,
+  SALE_KIND,
+  UnsupportedChainError,
+  WrongChainError,
+  accountsAbiForTests,
+  artistIdAddress,
+  assertInstanceChain,
+  buildItem,
+  canonicalPayees,
+  cc0License,
+  chainDeadline,
+  decodeStartCalldata,
+  displayAdvice,
+  itemHash,
+  itemProblems,
+  mediaHash,
+  newArtistId,
+  parseRecord,
+  prepareFile,
+  readArtistId,
+  readMintedToken,
+  royaltyPayees,
+  sepoliaR9,
+  streamAbiForTests,
+  type StreamInstance,
+} from "./helpers/exports.js";
+import { MockRevert, mockChain } from "./helpers/mockChain.js";
+import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
+import { saleStarterAbi } from "../src/generated/abis/SaleStarter.js";
+
+const vectors: any = JSON.parse(readFileSync(new URL("./vectors/sepolia-r9.json", import.meta.url), "utf8"));
+const instance: StreamInstance = sepoliaR9;
+const protocol = instance.protocol;
+const artist = vectors.independent.artist as Address;
+const other = vectors.accounts.next.root as Address;
+const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
+
+describe("the generated instance", () => {
+  it("is Sepolia r9, from its deployment record", () => {
+    expect(instance.name).toBe("sepolia-r9");
+    expect(instance.chainId).toBe(11_155_111);
+    expect(instance.record).toBe("deployments/11155111/core-1795840548.json");
+    expect(instance.sourceCommit).toMatch(/^[0-9a-f]{40}$/);
+    expect(instance.openGate).not.toBeNull();
+    const addresses = Object.values(instance.addresses);
+    expect(new Set(addresses.map((address) => address.toLowerCase())).size).toBe(addresses.length);
+  });
+});
+
+describe("the chain guard", () => {
+  it("passes on the instance's chain and refuses another", async () => {
+    await expect(assertInstanceChain(mockChain({ chainId: 11_155_111, contracts: {} }), instance)).resolves.toBeUndefined();
+    await expect(assertInstanceChain(mockChain({ chainId: 1, contracts: {} }), instance)).rejects.toBeInstanceOf(WrongChainError);
+    await expect(assertInstanceChain(mockChain({ chainId: 8453, contracts: {} }), instance)).rejects.toBeInstanceOf(WrongChainError);
+  });
+
+  it("refuses an instance that claims to be on mainnet, whatever the client says", async () => {
+    const mainnet = { ...instance, chainId: 1 };
+    await expect(assertInstanceChain(mockChain({ chainId: 1, contracts: {} }), mainnet)).rejects.toBeInstanceOf(UnsupportedChainError);
+  });
+
+  it("asks a client with an account every time, because a wallet can switch network", async () => {
+    let chainId = 11_155_111;
+    const base = mockChain({ chainId: () => chainId, contracts: {} });
+    const walletLike = { ...base, account: { address: artist, type: "json-rpc" as const } };
+    await expect(assertInstanceChain(walletLike, instance)).resolves.toBeUndefined();
+    await expect(assertInstanceChain(base, instance)).resolves.toBeUndefined();
+    chainId = 1;
+    await expect(assertInstanceChain(walletLike, instance)).rejects.toBeInstanceOf(WrongChainError);
+    // A client without an account reads through a fixed RPC: its answer is remembered.
+    await expect(assertInstanceChain(base, instance)).resolves.toBeUndefined();
+  });
+
+  it("stops a read before it reaches a contract on the wrong chain", async () => {
+    const wrong = mockChain({ chainId: 1, contracts: {} });
+    await expect(readArtistId(wrong, instance, artist)).rejects.toBeInstanceOf(WrongChainError);
+  });
+});
+
+describe("deadlines", () => {
+  it("come from the latest block, not from the computer's clock", async () => {
+    const client = mockChain({ chainId: instance.chainId, timestamp: 1_234_567n, contracts: {} });
+    expect(await chainDeadline(client, 3_600)).toBe(1_234_567n + 3_600n);
+    await expect(chainDeadline(client, 0)).rejects.toThrow(RangeError);
+    await expect(chainDeadline(client, 1.5)).rejects.toThrow(RangeError);
+  });
+});
+
+describe("artist IDs", () => {
+  const accounts = (stored: bigint) =>
+    mockChain({
+      chainId: instance.chainId,
+      contracts: { [instance.addresses.accounts]: { abi: accountsAbiForTests, functions: { artistIdOf: () => stored } } },
+    });
+
+  it("a wallet without an account gets its own number", async () => {
+    expect(await readArtistId(accounts(0n), instance, artist)).toEqual({ artistId: newArtistId(artist), exists: false });
+  });
+
+  it("a wallet of an existing account has that account's ID, which can be another wallet's number", async () => {
+    expect(await readArtistId(accounts(newArtistId(other)), instance, artist)).toEqual({ artistId: newArtistId(other), exists: true });
+  });
+
+  it("artistIdAddress turns an ID back into the address whose number it is", () => {
+    expect(artistIdAddress(newArtistId(artist))).toBe(artist);
+    expect(() => artistIdAddress(0n)).toThrow(FlowError);
+    expect(() => artistIdAddress(1n << 160n)).toThrow(FlowError);
+  });
+});
+
+describe("buildItem", () => {
+  const draft = {
+    artist,
+    artistId: newArtistId(artist),
+    collectionId: 2n,
+    primary: { fileId: hash("11"), sha256: hash("22") },
+    recordFileId: hash("33"),
+    license: cc0License(hash("44")),
+  };
+
+  it("builds an original by one artist, with a media hash that commits to its files", () => {
+    const { item, media } = buildItem(protocol, draft);
+    expect(item.kind).toBe(ITEM_KIND.ORIGINAL);
+    expect(item.contentHash).toBe(draft.primary.sha256);
+    expect(media).toEqual([{ fileId: hash("11"), sha256Hash: hash("22"), role: FILE_ROLE.PRIMARY }]);
+    expect(item.mediaHash).toBe(mediaHash(protocol, media));
+    expect(item.payees).toEqual([{ artistId: newArtistId(artist), account: zeroAddress, share: 100_000 }]);
+    expect(item.sale.saleKind).toBe(SALE_KIND.ENGLISH_AUCTION);
+    expect(item.edition.saleKind).toBe(hash("00"));
+  });
+
+  it("builds an edition master with a cap", () => {
+    const { item } = buildItem(protocol, { ...draft, edition: { maxCount: 5 } });
+    expect(item.kind).toBe(ITEM_KIND.EDITION_MASTER);
+    expect(item.edition).toEqual({ maxCount: 5, currency: zeroAddress, saleKind: SALE_KIND.UNIFORM_AUCTION, params: "0x" });
+  });
+
+  it("pays an artist ID that is not the wallet's own number when told so", () => {
+    const { item } = buildItem(protocol, { ...draft, artistId: newArtistId(other) });
+    expect(item.payees[0]?.artistId).toBe(newArtistId(other));
+    expect(item.parties[0]?.account).toBe(artist);
+  });
+
+  it("refuses shares that do not add up, a payee who is not a party, and a party listed twice", () => {
+    const half = { artistId: newArtistId(artist), account: zeroAddress, share: 50_000 };
+    expect(() => buildItem(protocol, { ...draft, payees: [half] })).toThrow(/100,000/);
+    expect(() => buildItem(protocol, { ...draft, payees: [half, { artistId: 0n, account: other, share: 50_000 }] })).toThrow(/more payees than parties/);
+    const third = "0x3333333333333333333333333333333333333333";
+    expect(() =>
+      buildItem(protocol, { ...draft, collaborators: [other], payees: [half, { artistId: 0n, account: third, share: 50_000 }] })
+    ).toThrow(/not a party/);
+    expect(() => buildItem(protocol, { ...draft, payees: [{ artistId: 5n, account: other, share: 100_000 }] })).toThrow(/exactly one/);
+    expect(() => buildItem(protocol, { ...draft, collaborators: [artist] })).toThrow(/once/);
+    expect(() => buildItem(protocol, { ...draft, otherMedia: [{ fileId: hash("55"), sha256Hash: hash("66"), role: FILE_ROLE.PRIMARY }] })).toThrow(/one primary/);
+  });
+
+  it("puts payees in the order the contracts accept: by artist ID, then by address", () => {
+    const lead = { artistId: newArtistId(artist), account: zeroAddress, share: 70_000 };
+    const fixed = { artistId: 0n, account: other, share: 30_000 };
+    const oneWay = buildItem(protocol, { ...draft, collaborators: [other], payees: [lead, fixed] }).item;
+    const otherWay = buildItem(protocol, { ...draft, collaborators: [other], payees: [fixed, lead] }).item;
+    expect(oneWay.payees).toEqual([fixed, lead]);
+    expect(otherWay.payees).toEqual([fixed, lead]);
+    expect(itemHash(protocol, oneWay)).toBe(itemHash(protocol, otherWay));
+    expect(canonicalPayees([lead, fixed])).toEqual([fixed, lead]);
+    expect(() => canonicalPayees([lead, lead])).toThrow(/twice/);
+  });
+
+  it("refuses a zero share, and the lead artist paid at a fixed address", () => {
+    const lead = { artistId: newArtistId(artist), account: zeroAddress, share: 100_000 };
+    expect(() =>
+      buildItem(protocol, { ...draft, collaborators: [other], payees: [lead, { artistId: 0n, account: other, share: 0 }] })
+    ).toThrow(/above zero/);
+    expect(() => buildItem(protocol, { ...draft, payees: [{ artistId: 0n, account: artist, share: 100_000 }] })).toThrow(/through its account/);
+  });
+
+  it("gives another item hash for another collection, record or artist", () => {
+    const base = itemHash(protocol, buildItem(protocol, draft).item);
+    expect(itemHash(protocol, buildItem(protocol, { ...draft, collectionId: 3n }).item)).not.toBe(base);
+    expect(itemHash(protocol, buildItem(protocol, { ...draft, recordFileId: hash("77") }).item)).not.toBe(base);
+    expect(itemHash(protocol, buildItem(protocol, { ...draft, artist: other, artistId: newArtistId(other) }).item)).not.toBe(base);
+  });
+});
+
+describe("an item that is minted already", () => {
+  const token = instance.addresses.stream;
+  const mine = buildItem(protocol, {
+    artist,
+    artistId: newArtistId(artist),
+    collectionId: 2n,
+    primary: { fileId: hash("11"), sha256: hash("22") },
+    recordFileId: hash("33"),
+    license: cc0License(hash("44")),
+  }).item;
+  const stream = (tokenOfContent: bigint, itemHashOf: Hex) =>
+    mockChain({
+      chainId: instance.chainId,
+      contracts: { [token]: { abi: streamAbiForTests, functions: { tokenOfContent: () => tokenOfContent, itemHashOf: () => itemHashOf } } },
+    });
+
+  it("is not minted: null", async () => {
+    expect(await readMintedToken(stream(0n, hash("00")), instance, token, mine)).toBeNull();
+  });
+
+  it("is the same item: its token is adopted", async () => {
+    expect(await readMintedToken(stream(7n, itemHash(protocol, mine)), instance, token, mine)).toBe(7n);
+  });
+
+  it("was burned (itemHashOf reverts): not minted now, the contract decides whether it may be minted again", async () => {
+    const burned = mockChain({
+      chainId: instance.chainId,
+      contracts: {
+        [token]: {
+          abi: streamAbiForTests,
+          functions: {
+            tokenOfContent: () => 7n,
+            itemHashOf: () => {
+              throw new MockRevert("ERC721NonexistentToken", [7n]);
+            },
+          },
+        },
+      },
+    });
+    expect(await readMintedToken(burned, instance, token, mine)).toBeNull();
+  });
+
+  it("is the same image minted from ANOTHER item: refused, never adopted", async () => {
+    const theirs = itemHash(protocol, { ...mine, collectionId: 9n });
+    await expect(readMintedToken(stream(7n, theirs), instance, token, mine)).rejects.toMatchObject({ code: "CONTENT_ALREADY_MINTED" });
+  });
+});
+
+describe("decodeStartCalldata", () => {
+  const start = vectors.curated.starts[0];
+  const stream = vectors.curated.stream as Address;
+  const item = decodeAbiParameters([PACKAGE_ITEM_ABI], start.item)[0];
+
+  it("reads the item, root and proof out of EnglishAuction.start and startWithBid", () => {
+    for (const data of [
+      encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [stream, start.request] }),
+      encodeFunctionData({ abi: englishAuctionAbi, functionName: "startWithBid", args: [stream, start.request, zeroAddress] }),
+    ]) {
+      const decoded = decodeStartCalldata(data);
+      expect(decoded?.token).toBe(stream);
+      expect(itemHash(protocol, decoded?.item ?? item)).toBe(itemHash(protocol, item));
+      expect(decoded?.packageRoot).toBe(vectors.curated.root);
+      expect(decoded?.proof).toEqual(start.proof);
+      expect(decoded?.media).toBeNull();
+    }
+  });
+
+  it("reads the media too out of SaleStarter.start", () => {
+    const media = [{ fileId: hash("11"), sha256Hash: hash("22"), role: 0 }];
+    const data = encodeFunctionData({ abi: saleStarterAbi, functionName: "start", args: [zeroAddress, stream, start.request, media] });
+    expect(decodeStartCalldata(data)?.media).toEqual(media);
+  });
+
+  it("reads an Independent Stream request, which has no package root", () => {
+    const v = vectors.independent;
+    const data = encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [v.token, v.start.request] });
+    const decoded = decodeStartCalldata(data);
+    expect(decoded?.packageRoot).toBeNull();
+    expect(itemHash(protocol, decoded?.item ?? item)).toBe(v.start.itemHash);
+    expect(decoded?.media).toHaveLength(1);
+  });
+
+  it("answers null for any other call", () => {
+    expect(decodeStartCalldata("0x")).toBeNull();
+    expect(decodeStartCalldata(encodeFunctionData({ abi: englishAuctionAbi, functionName: "settle", args: [1n] }))).toBeNull();
+    expect(decodeStartCalldata(encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [stream, "0x1234"] }))).toBeNull();
+  });
+});
+
+describe("itemProblems names the broken rule", () => {
+  const base = buildItem(protocol, {
+    artist,
+    artistId: newArtistId(artist),
+    collectionId: 2n,
+    primary: { fileId: hash("11"), sha256: hash("22") },
+    recordFileId: hash("33"),
+    license: cc0License(hash("44")),
+    collaborators: [other],
+    payees: [
+      { artistId: 0n, account: other, share: 30_000 },
+      { artistId: newArtistId(artist), account: zeroAddress, share: 70_000 },
+    ],
+  }).item;
+  const [fixedPayee, leadPayee] = base.payees;
+  const [leadParty, otherParty] = base.parties;
+  if (!fixedPayee || !leadPayee || !leadParty || !otherParty) throw new Error("the item has two payees and two parties");
+  const rules = (item: typeof base, independent = false) => itemProblems(item, { independent }).map((problem) => problem.rule);
+
+  it("finds nothing wrong with a good item", () => {
+    expect(itemProblems(base)).toEqual([]);
+  });
+
+  it("names each rule", () => {
+    expect(rules({ ...base, payees: [...base.payees].reverse() })).toEqual(["PAYEE_ORDER"]);
+    expect(rules({ ...base, payees: [{ ...fixedPayee, share: 0 }, { ...leadPayee, share: 100_000 }] })).toEqual(["PAYEE_SHARE_ZERO"]);
+    expect(rules({ ...base, payees: [{ ...fixedPayee, share: 20_000 }, leadPayee] })).toEqual(["SHARES_TOTAL"]);
+    expect(rules({ ...base, parties: [leadParty] })).toEqual(["PAYEE_COUNT", "PAYEE_NOT_A_PARTY"]);
+    expect(rules({ ...base, parties: [leadParty, leadParty] })).toContain("PARTY_TWICE");
+    expect(rules({ ...base, parties: [{ account: artist, role: 1 }, otherParty] })).toEqual(["LEAD_ARTIST_ROLE"]);
+    expect(rules({ ...base, license: { ...base.license, spdxId: "CC0 1.0" } })).toEqual(["LICENSE_ID"]);
+    expect(rules({ ...base, seedPolicy: 1 })).toEqual(["SEED"]);
+    expect(rules({ ...base, sale: { ...base.sale, currency: other } })).toEqual(["SALE_TERMS"]);
+    expect(rules({ ...base, payees: [{ artistId: 0n, account: artist, share: 100_000 }] })).toEqual(["PAYEE_IS_LEAD_ADDRESS"]);
+  });
+
+  it("lets an Independent item pay an address that is not a party", () => {
+    const outsider = { ...base, parties: [leadParty] };
+    expect(rules(outsider, true)).toEqual([]);
+  });
+});
+
+describe("display advice, records and vault payees", () => {
+  it("treats SVG, HTML and scripts as active content", () => {
+    expect(displayAdvice("image/png")).toMatchObject({ kind: "image", active: false });
+    expect(displayAdvice("image/svg+xml")).toMatchObject({ kind: "svg", active: true, iframeSandbox: null });
+    expect(displayAdvice("text/html")).toMatchObject({ kind: "document", active: true, iframeSandbox: "allow-scripts" });
+    expect(displayAdvice("text/javascript")).toMatchObject({ kind: "document", active: true });
+    expect(displayAdvice("application/json")).toMatchObject({ kind: "text", active: false });
+    expect(displayAdvice("video/mp4").kind).toBe("media");
+    expect(displayAdvice("application/pdf").kind).toBe("download");
+    expect(displayAdvice("").kind).toBe("download");
+  });
+
+  it("parseRecord reads the known keys and throws at nothing", () => {
+    const parsed = parseRecord({ name: "Meridian", description: 5, artists: ["A", 7], year: 2026, attributes: [{ trait_type: "Mood", value: "calm" }, { value: 1 }], extra: true });
+    expect(parsed).toMatchObject({ name: "Meridian", description: null, artists: ["A"], year: 2026, medium: null, other: { extra: true } });
+    expect(parsed.attributes).toEqual([{ trait_type: "Mood", value: "calm" }]);
+    for (const junk of [null, "text", 7, [], undefined]) expect(parseRecord(junk)).toMatchObject({ name: null, artists: [], attributes: [] });
+  });
+
+  it("royaltyPayees puts the two fixed payees in address order", () => {
+    const [low, high] = BigInt(artist) < BigInt(other) ? [artist, other] : [other, artist];
+    expect(royaltyPayees(low, high, 25_000)).toEqual([
+      { artistId: 0n, account: low, share: 75_000 },
+      { artistId: 0n, account: high, share: 25_000 },
+    ]);
+    expect(royaltyPayees(high, low, 25_000)).toEqual([
+      { artistId: 0n, account: low, share: 25_000 },
+      { artistId: 0n, account: high, share: 75_000 },
+    ]);
+  });
+
+  it("prepareFile refuses a MIME type the content store would refuse after the chunks were paid for", () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    expect(prepareFile(bytes, "image/svg+xml").mimeType).toBe("image/svg+xml");
+    for (const bad of ["Image/PNG", "image", "image/", "image/png; charset=utf-8", "a/b/c", `x/${"y".repeat(70)}`]) {
+      expect(() => prepareFile(bytes, bad), bad).toThrow(/MIME/);
+    }
+  });
+});

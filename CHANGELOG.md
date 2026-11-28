@@ -1,0 +1,21 @@
+# Changelog
+
+All notable changes to this library. It is pre-audit and for test networks only; until a 1.0
+release, any version may change the API.
+
+## 0.1.0 (unreleased)
+
+The first release, for the Sepolia r9 instance of 6529 Stream.
+
+- Addresses, ABIs, the protocol's strings (EIP-712 domains, hash labels, module slots) and the
+  governance table, generated from the contracts repository. A chain guard on every read and
+  action.
+- Every hash and all twelve EIP-712 messages the contracts check, tested against vectors the
+  Solidity code produced.
+- Reads: a whole work page in one call, works, items, files, metadata, editions, vaults, sales,
+  edition sales, accounts, statements, and the governance of the instance.
+- Files fetched from the content store, Arweave or IPFS and checked against their file ID.
+- Actions for the curated flow through the test gate, the Independent flow, bidding, settling,
+  claiming, vault releases, record changes, consents and account changes, each run on a local
+  fork.
+- Examples, a generated reference of every function, and CI.

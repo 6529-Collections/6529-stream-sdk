@@ -16,4 +16,4 @@ Include the affected file, the impact and preconditions, a minimal proof of conc
 and the commit tested. Never include private keys or secrets.
 
 A fault in the contracts themselves belongs to the contracts repository:
-<https://github.com/6529-Collections/6529-works/security/advisories/new>
+<https://github.com/6529-Collections/6529-stream/security/advisories/new>

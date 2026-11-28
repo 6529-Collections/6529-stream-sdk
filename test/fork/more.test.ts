@@ -1,0 +1,437 @@
+// SPDX-License-Identifier: Apache-2.0
+import { encodeFunctionData, keccak256, parseEther, toBytes, zeroAddress, type Abi, type Address, type Hex } from "viem";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+
+import { accessManagerAbi } from "../../src/generated/abis/AccessManager.js";
+import { englishAuctionAbi } from "../../src/generated/abis/EnglishAuction.js";
+import { stream6529Abi } from "../../src/generated/abis/Stream6529.js";
+import { workRulesAbi } from "../../src/generated/abis/WorkRules.js";
+import {
+  LOCATOR_KIND,
+  WORK_POWERS,
+  acceptPackage,
+  addLocator,
+  approveIndependentItem,
+  attestFileComplete,
+  placeBid,
+  bidEdition,
+  buildItem,
+  claimAuctionCredit,
+  claimDelivery,
+  claimEditionBidFor,
+  claimEditionCredit,
+  collectRoyalties,
+  createCollectionThroughGate,
+  deployIndependentContract,
+  executeIdentityChange,
+  finalizeRecord,
+  itemHash,
+  listIndependentContract,
+  newArtistId,
+  openCuratedEditionSale,
+  openRecord,
+  packageTree,
+  prepareFile,
+  previewCuratedItem,
+  readAccount,
+  readArtistId,
+  readCc0TextFileId,
+  readClaimable,
+  readListingPlan,
+  readNetwork,
+  readPendingChange,
+  readRoyaltyVault,
+  readSale,
+  readSplit,
+  readWork,
+  readWorkFiles,
+  readWorkPage,
+  readWorkState,
+  registerPackageThroughGate,
+  releaseFromVault,
+  releaseFromVaultTo,
+  renouncePowers,
+  sendRescuedToMuseum,
+  sepoliaR9,
+  setRecord,
+  settleEditionSale,
+  settleOrRefund,
+  settleSale,
+  signIndependentConsent,
+  signRelicenseConsent,
+  signRenounce,
+  signRoyaltyRateConsent,
+  stageIdentityChange,
+  startCuratedSale,
+  startIndependentSale,
+  storeFile,
+  withdrawBid,
+  type StreamInstance,
+} from "../../src/index.js";
+import { testProfile, send } from "../../src/testing.js";
+import { art, forkOfSepolia, record } from "./anvil.js";
+
+/**
+ * The rest of what a wallet can do, run on a local fork of Sepolia r9: a work by two parties
+ * with a split, a paused sale and a withdrawn bid, a refused delivery, record edits,
+ * consents to a royalty change and a relicense (the network's call is made by impersonating
+ * the network on the fork), finalizing, renouncing, account changes, and the Independent
+ * consent and refund paths.
+ */
+const instance: StreamInstance = sepoliaR9;
+const protocol = instance.protocol;
+const fork = forkOfSepolia(8_598);
+const { publicClient } = fork;
+
+beforeAll(() => fork.start());
+afterAll(() => {
+  fork.stop();
+});
+
+describe("a work by two parties, and everything that can happen to it", () => {
+  const artist = fork.wallet();
+  const collaborator = fork.wallet();
+  const bidder = fork.wallet();
+  const other = fork.wallet();
+
+  it("runs", async () => {
+    await fork.fund(artist, collaborator, bidder, other);
+    // A governed call, made the way the instance's governance table says: by the role's
+    // holder, at once, or scheduled in the access manager and executed after the role's wait.
+    const govern = async (contract: string, address: Address, abi: Abi, functionName: string, args: readonly unknown[]) => {
+      const governed = instance.governance.functions.find((entry) => entry.contract === contract && entry.signature.startsWith(`${functionName}(`));
+      if (!governed) throw new Error(`${contract}.${functionName} is not a governed function`);
+      const role = instance.governance.roles.find((entry) => entry.name === governed.role);
+      const holder = instance.governance.holdersAtGenesis.find((entry) => entry.role === governed.role)?.account;
+      const caller = await fork.impersonate(role?.heldByNetwork ? instance.network : (holder ?? instance.network));
+      if (governed.delay === 0) return send(caller, instance, { address, abi, functionName, args });
+      const manager = { address: instance.addresses.accessManager, abi: accessManagerAbi } as const;
+      const data = encodeFunctionData({ abi, functionName, args });
+      await send(caller, instance, { ...manager, functionName: "schedule", args: [address, data, 0] });
+      // The network view shows the call waiting, then ready.
+      const waiting = (await readNetwork(publicClient, instance)).scheduled.find((operation) => operation.data === data);
+      expect(waiting).toMatchObject({ what: `${contract}.${governed.signature}`, ready: false, target: address });
+      await fork.travelBy(governed.delay + 1);
+      expect((await readNetwork(publicClient, instance)).scheduled.find((operation) => operation.data === data)?.ready).toBe(true);
+      return send(caller, instance, { ...manager, functionName: "execute", args: [address, data] });
+    };
+    const { collectionId } = await createCollectionThroughGate(artist, instance, { name: "SDK Fork Duo", metadataHash: keccak256(toBytes("duo")) });
+
+    // A license that is not CC0 (CC0 can never be left), its text stored on chain.
+    const byText = prepareFile(toBytes("Creative Commons Attribution 4.0 (test text)"), "text/plain");
+    const mitText = prepareFile(toBytes("MIT License (test text)"), "text/plain");
+    await storeFile(artist, instance, byText);
+    await storeFile(artist, instance, mitText);
+    expect((await attestFileComplete(artist, instance, { fileId: mitText.fileId })).complete).toBe(true);
+    expect((await attestFileComplete(artist, instance, { fileId: mitText.fileId })).transactions).toEqual([]);
+
+    // Three works by the same two parties, paid 70/30 through their accounts, in one package.
+    const artistId = newArtistId(artist.address);
+    const collaboratorId = newArtistId(collaborator.address);
+    const make = async (name: string, edition: boolean) => {
+      const media = prepareFile(art(name), "image/svg+xml");
+      const json = prepareFile(record(name), "application/json");
+      await storeFile(artist, instance, media);
+      await storeFile(artist, instance, json);
+      return buildItem(protocol, {
+        artist: artist.address,
+        artistId,
+        collectionId,
+        primary: { fileId: media.fileId, sha256: media.sha256 },
+        recordFileId: json.fileId,
+        license: { spdxId: "CC-BY-4.0", textFileId: byText.fileId },
+        collaborators: [collaborator.address],
+        payees: [
+          { artistId, account: zeroAddress, share: 70_000 },
+          { artistId: collaboratorId, account: zeroAddress, share: 30_000 },
+        ],
+        ...(edition ? { edition: { maxCount: 0 } } : {}),
+      });
+    };
+    const paused = await make("Paused", false);
+    const kept = await make("Kept", false);
+    const master = await make("Master", true);
+    const tree = packageTree([paused, kept, master].map((each) => itemHash(protocol, each.item)));
+    const proofOf = (built: typeof kept) => tree.proofOf(itemHash(protocol, built.item));
+    await registerPackageThroughGate(other, instance, tree.root);
+
+    // Before anyone signs: the registry cannot be asked yet (the lead has no account), the local rules pass.
+    expect(await previewCuratedItem(publicClient, instance, { packageRoot: tree.root, item: kept.item, proof: proofOf(kept) })).toMatchObject({
+      checkedOnChain: false,
+      itemHash: itemHash(protocol, kept.item),
+    });
+    // An item with its payees out of order is refused by name, before any signature.
+    const unordered = { ...kept.item, payees: [...kept.item.payees].reverse() };
+    await expect(previewCuratedItem(publicClient, instance, { packageRoot: tree.root, item: unordered, proof: [] })).rejects.toThrow(/PAYEE_ORDER/);
+    await expect(
+      acceptPackage(artist, instance, { packageRoot: tree.root, profile: testProfile(artist.address), items: [{ item: unordered, proof: [] }] })
+    ).rejects.toThrow(/PAYEE_ORDER/);
+
+    // Both parties accept; a start before the second acceptance is refused by the registry.
+    await acceptPackage(artist, instance, { packageRoot: tree.root, profile: testProfile(artist.address) });
+    await expect(startCuratedSale(artist, instance, { packageRoot: tree.root, item: kept.item, proof: proofOf(kept), media: kept.media })).rejects.toThrow();
+    await acceptPackage(collaborator, instance, {
+      packageRoot: tree.root,
+      profile: testProfile(collaborator.address),
+      items: [paused, kept, master].map((each) => ({ item: each.item, proof: proofOf(each) })),
+    });
+    // Now the registry answers: the vaults the sale will pay, and the royalty rate.
+    const previewed = await previewCuratedItem(publicClient, instance, { packageRoot: tree.root, item: kept.item, proof: proofOf(kept) });
+    expect(previewed).toMatchObject({ checkedOnChain: true, artistId, royaltyRate: 6_529 });
+    expect(previewed.seller).toBe((await readSplit(publicClient, instance, kept.item.payees)).wallet);
+    // The collaborator is a party, but only the lead artist's account can sign the move.
+    await expect(
+      startCuratedSale(collaborator, instance, { packageRoot: tree.root, item: kept.item, proof: proofOf(kept), media: kept.media })
+    ).rejects.toMatchObject({ code: "INVALID_INPUT" });
+
+    // --- A sale the network pauses: the top bidder takes the bid back.
+    const first = await startCuratedSale(artist, instance, { packageRoot: tree.root, item: paused.item, proof: proofOf(paused), media: paused.media });
+    const firstRef = { tokenId: first.tokenId };
+    const opening = (await readSale(publicClient, instance, firstRef)).minimumBid ?? 0n;
+    await placeBid(bidder, instance, { ...firstRef, amount: opening });
+    await expect(withdrawBid(bidder, instance, firstRef)).rejects.toThrow();
+    await govern("EnglishAuction", instance.addresses.englishAuction, englishAuctionAbi, "pause", [first.saleId, keccak256(toBytes("dispute"))]);
+    expect((await readSale(publicClient, instance, firstRef)).state).toBe("paused");
+    await withdrawBid(bidder, instance, firstRef);
+    expect(await readSale(publicClient, instance, firstRef)).toMatchObject({ bid: 0n, bidder: null });
+    expect((await claimAuctionCredit(bidder, instance)).amount).toBe(opening);
+
+    // --- A sale whose winner cannot receive the work: it waits, and the bidder collects it.
+    const second = await startCuratedSale(artist, instance, { packageRoot: tree.root, item: kept.item, proof: proofOf(kept), media: kept.media });
+    const ref = { tokenId: second.tokenId };
+    const refusing: Address = fork.wallet().address;
+    await fork.testClient.setCode({ address: refusing, bytecode: "0x60006000fd" });
+    await placeBid(bidder, instance, { ...ref, amount: opening, recipient: refusing });
+    await fork.travelPast((await readSale(publicClient, instance, ref)).endTime);
+    await settleSale(other, instance, ref);
+    expect((await readSale(publicClient, instance, ref)).pendingDelivery).toBe(refusing);
+    expect((await readWork(publicClient, instance, ref)).owner).toBe(instance.addresses.englishAuction);
+    await claimDelivery(bidder, instance, ref);
+    expect(await readWork(publicClient, instance, ref)).toMatchObject({ owner: bidder.address, firstSale: "sold" });
+
+    // --- The split: each party takes its share, one of them to another address.
+    const split = await readSplit(publicClient, instance, kept.item.payees);
+    const shares = Object.fromEntries(split.payees.map((payee) => [payee.artistId.toString(), payee]));
+    const artistPart = shares[artistId.toString()];
+    const collaboratorPart = shares[collaboratorId.toString()];
+    if (!artistPart || !collaboratorPart) throw new Error("both parties are payees");
+    expect(artistPart.share).toBe(70_000);
+    expect(artistPart.releasable * 3n).toBe(collaboratorPart.releasable * 7n);
+    const before = await publicClient.getBalance({ address: other.address });
+    expect((await releaseFromVaultTo(artist, instance, { payees: kept.item.payees, index: artistPart.index, recipient: other.address })).amount).toBe(
+      artistPart.releasable
+    );
+    expect((await publicClient.getBalance({ address: other.address })) - before).toBe(artistPart.releasable);
+    expect((await releaseFromVault(collaborator, instance, { payees: kept.item.payees, index: collaboratorPart.index })).amount).toBe(
+      collaboratorPart.releasable
+    );
+
+    // --- Royalties: a marketplace pays the royalty vault; anyone moves the seller vault's part on.
+    const royaltyVault = await readRoyaltyVault(publicClient, instance, ref);
+    expect(royaltyVault.receiver).not.toBe(split.wallet);
+    expect(royaltyVault.sellerShare?.account).toBe(split.wallet);
+    expect(await collectRoyalties(other, instance, ref)).toBeNull();
+    // A royalty payment of 1 ETH arrives at the royalty vault.
+    await fork.testClient.setBalance({ address: royaltyVault.receiver, value: (await publicClient.getBalance({ address: royaltyVault.receiver })) + parseEther("1") });
+    const waiting = (await readRoyaltyVault(publicClient, instance, ref)).sellerShare?.releasable ?? 0n;
+    expect(waiting).toBe(parseEther("0.75"));
+    expect((await collectRoyalties(other, instance, ref))?.amount).toBe(waiting);
+    const afterRoyalty = await readSplit(publicClient, instance, kept.item.payees);
+    expect(afterRoyalty.payees.reduce((sum, payee) => sum + payee.releasable, 0n)).toBe(waiting);
+    expect((await releaseFromVault(collaborator, instance, { payees: kept.item.payees, index: collaboratorPart.index })).amount).toBe((waiting * 3n) / 10n);
+
+    // --- An edition action refuses an auction address that is not the instance's.
+    await expect(claimEditionCredit(bidder, instance, { auction: other.address })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+
+    // --- The record: a new descriptive record, a registered copy elsewhere.
+    const newRecord = prepareFile(record("Kept, renamed"), "application/json");
+    await storeFile(artist, instance, newRecord);
+    await expect(setRecord(bidder, instance, { ...ref, recordFileId: newRecord.fileId })).rejects.toThrow();
+    const stateBefore = await readWorkState(publicClient, instance, ref);
+    await setRecord(artist, instance, { ...ref, recordFileId: newRecord.fileId });
+    const stateAfter = await readWorkState(publicClient, instance, ref);
+    expect(stateAfter.recordFileId).toBe(newRecord.fileId);
+    expect(stateAfter.version).toBe(stateBefore.version + 1);
+    expect(stateAfter.stateHash).not.toBe(stateBefore.stateHash);
+    expect((await readWorkPage(publicClient, instance, ref)).record.json).toMatchObject({ name: "Kept, renamed" });
+    const primaryFile = kept.media[0]?.fileId as Hex;
+    const uri = `ar://${"A".repeat(43)}`;
+    await addLocator(artist, instance, { ...ref, fileId: primaryFile, kind: LOCATOR_KIND.ARWEAVE, uri });
+    expect((await readWorkFiles(publicClient, instance, ref))[0]?.locators).toEqual([{ kind: LOCATOR_KIND.ARWEAVE, uri }]);
+
+    // --- A royalty change: both parties consent to the same state and deadline, the network calls.
+    const rules = { address: instance.addresses.workRules, abi: workRulesAbi } as const;
+    const royaltyA = await signRoyaltyRateConsent(artist, instance, { ...ref, rate: 4_000 });
+    const royaltyB = await signRoyaltyRateConsent(collaborator, instance, { ...ref, rate: 4_000, deadline: royaltyA.deadline });
+    expect(royaltyB.stateHash).toBe(royaltyA.stateHash);
+    await govern("WorkRules", rules.address, rules.abi, "setRoyaltyRate", [
+      instance.addresses.stream,
+      ref.tokenId,
+      4_000,
+      kept.item,
+      royaltyA.stateHash,
+      royaltyA.deadline,
+      [royaltyA.proof, royaltyB.proof],
+    ]);
+    expect((await readWork(publicClient, instance, ref)).royalty.rate).toBe(4_000);
+
+    // --- A relicense: the same, and one consent alone is not enough.
+    const mit = { spdxId: "MIT", textFileId: mitText.fileId };
+    const licenseA = await signRelicenseConsent(artist, instance, { ...ref, license: mit });
+    const licenseB = await signRelicenseConsent(collaborator, instance, { ...ref, license: mit, deadline: licenseA.deadline });
+    const relicense = (proofs: Hex[]) =>
+      govern("WorkRules", rules.address, rules.abi, "relicense", [instance.addresses.stream, ref.tokenId, mit, kept.item, licenseA.stateHash, licenseA.deadline, proofs]);
+    await expect(relicense([licenseA.proof])).rejects.toThrow();
+    await relicense([licenseA.proof, licenseB.proof]);
+    const relicensed = await readWorkPage(publicClient, instance, ref, { fetchFiles: "none" });
+    expect(relicensed.license).toMatchObject({ spdxId: "MIT", atMint: { spdxId: "CC-BY-4.0" } });
+
+    // --- Finalize: the artist at once; then the artist gives up repinning the renderer, sent by anyone.
+    expect((await finalizeRecord(artist, instance, ref)).finalized).toBe(true);
+    await expect(setRecord(artist, instance, { ...ref, recordFileId: kept.item.recordFileId })).rejects.toThrow();
+    const renounce = await signRenounce(artist, instance, { ...ref, powers: WORK_POWERS.RENDERER_REPIN });
+    await renouncePowers(other, instance, { ...ref, powers: WORK_POWERS.RENDERER_REPIN, consent: renounce });
+    expect((await readWorkState(publicClient, instance, ref)).renouncedPowers & WORK_POWERS.RENDERER_REPIN).toBe(WORK_POWERS.RENDERER_REPIN);
+    expect((await readWork(publicClient, instance, ref)).record).toMatchObject({ finalized: true, repinLocked: true });
+
+    // --- Someone else finalizes another work: a notice first, the record fixed 14 days later.
+    await fork.travelPast((await readSale(publicClient, instance, firstRef)).endTime);
+    const masterSale = await startCuratedSale(artist, instance, { packageRoot: tree.root, item: master.item, proof: proofOf(master), media: master.media });
+    const masterRef = { tokenId: masterSale.tokenId };
+    await expect(finalizeRecord(other, instance, masterRef)).rejects.toThrow();
+
+    // --- An edition bid claimed for its bidder by someone else: the refund is credited, then withdrawn.
+    const edition = await openCuratedEditionSale(other, instance, { tokenId: masterSale.tokenId, item: master.item, packageRoot: tree.root, proof: proofOf(master) });
+    const venue = { auction: instance.addresses.editionAuction, saleId: edition.saleId };
+    const low = await bidEdition(bidder, instance, { ...venue, step: 2, quantity: 1 });
+    await bidEdition(other, instance, { ...venue, step: 0, quantity: 3 });
+    await fork.travelPast((await readSale(publicClient, instance, masterRef)).endTime);
+    await settleSale(other, instance, masterRef);
+    expect((await readWork(publicClient, instance, masterRef)).firstSale).toBe("unsold");
+    expect((await readWork(publicClient, instance, masterRef)).owner).toBe(instance.addresses.museumVault);
+    await fork.travelBy(16 * 60);
+    expect(await settleEditionSale(other, instance, venue)).toMatchObject({ settled: true, voided: false });
+    const claimed = await claimEditionBidFor(other, instance, { ...venue, bidId: low.bidId });
+    expect(claimed.unitsWon).toBe(1n);
+    expect(claimed.refund).toBeGreaterThan(0n);
+    expect((await readClaimable(publicClient, instance, bidder.address)).editionAuction).toBe(claimed.refund);
+    await claimEditionCredit(bidder, instance, { auction: venue.auction });
+    expect((await readClaimable(publicClient, instance, bidder.address)).editionAuction).toBe(0n);
+    const notice = await finalizeRecord(other, instance, masterRef);
+    expect(notice.finalized).toBe(false);
+    expect((await readWorkState(publicClient, instance, masterRef)).finalizeNoticeAt).toBeGreaterThan(0);
+    await fork.travelBy(14 * 86_400 + 1);
+    expect((await finalizeRecord(other, instance, masterRef)).finalized).toBe(true);
+
+    // --- The account: a new payout address, staged by the account and applied 2 days later.
+    const payout = fork.wallet().address;
+    expect((await readArtistId(publicClient, instance, artist.address)).exists).toBe(true);
+    const staged = await stageIdentityChange(artist, instance, { artistId, change: { payout } });
+    expect(staged.next).toMatchObject({ root: artist.address, payout });
+    expect(await readPendingChange(publicClient, instance, artistId)).toMatchObject({ kind: "own", next: { payout } });
+    await expect(executeIdentityChange(other, instance, artistId)).rejects.toThrow();
+    await fork.travelBy(2 * 86_400 + 1);
+    await executeIdentityChange(other, instance, artistId);
+    expect(await readAccount(publicClient, instance, artistId)).toMatchObject({ payoutAddress: payout, identity: { root: artist.address } });
+    expect(await readPendingChange(publicClient, instance, artistId)).toBeNull();
+  });
+});
+
+describe("Independent Stream with a collaborator", () => {
+  const artist = fork.wallet();
+  const collaborator = fork.wallet();
+  const bidder = fork.wallet();
+
+  it("needs the collaborator's consent, and settles through settleOrRefund", async () => {
+    await fork.fund(artist, collaborator, bidder);
+    const { token } = await deployIndependentContract(artist, instance, { name: "SDK Fork Duo Studio", symbol: "SDKD" });
+    const { feeShare } = await readListingPlan(publicClient, instance, token);
+    await listIndependentContract(artist, instance, { expectedFeeShare: feeShare, token, profile: testProfile(artist.address) });
+    const media = prepareFile(art("Duo"), "image/svg+xml");
+    const json = prepareFile(record("Duo"), "application/json");
+    await storeFile(artist, instance, media);
+    await storeFile(artist, instance, json);
+    const built = buildItem(protocol, {
+      artist: artist.address,
+      artistId: newArtistId(artist.address),
+      collectionId: 1n,
+      primary: { fileId: media.fileId, sha256: media.sha256 },
+      recordFileId: json.fileId,
+      license: { spdxId: "CC0-1.0", textFileId: (await readWorkPage(publicClient, instance, { tokenId: 2n }, { fetchFiles: "none", fetchRecord: false })).license?.textFileId as Hex },
+      collaborators: [collaborator.address],
+      // A collaborator without an account is paid at its own address.
+      payees: [
+        { artistId: newArtistId(artist.address), account: zeroAddress, share: 80_000 },
+        { artistId: 0n, account: collaborator.address, share: 20_000 },
+      ],
+    });
+    const rate = 5_000;
+    await approveIndependentItem(artist, instance, { token, item: built.item, royaltyRate: rate });
+    // Without the collaborator's consent, or with a consent to another rate, the start is refused.
+    await expect(startIndependentSale(bidder, instance, { token, ...built })).rejects.toThrow();
+    // A collaborator is not asked to sign for a rate the artist did not approve.
+    await expect(signIndependentConsent(collaborator, instance, { token, item: built.item, royaltyRate: rate + 1 })).rejects.toMatchObject({
+      code: "ITEM_NOT_APPROVED",
+    });
+    // And the listing is refused when the network's share is not the one that was agreed to.
+    await expect(listIndependentContract(artist, instance, { expectedFeeShare: feeShare + 1, token })).resolves.toBeNull();
+    const consent = await signIndependentConsent(collaborator, instance, { token, item: built.item, royaltyRate: rate });
+    const started = await startIndependentSale(bidder, instance, { token, ...built, consents: [consent], firstBid: parseEther("0.05") });
+    const ref = { token, tokenId: started.tokenId };
+    await openRecord(bidder, instance, { ...ref, ...built });
+
+    // settleOrRefund is refused before its time, and settles an honest sale like settle does.
+    const sale = await readSale(publicClient, instance, ref);
+    await fork.travelPast(sale.endTime);
+    await expect(settleOrRefund(bidder, instance, ref)).rejects.toThrow();
+    const refusableAt = (await readSale(publicClient, instance, ref)).refusableAt;
+    expect(refusableAt).toBeGreaterThan(sale.endTime);
+    await fork.travelPast(refusableAt);
+    await settleOrRefund(bidder, instance, ref);
+    expect(await readWork(publicClient, instance, ref)).toMatchObject({ owner: bidder.address, firstSale: "sold" });
+    const split = await readSplit(publicClient, instance, built.item.payees);
+    expect(split.payees.map((payee) => payee.share)).toEqual([20_000, 80_000]);
+    expect(split.payees.every((payee) => payee.releasable > 0n)).toBe(true);
+  });
+});
+
+describe("a rescued work", () => {
+  const artist = fork.wallet();
+  const anyone = fork.wallet();
+
+  // Last in the file: it removes the auction as a minter of the fork's Stream contract.
+  it("is sent to the museum by anyone once the network rescued it into the auction", async () => {
+    await fork.fund(artist, anyone);
+    const network = await fork.impersonate(instance.network);
+    const { collectionId } = await createCollectionThroughGate(artist, instance, { name: "SDK Fork Rescue", metadataHash: keccak256(toBytes("rescue")) });
+    const media = prepareFile(art("Rescued"), "image/svg+xml");
+    const json = prepareFile(record("Rescued"), "application/json");
+    await storeFile(artist, instance, media);
+    await storeFile(artist, instance, json);
+    const built = buildItem(protocol, {
+      artist: artist.address,
+      artistId: newArtistId(artist.address),
+      collectionId,
+      primary: { fileId: media.fileId, sha256: media.sha256 },
+      recordFileId: json.fileId,
+      license: { spdxId: "CC0-1.0", textFileId: await readCc0TextFileId(publicClient, instance) },
+    });
+    const tree = packageTree([itemHash(protocol, built.item)]);
+    await registerPackageThroughGate(anyone, instance, tree.root);
+    await acceptPackage(artist, instance, { packageRoot: tree.root, profile: testProfile(artist.address) });
+    const started = await startCuratedSale(artist, instance, { packageRoot: tree.root, item: built.item, proof: [], media: built.media });
+    const ref = { tokenId: started.tokenId };
+    // A work in a running sale is not a rescued work.
+    await expect(sendRescuedToMuseum(anyone, instance, ref)).rejects.toThrow();
+
+    // The network removes the auction as a minter, waits out the rescue delay, and rescues the work.
+    const stream = { address: instance.addresses.stream, abi: stream6529Abi } as const;
+    await send(network, instance, { ...stream, functionName: "removeMinter", args: [instance.addresses.englishAuction] });
+    const rescueDelay = await publicClient.readContract({ ...stream, functionName: "rescueDelay" });
+    await fork.travelBy(rescueDelay + 1);
+    await send(network, instance, { ...stream, functionName: "rescue", args: [started.tokenId, instance.addresses.englishAuction] });
+    expect(await readWork(publicClient, instance, ref)).toMatchObject({ firstSale: "rescued", owner: instance.addresses.englishAuction });
+    await sendRescuedToMuseum(anyone, instance, ref);
+    expect(await readWork(publicClient, instance, ref)).toMatchObject({ firstSale: "rescued", owner: instance.addresses.museumVault });
+  });
+});
