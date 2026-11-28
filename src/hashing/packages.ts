@@ -7,7 +7,7 @@ import { FlowError } from "../errors.js";
  * The Merkle leaf of an item hash: `keccak256(itemHash)`. Hashing twice makes a leaf's
  * preimage 32 bytes, so an inner node (64 bytes) can never pass as a leaf.
  *
- * Contract: [`WorksHashing.leaf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types/WorksHashing.sol).
+ * Contract: [`StreamHashing.leaf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/interfaces/types/StreamHashing.sol).
  */
 export function itemLeaf(itemHash: Hex): Hex {
   return keccak256(itemHash);
@@ -32,11 +32,11 @@ export interface PackageTree {
  * Builds the package tree over item hashes: the root every party signs, and the proof each
  * item is minted with.
  *
- * The layout is OpenZeppelin's `StandardMerkleTree`, the one `WorksHashing` names: the leaves
+ * The layout is OpenZeppelin's `StandardMerkleTree`, the one `StreamHashing` names: the leaves
  * `keccak256(itemHash)` sorted ascending, and each parent the sorted-pair hash of its two
  * children. The order of the item hashes given does not change the root.
  *
- * Contract: verified by [`WorksHashing.isItem`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types/WorksHashing.sol)
+ * Contract: verified by [`StreamHashing.isItem`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/interfaces/types/StreamHashing.sol)
  * (OpenZeppelin `MerkleProof.verify`), which `PackageRegistry.isApprovedItem` calls.
  */
 export function packageTree(itemHashes: readonly Hex[]): PackageTree {
@@ -79,7 +79,7 @@ function nodeAt(tree: readonly Hex[], index: number): Hex {
 /**
  * Whether `itemHash` is an item of the package with root `packageRoot`.
  *
- * Contract: [`WorksHashing.isItem`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types/WorksHashing.sol).
+ * Contract: [`StreamHashing.isItem`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/interfaces/types/StreamHashing.sol).
  */
 export function isPackageItem(proof: readonly Hex[], packageRoot: Hex, itemHash: Hex): boolean {
   let node = itemLeaf(itemHash);

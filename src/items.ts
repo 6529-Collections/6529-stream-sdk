@@ -75,8 +75,8 @@ export interface ItemProblem {
  * `independent: true` checks an item for an artist's own contract, where a payee named by
  * address need not be a party.
  *
- * Contract: `_checkItem` of [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol)
- * and the payee order of [`Splits`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/Splits.sol).
+ * Contract: `_checkItem` of [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol)
+ * and the payee order of [`Splits`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/Splits.sol).
  */
 export function itemProblems(item: PackageItem, options: { readonly independent?: boolean } = {}): ItemProblem[] {
   const problems: ItemProblem[] = [];
@@ -128,7 +128,7 @@ export function itemProblems(item: PackageItem, options: { readonly independent?
  * Payees in the one order the contracts accept: strictly ascending by artist ID, then by
  * address. The order carries no meaning, and the same payee twice is refused.
  *
- * Contract: [`Splits`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/Splits.sol)
+ * Contract: [`Splits`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/Splits.sol)
  * (`PayeesNotCanonical`), and `PackageRegistry`'s check of an item's payees.
  */
 export function canonicalPayees(payees: readonly Payee[]): Payee[] {
@@ -158,7 +158,7 @@ export function canonicalPayees(payees: readonly Payee[]): Payee[] {
  * of one of the parties, and that the files are registered. The registry refuses the item at
  * the start of the sale otherwise.
  *
- * Contract: the `PackageItem` struct of [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types/PackageTypes.sol).
+ * Contract: the `PackageItem` struct of [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/interfaces/types/PackageTypes.sol).
  */
 export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem {
   const media: MediaFile[] = [

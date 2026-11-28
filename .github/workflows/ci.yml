@@ -84,6 +84,5 @@ jobs:
           persist-credentials: false
       # Addresses, ABIs, protocol strings and the governance table are generated again from
       # the contracts repository, each instance at the commit scripts/instances.mjs names,
-      # and compared. The test gate's ABI comes from a Foundry build, which this job does
-      # not make: it is the one file taken as committed.
-      - run: node scripts/instances.mjs --contracts contracts --check --committed-gate-abi
+      # and compared.
+      - run: node scripts/instances.mjs --contracts contracts --check

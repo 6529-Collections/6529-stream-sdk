@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * A small command-line wallet for the Sepolia r9 test instance: create a work, bid, settle,
+ * A small command-line wallet for the Sepolia r10 test instance: create a work, bid, settle,
  * claim. SEPOLIA ONLY. It refuses any other chain.
  *
  * It signs with the key in the environment variable STREAM_TEST_KEY. Use a throwaway key that
@@ -41,7 +41,7 @@ import {
   readGate,
   readSale,
   registerPackageThroughGate,
-  sepoliaR9,
+  sepoliaR10,
   settleSale,
   startCuratedSale,
   storeFile,
@@ -49,7 +49,7 @@ import {
 } from "../src/index.js";
 import { testProfile } from "../src/testing.js";
 
-const instance = sepoliaR9;
+const instance = sepoliaR10;
 const MIME: Record<string, string> = { ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
 
 const argv = process.argv.slice(2);

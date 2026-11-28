@@ -17,7 +17,7 @@ import { readSplit, type Split, type WorkRef } from "./work.js";
  * address order. With a fee share of zero there is no royalty vault: royalties go straight
  * to the seller vault.
  *
- * Contract: [`Splits.royaltyPayees`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/Splits.sol).
+ * Contract: [`Splits.royaltyPayees`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/Splits.sol).
  */
 export function royaltyPayees(seller: Address, feeRecipient: Address, feeShare: number): Payee[] {
   const sellerPayee: Payee = { artistId: 0n, account: seller, share: DENOMINATOR - feeShare };
@@ -35,7 +35,7 @@ const WALLET_CREATED = /*#__PURE__*/ getAbiItem({ abi: splitLedgerAbi, name: "Wa
  * it; build its payee list from the work's item and use `readSplit`).
  *
  * Contract: the `WalletCreated` event and `walletFor`, `releasable`, `released` of
- * [`SplitLedger`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol).
+ * [`SplitLedger`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol).
  */
 export async function readVault(client: Client, instance: StreamInstance, wallet: Address, options: LogScanOptions = {}): Promise<Split | null> {
   await assertInstanceChain(client, instance);
@@ -69,7 +69,7 @@ export interface RoyaltyVault {
  * seller vault's part on (`collectRoyalties`), and the work's payees then take their shares
  * from the seller vault as they do for sale proceeds (`releaseFromVault`).
  *
- * Contract: [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamBase.sol)
+ * Contract: [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol)
  * (`royaltyReceiver`), and `readVault`.
  */
 export async function readRoyaltyVault(client: Client, instance: StreamInstance, ref: WorkRef, options: LogScanOptions = {}): Promise<RoyaltyVault> {

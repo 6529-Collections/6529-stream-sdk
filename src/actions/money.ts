@@ -19,7 +19,7 @@ import { assertReady, send, sign, type Sent, type StreamClients } from "./shared
  * Pays out everything the escrow holds for `wallet` to that wallet. Anyone may call it; the
  * money can only go to the wallet it was credited to.
  *
- * Contract: [`RevenueEscrow.flush`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/RevenueEscrow.sol).
+ * Contract: [`RevenueEscrow.flush`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/RevenueEscrow.sol).
  *
  * @returns the transaction and the amount paid.
  */
@@ -45,7 +45,7 @@ export async function flushEscrow(
  * network's fee vault. Anyone may call it, and it reverts while no part has waited long
  * enough (`readEscrow(...).expirableNow` says how much has).
  *
- * Contract: [`RevenueEscrow.expire`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/RevenueEscrow.sol).
+ * Contract: [`RevenueEscrow.expire`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/RevenueEscrow.sol).
  */
 export async function expireEscrow(clients: StreamClients, instance: StreamInstance, args: { readonly wallet: Address; readonly asset?: Address }): Promise<Sent> {
   return send(clients, instance, {
@@ -60,7 +60,7 @@ export async function expireEscrow(clients: StreamClients, instance: StreamInsta
  * Forwards what a network vault holds to its destination. Anyone may call it; the vault can
  * send nowhere else. `amount` is in wei (or the asset's smallest unit).
  *
- * Contract: [`GovernedVault.forward`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/GovernedVault.sol).
+ * Contract: [`GovernedVault.forward`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/GovernedVault.sol).
  */
 export async function forwardVault(
   clients: StreamClients,
@@ -89,7 +89,7 @@ export interface VaultClaim {
  * `signReleaseAuthorization`). With `continueOnFailure` an item that fails is skipped and
  * reported as zero; without it one failure reverts the batch.
  *
- * Contract: [`ClaimRouter.claim`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/ClaimRouter.sol).
+ * Contract: [`ClaimRouter.claim`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/ClaimRouter.sol).
  */
 export async function claimMany(
   clients: StreamClients,
@@ -127,7 +127,7 @@ export interface SignedRelease {
  * vault, recipient and amount before the wallet is asked.
  *
  * Contract: message `ReleaseAuthorization` (`releaseAuthorizationTypedData`), checked by
- * [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol).
+ * [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol).
  */
 export async function signReleaseAuthorization(
   clients: StreamClients,
@@ -167,7 +167,7 @@ export async function signReleaseAuthorization(
  * Sends a release a payee signed (`signReleaseAuthorization`). Anyone may; the money goes to
  * the recipient the payee named.
  *
- * Contract: [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol).
+ * Contract: [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol).
  */
 export async function releaseSigned(clients: StreamClients, instance: StreamInstance, release: SignedRelease): Promise<Sent> {
   return send(clients, instance, {
@@ -184,7 +184,7 @@ export async function releaseSigned(clients: StreamClients, instance: StreamInst
  * notice period unless a wallet of the account contests it (`cancelIdentityChange`).
  *
  * Contract: message `ReplacementAcceptance` (`replacementAcceptanceTypedData`), checked by
- * [`Accounts.stageReplacement`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
+ * [`Accounts.stageReplacement`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  *
  * @returns the deadline signed and the new root's signature, as `stageReplacement` takes them.
  */

@@ -6,7 +6,7 @@ the main read, the rules for showing files, and what a site must do itself.
 
 ## Clients
 
-Every function takes a viem client and an instance (`sepoliaR9`).
+Every function takes a viem client and an instance (`sepoliaR10`).
 
 - **Reads** take any client. Use one with an explicit RPC and `batch: { multicall: true }`, so
   the reads of one page go out as a few requests.
@@ -23,7 +23,7 @@ One call returns what a page about one work shows. Every part is checked against
 the token contract stores, as your RPC reports them (see "What verified means" in the README).
 
 ```ts
-const page = await readWorkPage(client, sepoliaR9, { tokenId }, { fetchFiles: "primary" });
+const page = await readWorkPage(client, sepoliaR10, { tokenId }, { fetchFiles: "primary" });
 ```
 
 | Field | What it holds | Notes for display |

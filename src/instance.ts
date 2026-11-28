@@ -6,7 +6,7 @@ import { StreamSdkError, UnsupportedChainError, WrongChainError } from "./errors
 
 /** One deployment of the 6529 Stream contracts, as its deployment record states it. */
 export interface StreamInstance {
-  /** The instance's name in the contracts repository, for example `sepolia-r9`. */
+  /** The instance's name in the contracts repository, for example `sepolia-r10`. */
   readonly name: string;
   readonly chainId: number;
   /** The first block of the deployment: scan events from here. */

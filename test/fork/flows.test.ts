@@ -59,7 +59,7 @@ import {
   registerPackageThroughGate,
   releaseFromVault,
   restartSale,
-  sepoliaR9,
+  sepoliaR10,
   settleEditionSale,
   settleSale,
   startCuratedSale,
@@ -71,14 +71,14 @@ import {
 import { allowClockDifferenceForTests, testProfile } from "../../src/testing.js";
 
 /**
- * Every action of the library, run in order against a local anvil fork of Sepolia r9: the
+ * Every action of the library, run in order against a local anvil fork of Sepolia r10: the
  * real contracts, throwaway keys made for the run, and balances the fork hands out. Nothing
  * reaches Sepolia.
  *
  *   npm run test:fork        (needs `anvil` from Foundry on the PATH)
  *   SEPOLIA_RPC_URL=...      the RPC to fork from (default: a public one)
  */
-const instance: StreamInstance = sepoliaR9;
+const instance: StreamInstance = sepoliaR10;
 const protocol = instance.protocol;
 const PORT = 8_599;
 const url = `http://127.0.0.1:${PORT}`;

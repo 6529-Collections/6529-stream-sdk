@@ -121,9 +121,9 @@ const OPERATION_SCHEDULED = /*#__PURE__*/ getAbiItem({ abi: accessManagerAbi, na
  *
  * Contract: [`AccessManager`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManager.sol)
  * `hasRole`, `getTargetFunctionRole`, `getSchedule`, event `OperationScheduled`;
- * [`StreamDirectory6529`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamDirectory6529.sol)
+ * [`StreamDirectory6529`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamDirectory6529.sol)
  * and the token contracts' `moduleOf`, `pendingModule`, `moduleDelay`;
- * [`EconomicsResolver.economics`, `museum`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/EconomicsResolver.sol).
+ * [`EconomicsResolver.economics`, `museum`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/EconomicsResolver.sol).
  */
 export async function readNetwork(
   client: Client,

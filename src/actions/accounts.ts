@@ -27,7 +27,7 @@ export interface PendingIdentityChange {
  * root or profile) waits 2 days; a replacement of the root by the network waits 14 days and
  * can be contested by the account.
  *
- * Contract: [`Accounts.pendingChange`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
+ * Contract: [`Accounts.pendingChange`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  */
 export async function readPendingChange(client: Client, instance: StreamInstance, artistId: bigint): Promise<PendingIdentityChange | null> {
   await assertInstanceChain(client, instance);
@@ -51,7 +51,7 @@ export async function readPendingChange(client: Client, instance: StreamInstance
  * signature for something else.) A new root must already be a wallet of the account, and a
  * payout address must be one the network allows (`Accounts.isPayoutAllowed`).
  *
- * Contract: [`Accounts.stageChange`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol);
+ * Contract: [`Accounts.stageChange`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol);
  * message `IdentityChange` (`identityChangeTypedData`) at the account's `changeNonce`.
  */
 export async function stageIdentityChange(
@@ -80,7 +80,7 @@ export async function stageIdentityChange(
 /**
  * Applies an account's due change. Anyone may, from `readPendingChange(...).executableAt`.
  *
- * Contract: [`Accounts.executeChange`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
+ * Contract: [`Accounts.executeChange`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  */
 export async function executeIdentityChange(clients: StreamClients, instance: StreamInstance, artistId: bigint): Promise<Sent> {
   return send(clients, instance, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "executeChange", args: [artistId] });
@@ -90,7 +90,7 @@ export async function executeIdentityChange(clients: StreamClients, instance: St
  * A wallet of the account cancels the account's own pending change, or contests a pending
  * replacement of its root by the network.
  *
- * Contract: [`Accounts.cancelChange`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
+ * Contract: [`Accounts.cancelChange`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  */
 export async function cancelIdentityChange(clients: StreamClients, instance: StreamInstance, artistId: bigint): Promise<Sent> {
   return send(clients, instance, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "cancelChange", args: [artistId] });

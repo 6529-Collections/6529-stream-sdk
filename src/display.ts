@@ -28,7 +28,7 @@ export interface DisplayAdvice {
  * wallet connection.
  *
  * Contract: the MIME type is the one declared in the file's manifest
- * ([`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol)),
+ * ([`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol)),
  * limited by the store to lowercase letters, digits and `+-._/`.
  */
 export function displayAdvice(mimeType: string): DisplayAdvice {

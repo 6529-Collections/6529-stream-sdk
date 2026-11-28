@@ -28,7 +28,7 @@ const sdk = await import("@6529-collections/stream-sdk");
 const testing = await import("@6529-collections/stream-sdk/testing");
 const abis = await import("@6529-collections/stream-sdk/abis");
 const one = await import("@6529-collections/stream-sdk/abis/Stream6529");
-if (sdk.sepoliaR9.chainId !== 11155111 || sdk.latestInstance !== sdk.instances["sepolia-r9"]) throw new Error("wrong instance");
+if (sdk.sepoliaR10.chainId !== 11155111 || sdk.latestInstance !== sdk.instances["sepolia-r10"]) throw new Error("wrong instance");
 if (typeof sdk.readWorkPage !== "function" || typeof testing.testProfile !== "function") throw new Error("missing export");
 if (one.stream6529Abi !== abis.stream6529Abi || !Array.isArray(one.stream6529Abi)) throw new Error("the per-contract ABI is not the same module");
 console.log(`pack-test: ${Object.keys(sdk).length} exports import from the packed library`);
@@ -37,13 +37,13 @@ node check.mjs
 
 # The types resolve for a consumer, under both resolutions, with no `skipLibCheck`.
 cat > check.ts <<'TS'
-import { readWorkPage, sepoliaR9, instanceFromRecord, type StreamInstance, type WorkPage } from "@6529-collections/stream-sdk";
+import { readWorkPage, sepoliaR10, instanceFromRecord, type StreamInstance, type WorkPage } from "@6529-collections/stream-sdk";
 import { stream6529Abi } from "@6529-collections/stream-sdk/abis/Stream6529";
 import { englishAuctionAbi } from "@6529-collections/stream-sdk/abis";
 import { testProfile } from "@6529-collections/stream-sdk/testing";
 import type { Client } from "viem";
 
-export async function page(client: Client, instance: StreamInstance = sepoliaR9): Promise<WorkPage> {
+export async function page(client: Client, instance: StreamInstance = sepoliaR10): Promise<WorkPage> {
   return readWorkPage(client, instance, { tokenId: 2n });
 }
 export const used = [stream6529Abi.length, englishAuctionAbi.length, testProfile, instanceFromRecord];

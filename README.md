@@ -40,7 +40,7 @@ Save this as `work.mjs` and run `node work.mjs`:
 ```js
 import { createPublicClient, http } from "viem";
 import { sepolia } from "viem/chains";
-import { readWorkPage, sepoliaR9 } from "@6529-collections/stream-sdk";
+import { readWorkPage, sepoliaR10 } from "@6529-collections/stream-sdk";
 
 // Name an RPC you trust (see "What verified means"), and let viem batch the reads.
 const client = createPublicClient({
@@ -49,13 +49,18 @@ const client = createPublicClient({
   batch: { multicall: true },
 });
 
-const page = await readWorkPage(client, sepoliaR9, { tokenId: 2n });
+const page = await readWorkPage(client, sepoliaR10, { tokenId: 1n });
 
 console.log(page.record.parsed?.name, "by artist", page.work.artistId);
 console.log("first sale:", page.work.firstSale, "| checks:", page.checks);
 const art = page.files[0];
-console.log(art.mimeType, art.bytes?.length, "bytes,", art.check.status, "| show as:", art.display.kind);
+console.log(art.mimeType, art.check.status, art.bytes ? `${art.bytes.length} bytes, show as ${art.display.kind}` : "no bytes: do not show it as verified");
 ```
+
+Token 1 is the work r10's own deployment rehearsal minted. Its record verifies, but its image
+was registered and never stored, so the page reports the file as `unavailable` and
+`checks.filesVerified` as false: what a page must say then, and not hide. A work made with the
+wallet example below has its file on chain and verifies in full.
 
 `readWorkPage` returns the work's facts, the item it was minted from, its files with their
 bytes, its record, licence, royalty, vaults, sale and edition sale, with what was checked
@@ -119,9 +124,9 @@ services that see the address of whoever fetches; pass your own in `gateways` if
 and never typed by hand.
 
 - **Addresses, chain ID, start block, the network account** come from an instance's deployment
-  record and genesis file in the contracts repository. The first instance is Sepolia r9
-  ([`deployments/11155111/core-1795840548.json`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/deployments/11155111/core-1795840548.json)),
-  exported as `sepoliaR9`.
+  record and genesis file in the contracts repository. The current instance is Sepolia r10
+  ([`deployments/11155111/core-1795840548.json`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/deployments/11155111/core-1795840548.json)),
+  exported as `sepoliaR10`.
 - **ABIs** are the ones of the commit the instance was deployed from (the record's
   `sourceCommit`), each checked against the SHA-256 in that commit's `abi/manifest.json`. The
   two merged edition-auction ABIs are checked entry by entry against the two manifest files
@@ -143,13 +148,12 @@ and never typed by hand.
   the generator. (A client without an account is asked once. If you build such a client on a
   wallet's provider, give it an account or make a new client when the wallet switches.)
 
-r9 has a test-only **open gate** (`sepoliaR9.openGate`, the `SepoliaOpenGate` contract). With
+r10 has a test-only **open gate** (`sepoliaR10.openGate`, the `SepoliaOpenGate` contract). With
 the gate open nothing is curated: every package anyone submits is approved. It exists so that
 anyone can try the curated flow on Sepolia. It is not part of the protocol, and the functions
 that use it say so in their names (`createCollectionThroughGate`, `registerPackageThroughGate`).
 
-To generate again, from a checkout of the contracts repository that has been built with
-`forge build`:
+To generate again, from a checkout of the contracts repository (only its git history is read):
 
 ```sh
 node scripts/instances.mjs --contracts ../6529-stream          # every instance in scripts/instances.mjs
@@ -160,14 +164,15 @@ A new instance is one entry in [`scripts/instances.mjs`](scripts/instances.mjs):
 record, flows file and commit. Its constant, the list `instances` (by name) and
 `latestInstance` are generated too. For another deployment of the same code (a local chain, a
 fresh test deployment from the same commit) no generation is needed:
-`instanceFromRecord(sepoliaR9, record, { name, network })` takes every address from the
+`instanceFromRecord(sepoliaR10, record, { name, network })` takes every address from the
 deployment record.
 
 Each contract's ABI is its own module (`@6529-collections/stream-sdk/abis/Stream6529`), and
-the package is marked free of side effects, so a bundler keeps only what a page uses. CI regenerates from the contracts repository on every pull
-request and fails if `src/generated/` differs (the test gate's ABI, which needs a Foundry
-build, is the one file CI takes as committed; the local run proves it was compiled from the
-source at the named commit).
+the package is marked free of side effects, so a bundler keeps only what a page uses. 
+
+CI regenerates everything from the contracts repository on every pull request and fails if
+`src/generated/` differs. Every ABI, the test gate's included, is checked against the SHA-256
+the contracts repository's own manifest gives for it.
 
 ### 2. Hashing and signing
 
@@ -178,8 +183,8 @@ whose result depends on the protocol's strings take them as their first argument
 
 | Function | What it is | Contract |
 | --- | --- | --- |
-| `itemHash`, `mediaHash`, `licenseKey` | An item's identity, the hash of its media list, a license's key | `WorksHashing` |
-| `itemLeaf`, `packageTree`, `isPackageItem` | The package root every party signs, and each item's proof | `WorksHashing.leaf`, `isItem` |
+| `itemHash`, `mediaHash`, `licenseKey` | An item's identity, the hash of its media list, a license's key | `StreamHashing` |
+| `itemLeaf`, `packageTree`, `isPackageItem` | The package root every party signs, and each item's proof | `StreamHashing.leaf`, `isItem` |
 | `manifestId`, `prepareFile` | A file's ID in the content store, from its chunks | `ContentStore.manifestId` |
 | `saleId`, `statementSubjectKey` | Sale IDs and statement subjects | `EnglishAuction.saleIdOf`, `StatementLog.subjectKey` |
 | `listingSubject`, `independentConsent` | What an Independent Stream consent covers | `IndependentStreamRegistry.listingSubject`, `Core.independentConsent` |
@@ -207,7 +212,7 @@ test that runs inside the contracts repository on the fully deployed test stack.
 every hash, digest and encoding the Solidity code produces. A signed message becomes a vector
 only after the real contract accepted the signature, or its digest came from the contract's
 own view function. The result is
-[`test/vectors/sepolia-r9.json`](test/vectors/sepolia-r9.json), which records the commit it
+[`test/vectors/sepolia-r10.json`](test/vectors/sepolia-r10.json), which records the commit it
 came from. [`test/solidity-vectors.test.ts`](test/solidity-vectors.test.ts) checks the
 TypeScript against every value: digests must be equal, and signatures made with the vectors'
 test keys must be equal byte for byte. Producing the file again is one command
@@ -340,8 +345,8 @@ a role after genesis is found only if you name it (`extraAccounts`).
 | Command | What it checks | Needs |
 | --- | --- | --- |
 | `npm test` | Every hash, signature and encoding against the Solidity vectors; file verification; the guards; the item rules | nothing |
-| `npm run test:live` | Each digest against the view functions of the deployed r9 contracts; a real work, its page, vaults, metadata and the governance | a Sepolia RPC |
-| `npm run test:fork` | Every action, end to end, on a local fork of r9 with throwaway keys, and the wallet example run as a user would. The network's own calls (pause, royalty change, relicense, rescue) are made by impersonating the role holders the governance table names, scheduled and executed after their wait where the role has one | `anvil` and a Sepolia RPC |
+| `npm run test:live` | Each digest against the view functions of the deployed r10 contracts; a real work, its page, vaults, metadata and the governance | a Sepolia RPC |
+| `npm run test:fork` | Every action, end to end, on a local fork of r10 with throwaway keys, and the wallet example run as a user would. The network's own calls (pause, royalty change, relicense, rescue) are made by impersonating the role holders the governance table names, scheduled and executed after their wait where the role has one | `anvil` and a Sepolia RPC |
 
 CI runs, on every pull request: typecheck, lint, `npm test`, the reference-table check, the
 build, a pack-and-install test from an empty project, the unit tests on the oldest viem the
@@ -352,7 +357,10 @@ suite runs daily in its own workflow. The fork suite is run by hand.
 
 - No npm package: install from GitHub.
 - The wallet example is a command-line script, not an app.
-- Test networks only, and only the r9 instance so far.
+- Test networks only, and one instance at a time: Sepolia r10. The library carries one set of
+  ABIs and one set of protocol strings per instance, and r10 renamed the signing domains and
+  hash labels, so the earlier r9 instance is not in this release (it is in the git history,
+  at the commit before r10 was added).
 - The curated flow goes through the test gate. On an instance without one, a curation signer
   signs the approval (`packageApprovalTypedData` is here; the signer's tooling is not).
 - No actions for calls only the network or a role holder can make (the relicense and royalty

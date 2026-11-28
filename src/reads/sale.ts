@@ -69,7 +69,7 @@ export interface Sale {
  * The state of a work's first sale: the top bid, the end time, what a new bid must pay and
  * what can be done next.
  *
- * Contract: [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`, `refusableAt`, `config`, `paused`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
+ * Contract: [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`, `refusableAt`, `config`, `paused`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
  */
 export async function readSale(client: Client, instance: StreamInstance, ref: WorkRef): Promise<Sale> {
   await assertInstanceChain(client, instance);
@@ -178,7 +178,7 @@ export interface SaleHistory {
  * The bids and the settlement of a work's sale, from the auction's events. A restart keeps
  * the sale ID, so only events since the latest start count.
  *
- * Contract: the `SaleStarted`, `BidPlaced` and `SaleSettled` events of [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
+ * Contract: the `SaleStarted`, `BidPlaced` and `SaleSettled` events of [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
  */
 export async function readSaleHistory(
   client: Client,

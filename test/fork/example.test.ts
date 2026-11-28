@@ -9,7 +9,7 @@ import { parseEther } from "viem";
 import { generatePrivateKey, privateKeyToAccount } from "viem/accounts";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-import { readSale, readWork, sepoliaR9 } from "../../src/index.js";
+import { readSale, readWork, sepoliaR10 } from "../../src/index.js";
 import { art, forkOfSepolia } from "./anvil.js";
 
 /** The wallet example (examples/wallet.ts), run as a user would run it, against a local fork. */
@@ -41,7 +41,7 @@ describe("examples/wallet.ts", () => {
     await writeFile(file, art("example"));
 
     expect(await wallet(artistKey, "status")).toMatch(/test gate\s+open/);
-    const minted = async () => (await fork.publicClient.readContract({ address: sepoliaR9.addresses.stream, abi: [{ type: "function", name: "totalMinted", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }], functionName: "totalMinted" }));
+    const minted = async () => (await fork.publicClient.readContract({ address: sepoliaR10.addresses.stream, abi: [{ type: "function", name: "totalMinted", stateMutability: "view", inputs: [], outputs: [{ type: "uint256" }] }], functionName: "totalMinted" }));
     const before = await minted();
     expect(await wallet(artistKey, "create", file, "Example", "Made by the example")).toMatch(/would: store the image/);
     expect(await minted()).toBe(before);
@@ -49,15 +49,15 @@ describe("examples/wallet.ts", () => {
     const created = await wallet(artistKey, "create", file, "Example", "Made by the example", "--editions", "3", "--send");
     const tokenId = BigInt(/token\s+(\d+) of/.exec(created)?.[1] ?? "0");
     expect(tokenId).toBe(before + 1n);
-    expect(await readWork(fork.publicClient, sepoliaR9, { tokenId })).toMatchObject({ kind: 1, record: { opened: true, onChainComplete: true } });
+    expect(await readWork(fork.publicClient, sepoliaR10, { tokenId })).toMatchObject({ kind: 1, record: { opened: true, onChainComplete: true } });
 
     expect(await wallet(bidderKey, "bid", tokenId.toString(), "0.05")).toMatch(/would: bid 0.05 ETH/);
     await wallet(bidderKey, "bid", tokenId.toString(), "0.05", "--send");
     await wallet(rivalKey, "bid", tokenId.toString(), "0.06", "--send");
     expect(await wallet(bidderKey, "claim", "--send")).toMatch(/0\.05 ETH/);
 
-    await fork.travelPast((await readSale(fork.publicClient, sepoliaR9, { tokenId })).endTime);
+    await fork.travelPast((await readSale(fork.publicClient, sepoliaR10, { tokenId })).endTime);
     await wallet(artistKey, "settle", tokenId.toString(), "--send");
-    expect((await readWork(fork.publicClient, sepoliaR9, { tokenId })).owner).toBe(privateKeyToAccount(rivalKey).address);
+    expect((await readWork(fork.publicClient, sepoliaR10, { tokenId })).owner).toBe(privateKeyToAccount(rivalKey).address);
   });
 });

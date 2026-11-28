@@ -35,7 +35,7 @@ import {
 import { SaleKind } from "src/interfaces/types/SaleTypes.sol";
 import { StatementKinds } from "src/interfaces/types/StatementKinds.sol";
 import { Typehashes } from "src/interfaces/types/Typehashes.sol";
-import { WorksHashing } from "src/interfaces/types/WorksHashing.sol";
+import { StreamHashing } from "src/interfaces/types/StreamHashing.sol";
 import { RecordFlowsBase } from "../integration/RecordFlowsBase.sol";
 
 /// @notice Test vectors for the TypeScript library in 6529-Collections/6529-stream-sdk: every
@@ -108,9 +108,9 @@ contract SdkVectorsTest is RecordFlowsBase {
     // ------------------------------------------------------------------ constants
 
     function test_Vectors_Constants() public view {
-        _h("constants.PACKAGE_ITEM_DOMAIN", WorksHashing.PACKAGE_ITEM_DOMAIN);
-        _h("constants.MEDIA_DOMAIN", WorksHashing.MEDIA_DOMAIN);
-        _h("constants.CC0_LICENSE_KEY", WorksHashing.CC0_LICENSE_KEY);
+        _h("constants.PACKAGE_ITEM_DOMAIN", StreamHashing.PACKAGE_ITEM_DOMAIN);
+        _h("constants.MEDIA_DOMAIN", StreamHashing.MEDIA_DOMAIN);
+        _h("constants.CC0_LICENSE_KEY", StreamHashing.CC0_LICENSE_KEY);
         _h("constants.SALE_KIND_ENGLISH_AUCTION", SaleKind.ENGLISH_AUCTION);
         _h("constants.SALE_KIND_UNIFORM_AUCTION", SaleKind.UNIFORM_AUCTION);
         _h("constants.PRODUCT_STREAM", PRODUCT_STREAM);
@@ -171,8 +171,8 @@ contract SdkVectorsTest is RecordFlowsBase {
 
     function _emitItem(uint256 i, PackageItem memory item) internal pure {
         _x(_p("items", i, "encoded"), abi.encode(item));
-        _h(_p("items", i, "itemHash"), WorksHashing.itemHash(item));
-        _h(_p("items", i, "leaf"), WorksHashing.leaf(WorksHashing.itemHash(item)));
+        _h(_p("items", i, "itemHash"), StreamHashing.itemHash(item));
+        _h(_p("items", i, "leaf"), StreamHashing.leaf(StreamHashing.itemHash(item)));
     }
 
     function test_Vectors_Items() public view {
@@ -221,7 +221,7 @@ contract SdkVectorsTest is RecordFlowsBase {
         for (uint256 n = 1; n <= 3; ++n) {
             MediaFile[] memory media = _media(n, bytes32(n));
             _x(_p("media", n - 1, "encoded"), abi.encode(media));
-            _h(_p("media", n - 1, "mediaHash"), WorksHashing.mediaHash(media));
+            _h(_p("media", n - 1, "mediaHash"), StreamHashing.mediaHash(media));
         }
     }
 
@@ -229,13 +229,13 @@ contract SdkVectorsTest is RecordFlowsBase {
         string[4] memory ids = ["CC0-1.0", "cc0-1.0", "LicenseRef-6529-Custom", "MIT"];
         for (uint256 i; i < ids.length; ++i) {
             _s(_p("licenseKeys", i, "spdxId"), ids[i]);
-            _h(_p("licenseKeys", i, "key"), WorksHashing.licenseKey(ids[i]));
+            _h(_p("licenseKeys", i, "key"), StreamHashing.licenseKey(ids[i]));
         }
     }
 
     // ------------------------------------------------------------------ package trees
 
-    /// @dev The OpenZeppelin `StandardMerkleTree` layout `WorksHashing` names: leaves sorted
+    /// @dev The OpenZeppelin `StandardMerkleTree` layout `StreamHashing` names: leaves sorted
     ///      ascending, placed at the end of a `2n - 1` array, each parent the sorted-pair hash
     ///      of its two children.
     function _tree(bytes32[] memory leaves) internal pure returns (bytes32[] memory tree) {
@@ -285,7 +285,7 @@ contract SdkVectorsTest is RecordFlowsBase {
     function _stdRoot(bytes32[] memory itemHashes) internal pure returns (bytes32[] memory tree) {
         bytes32[] memory leaves = new bytes32[](itemHashes.length);
         for (uint256 i; i < leaves.length; ++i) {
-            leaves[i] = WorksHashing.leaf(itemHashes[i]);
+            leaves[i] = StreamHashing.leaf(itemHashes[i]);
         }
         tree = _tree(leaves);
     }
@@ -301,8 +301,8 @@ contract SdkVectorsTest is RecordFlowsBase {
             _hashes(_p("packages", s, "itemHashes"), itemHashes);
             _h(_p("packages", s, "root"), tree[0]);
             for (uint256 i; i < itemHashes.length; ++i) {
-                bytes32[] memory proof = _treeProof(tree, WorksHashing.leaf(itemHashes[i]));
-                assertTrue(WorksHashing.isItem(proof, tree[0], itemHashes[i]), "proof");
+                bytes32[] memory proof = _treeProof(tree, StreamHashing.leaf(itemHashes[i]));
+                assertTrue(StreamHashing.isItem(proof, tree[0], itemHashes[i]), "proof");
                 _hashes(string.concat(_p("packages", s, "proofs"), ".", vm.toString(i)), proof);
             }
         }
@@ -393,14 +393,14 @@ contract SdkVectorsTest is RecordFlowsBase {
         c.works[2] = _withCollaboratorSorted(_work(artist, collectionId), collaborator, 30_000);
         bytes32[] memory itemHashes = new bytes32[](3);
         for (uint256 i; i < 3; ++i) {
-            itemHashes[i] = WorksHashing.itemHash(c.works[i].item);
+            itemHashes[i] = StreamHashing.itemHash(c.works[i].item);
         }
         c.tree = _stdRoot(itemHashes);
         c.root = c.tree[0];
     }
 
     function _proofIn(Curated memory c, uint256 index) internal pure returns (bytes32[] memory) {
-        return _treeProof(c.tree, WorksHashing.leaf(WorksHashing.itemHash(c.works[index].item)));
+        return _treeProof(c.tree, StreamHashing.leaf(StreamHashing.itemHash(c.works[index].item)));
     }
 
     function _acceptVector(string memory path, bytes32 root, address account, string memory label)
@@ -428,7 +428,7 @@ contract SdkVectorsTest is RecordFlowsBase {
     {
         PackageItem memory item = c.works[index].item;
         uint64 deadline = uint64(block.timestamp + 7 days);
-        bytes32 digest = registry.moveDigest(c.root, WorksHashing.itemHash(item), nonce, deadline);
+        bytes32 digest = registry.moveDigest(c.root, StreamHashing.itemHash(item), nonce, deadline);
         bytes memory signature = _sign(artist, digest);
         bytes memory request = abi.encode(
             StreamMintRequest(
@@ -440,7 +440,7 @@ contract SdkVectorsTest is RecordFlowsBase {
         );
         uint256 saleId = starter.start(auction, address(stream), request, c.works[index].media);
         tokenId = auction.auction(saleId).tokenId;
-        assertEq(stream.itemHashOf(tokenId), WorksHashing.itemHash(item), "minted item");
+        assertEq(stream.itemHashOf(tokenId), StreamHashing.itemHash(item), "minted item");
         _x(string.concat(path, ".item"), abi.encode(item));
         _x(string.concat(path, ".media"), abi.encode(c.works[index].media));
         _hashes(string.concat(path, ".proof"), _proofIn(c, index));
@@ -563,7 +563,7 @@ contract SdkVectorsTest is RecordFlowsBase {
         payees[0] = ISplitWallet.Payee(0, collaborator, 20_000);
         payees[1] = ISplitWallet.Payee(uint256(uint160(artist)), address(0), 80_000);
         w.item.payees = payees;
-        bytes32 itemHash = WorksHashing.itemHash(w.item);
+        bytes32 itemHash = StreamHashing.itemHash(w.item);
         uint24 rate = 5_000;
         vm.prank(artist);
         independentStream.approveItem(token, itemHash, rate);
@@ -755,7 +755,7 @@ contract SdkVectorsTest is RecordFlowsBase {
                     rules.RELICENSE_TYPEHASH(),
                     address(stream),
                     tokenId,
-                    WorksHashing.licenseKey(mit.spdxId),
+                    StreamHashing.licenseKey(mit.spdxId),
                     mit.textFileId,
                     state,
                     deadline
