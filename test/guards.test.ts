@@ -16,6 +16,7 @@ import {
   artistIdAddress,
   assertInstanceChain,
   buildItem,
+  canonicalPayees,
   cc0License,
   chainDeadline,
   decodeStartCalldata,
@@ -28,7 +29,7 @@ import {
   streamAbiForTests,
   type StreamInstance,
 } from "./helpers/exports.js";
-import { mockChain } from "./helpers/mockChain.js";
+import { MockRevert, mockChain } from "./helpers/mockChain.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
 import { saleStarterAbi } from "../src/generated/abis/SaleStarter.js";
 
@@ -61,6 +62,18 @@ describe("the chain guard", () => {
   it("refuses an instance that claims to be on mainnet, whatever the client says", async () => {
     const mainnet = { ...instance, chainId: 1 };
     await expect(assertInstanceChain(mockChain({ chainId: 1, contracts: {} }), mainnet)).rejects.toBeInstanceOf(UnsupportedChainError);
+  });
+
+  it("asks a client with an account every time, because a wallet can switch network", async () => {
+    let chainId = 11_155_111;
+    const base = mockChain({ chainId: () => chainId, contracts: {} });
+    const walletLike = { ...base, account: { address: artist, type: "json-rpc" as const } };
+    await expect(assertInstanceChain(walletLike, instance)).resolves.toBeUndefined();
+    await expect(assertInstanceChain(base, instance)).resolves.toBeUndefined();
+    chainId = 1;
+    await expect(assertInstanceChain(walletLike, instance)).rejects.toBeInstanceOf(WrongChainError);
+    // A client without an account reads through a fixed RPC: its answer is remembered.
+    await expect(assertInstanceChain(base, instance)).resolves.toBeUndefined();
   });
 
   it("stops a read before it reaches a contract on the wrong chain", async () => {
@@ -136,10 +149,34 @@ describe("buildItem", () => {
   it("refuses shares that do not add up, a payee who is not a party, and a party listed twice", () => {
     const half = { artistId: newArtistId(artist), account: zeroAddress, share: 50_000 };
     expect(() => buildItem(protocol, { ...draft, payees: [half] })).toThrow(/100,000/);
-    expect(() => buildItem(protocol, { ...draft, payees: [half, { artistId: 0n, account: other, share: 50_000 }] })).toThrow(/not a party/);
+    expect(() => buildItem(protocol, { ...draft, payees: [half, { artistId: 0n, account: other, share: 50_000 }] })).toThrow(/more payees than parties/);
+    const third = "0x3333333333333333333333333333333333333333";
+    expect(() =>
+      buildItem(protocol, { ...draft, collaborators: [other], payees: [half, { artistId: 0n, account: third, share: 50_000 }] })
+    ).toThrow(/not a party/);
     expect(() => buildItem(protocol, { ...draft, payees: [{ artistId: 5n, account: other, share: 100_000 }] })).toThrow(/exactly one/);
     expect(() => buildItem(protocol, { ...draft, collaborators: [artist] })).toThrow(/once/);
     expect(() => buildItem(protocol, { ...draft, otherMedia: [{ fileId: hash("55"), sha256Hash: hash("66"), role: FILE_ROLE.PRIMARY }] })).toThrow(/one primary/);
+  });
+
+  it("puts payees in the order the contracts accept: by artist ID, then by address", () => {
+    const lead = { artistId: newArtistId(artist), account: zeroAddress, share: 70_000 };
+    const fixed = { artistId: 0n, account: other, share: 30_000 };
+    const oneWay = buildItem(protocol, { ...draft, collaborators: [other], payees: [lead, fixed] }).item;
+    const otherWay = buildItem(protocol, { ...draft, collaborators: [other], payees: [fixed, lead] }).item;
+    expect(oneWay.payees).toEqual([fixed, lead]);
+    expect(otherWay.payees).toEqual([fixed, lead]);
+    expect(itemHash(protocol, oneWay)).toBe(itemHash(protocol, otherWay));
+    expect(canonicalPayees([lead, fixed])).toEqual([fixed, lead]);
+    expect(() => canonicalPayees([lead, lead])).toThrow(/twice/);
+  });
+
+  it("refuses a zero share, and the lead artist paid at a fixed address", () => {
+    const lead = { artistId: newArtistId(artist), account: zeroAddress, share: 100_000 };
+    expect(() =>
+      buildItem(protocol, { ...draft, collaborators: [other], payees: [lead, { artistId: 0n, account: other, share: 0 }] })
+    ).toThrow(/above zero/);
+    expect(() => buildItem(protocol, { ...draft, payees: [{ artistId: 0n, account: artist, share: 100_000 }] })).toThrow(/through its account/);
   });
 
   it("gives another item hash for another collection, record or artist", () => {
@@ -172,6 +209,24 @@ describe("an item that is minted already", () => {
 
   it("is the same item: its token is adopted", async () => {
     expect(await readMintedToken(stream(7n, itemHash(protocol, mine)), instance, token, mine)).toBe(7n);
+  });
+
+  it("was burned (itemHashOf reverts): not minted now, the contract decides whether it may be minted again", async () => {
+    const burned = mockChain({
+      chainId: instance.chainId,
+      contracts: {
+        [token]: {
+          abi: streamAbiForTests,
+          functions: {
+            tokenOfContent: () => 7n,
+            itemHashOf: () => {
+              throw new MockRevert("ERC721NonexistentToken", [7n]);
+            },
+          },
+        },
+      },
+    });
+    expect(await readMintedToken(burned, instance, token, mine)).toBeNull();
   });
 
   it("is the same image minted from ANOTHER item: refused, never adopted", async () => {

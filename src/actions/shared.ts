@@ -2,6 +2,7 @@
 import type {
   Abi,
   Address,
+  Chain,
   Client,
   ContractFunctionArgs,
   ContractFunctionName,
@@ -45,14 +46,24 @@ export function accountOf(clients: StreamClients): Address {
 export async function assertReady(clients: StreamClients, instance: StreamInstance): Promise<Address> {
   const account = accountOf(clients);
   await assertInstanceChain(clients.public, instance);
-  if (clients.wallet !== clients.public) {
-    const walletChain = await getChainId(clients.wallet);
-    if (walletChain !== instance.chainId) throw new WrongChainError(instance.chainId, walletChain);
-  }
+  const walletChain = await getChainId(clients.wallet);
+  if (walletChain !== instance.chainId) throw new WrongChainError(instance.chainId, walletChain);
   return account;
 }
 
 type Writes = "nonpayable" | "payable";
+
+/** The instance's chain for viem: the wallet client's own if it is that chain, else a bare one with the right ID. */
+function chainOf(clients: StreamClients, instance: StreamInstance): Chain {
+  const own = clients.wallet.chain;
+  if (own?.id === instance.chainId) return own;
+  return {
+    id: instance.chainId,
+    name: instance.name,
+    nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 },
+    rpcUrls: { default: { http: [] } },
+  };
+}
 
 /**
  * Simulates a contract call as the wallet's account, sends it, waits for it to be mined and
@@ -83,7 +94,9 @@ export async function send<const TAbi extends Abi, TName extends ContractFunctio
     account,
     ...(call.value === undefined ? {} : { value: call.value }),
   });
-  const hash = await writeContract(clients.wallet, { ...request, account, chain: clients.wallet.chain ?? null } as never);
+  // Naming the chain makes viem check the wallet's chain once more as it sends, so a switch
+  // between the check above and the send is refused too.
+  const hash = await writeContract(clients.wallet, { ...request, account, chain: chainOf(clients, instance) } as never);
   const receipt = await waitForTransactionReceipt(clients.public, { hash });
   if (receipt.status !== "success") {
     throw new StreamSdkError("TRANSACTION_REVERTED", `Transaction ${hash} was mined but reverted.`);

@@ -45,8 +45,17 @@ export interface BuiltItem {
  * list it commits to. The item is what gets hashed, approved, signed and minted: show its
  * fields to the artist before any signature.
  *
- * Checked here, as the contracts check them: shares sum to 100,000, every payee is a party,
- * and parties are distinct.
+ * Checked here, as the package registry checks a curated item: parties are distinct; there
+ * are no more payees than parties; each payee has a share above zero and is named by artist
+ * ID or by address, never both; a payee named by address is a party and is not the lead
+ * artist (the lead is paid through its account); the shares add up to 100,000. Payees are put
+ * in the one order the contracts accept: ascending by artist ID, then by address, so payees
+ * named by address come first.
+ *
+ * Not checked here, because it needs the chain: that a payee named by artist ID is the account
+ * of one of the parties. The registry refuses the item at the start of the sale if it is not.
+ * An Independent Stream item is also allowed a payee by address who is not a party; build
+ * that item by hand.
  *
  * Contract: the `PackageItem` struct of [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types/PackageTypes.sol).
  */
@@ -65,7 +74,10 @@ export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem
   if (new Set(parties.map((party) => party.account.toLowerCase())).size !== parties.length) {
     throw new FlowError("INVALID_INPUT", "Each party of a work is listed once.");
   }
-  const payees: readonly Payee[] = draft.payees ?? [{ artistId: draft.artistId, account: zeroAddress, share: DENOMINATOR }];
+  const payees = canonicalPayees(draft.payees ?? [{ artistId: draft.artistId, account: zeroAddress, share: DENOMINATOR }]);
+  if (payees.length > parties.length) {
+    throw new FlowError("INVALID_INPUT", "A work cannot have more payees than parties.");
+  }
   if (payees.reduce((sum, payee) => sum + payee.share, 0) !== DENOMINATOR) {
     throw new FlowError("INVALID_INPUT", "The payees' shares must add up to 100,000.");
   }
@@ -73,6 +85,15 @@ export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem
     const byAccount = payee.artistId === 0n;
     if (byAccount === isAddressEqual(payee.account, zeroAddress)) {
       throw new FlowError("INVALID_INPUT", "A payee is named by artist ID or by address, exactly one of the two.");
+    }
+    if (!Number.isSafeInteger(payee.share) || payee.share <= 0) {
+      throw new FlowError("INVALID_INPUT", "Every payee's share is a whole number above zero.");
+    }
+    if (payee.artistId >> 160n !== 0n) {
+      throw new FlowError("INVALID_INPUT", "An artist ID is at most 160 bits.");
+    }
+    if (byAccount && isAddressEqual(payee.account, draft.artist)) {
+      throw new FlowError("INVALID_INPUT", "The lead artist is paid through its account (by artist ID), not at a fixed address.");
     }
     if (byAccount && !parties.some((party) => isAddressEqual(party.account, payee.account))) {
       throw new FlowError("INVALID_INPUT", `Payee ${payee.account} is not a party of the work.`);
@@ -95,6 +116,30 @@ export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem
       : { maxCount: 0, currency: CURRENCY_ETH, saleKind: ZERO_HASH, params: "0x" },
   };
   return { item, media };
+}
+
+/**
+ * Payees in the one order the contracts accept: strictly ascending by artist ID, then by
+ * address. The order carries no meaning, and the same payee twice is refused.
+ *
+ * Contract: [`Splits`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/Splits.sol)
+ * (`PayeesNotCanonical`), and `PackageRegistry`'s check of an item's payees.
+ */
+export function canonicalPayees(payees: readonly Payee[]): Payee[] {
+  const key = (payee: Payee): [bigint, bigint] => [payee.artistId, BigInt(payee.account)];
+  const sorted = [...payees].sort((a, b) => {
+    const [aId, aAccount] = key(a);
+    const [bId, bAccount] = key(b);
+    if (aId !== bId) return aId < bId ? -1 : 1;
+    return aAccount < bAccount ? -1 : aAccount > bAccount ? 1 : 0;
+  });
+  sorted.forEach((payee, index) => {
+    const previous = sorted[index - 1];
+    if (previous && previous.artistId === payee.artistId && BigInt(previous.account) === BigInt(payee.account)) {
+      throw new FlowError("INVALID_INPUT", "The same payee is listed twice.");
+    }
+  });
+  return sorted;
 }
 
 /** A CC0 license for `buildItem`, given the file ID of the CC0 text the instance stores. */

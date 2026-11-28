@@ -2,7 +2,7 @@
 import { hexToBytes, type Client, type Hex } from "viem";
 import { readContract } from "viem/actions";
 
-import { FILE_ROLE, LOCATOR_KIND } from "../constants.js";
+import { CHUNK_SIZE, FILE_ROLE, LOCATOR_KIND } from "../constants.js";
 import { FileVerificationError, StreamSdkError } from "../errors.js";
 import { contentStoreAbi } from "../generated/abis/ContentStore.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
@@ -51,6 +51,9 @@ const DEFAULT_GATEWAYS = {
   ipfs: ["https://ipfs.io", "https://dweb.link"],
 } as const;
 
+/** `ContentStore.MAX_CHUNKS`: the most chunks one file has. */
+const MAX_CHUNKS = 4_096n;
+
 /** The contracts accept exactly these two shapes: nothing may follow the content address. */
 const ARWEAVE_URI = /^ar:\/\/([A-Za-z0-9_-]{43})$/;
 const IPFS_URI = /^ipfs:\/\/(baf(?:krei|ybei)[a-z2-7]{52})$/;
@@ -66,6 +69,10 @@ export async function readManifest(client: Client, instance: StreamInstance, fil
   await assertInstanceChain(client, instance);
   const store = { address: instance.addresses.contentStore, abi: contentStoreAbi } as const;
   const info = await readContract(client, { ...store, functionName: "fileInfo", args: [fileId] });
+  // Nothing is verified yet, so the chunk count is only an RPC's word: bound the work it can cause.
+  if (info.chunkCount > MAX_CHUNKS || info.length > info.chunkCount * BigInt(CHUNK_SIZE)) {
+    throw new StreamSdkError("MISMATCH", `The manifest the RPC answered for ${fileId} is not one the content store can hold.`);
+  }
   const chunkHashes = await Promise.all(
     Array.from({ length: Number(info.chunkCount) }, (_, index) =>
       readContract(client, { ...store, functionName: "chunkHash", args: [fileId, BigInt(index)] })
@@ -94,6 +101,8 @@ async function fromChain(client: Client, instance: StreamInstance, fileId: Hex, 
   const chunks = await Promise.all(
     manifest.chunkHashes.map((_, index) => readContract(client, { ...store, functionName: "readChunk", args: [fileId, BigInt(index)] }))
   );
+  // A chunk is at most CHUNK_SIZE bytes: 2 + 2 hex characters per byte.
+  if (chunks.some((chunk) => chunk.length > 2 + 2 * CHUNK_SIZE)) throw new FileVerificationError("a chunk is longer than the store allows");
   return verifyStored(manifest, concatBytes(chunks.map((chunk) => hexToBytes(chunk))), maxBytes);
 }
 
@@ -106,7 +115,11 @@ async function download(url: string, options: FetchFileOptions, maxBytes: number
   const declared = Number(response.headers.get("content-length") ?? 0);
   if (declared > maxBytes) throw new FileVerificationError(`the answer is larger than ${maxBytes} bytes`);
   const reader = response.body?.getReader();
-  if (!reader) return new Uint8Array(await response.arrayBuffer());
+  if (!reader) {
+    const whole = new Uint8Array(await response.arrayBuffer());
+    if (whole.length > maxBytes) throw new FileVerificationError(`the answer is larger than ${maxBytes} bytes`);
+    return whole;
+  }
   const parts: Uint8Array[] = [];
   let total = 0;
   for (;;) {

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { isAddressEqual, keccak256, parseEventLogs, toBytes, zeroAddress, type Address, type Client, type Hex } from "viem";
+import { bytesToHex, isAddressEqual, keccak256, parseEventLogs, toBytes, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { readContract, simulateContract } from "viem/actions";
 
 import { PACKAGE_STATUS } from "../constants.js";
@@ -17,7 +17,7 @@ import { saleId as saleIdOf } from "../hashing/ids.js";
 import { itemHash, mediaHash } from "../hashing/items.js";
 import { isPackageItem } from "../hashing/packages.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
-import { readArtistId } from "../reads/accounts.js";
+import { readArtistId, readIsWallet } from "../reads/accounts.js";
 import { chainDeadline, isContractRevert, orOnRevert } from "../reads/chain.js";
 import { moveToStreamTypedData, packageAcceptanceTypedData, signingDomains, walletProof } from "../signing/messages.js";
 import type { MediaFile, PackageItem, PartyAcceptance } from "../types.js";
@@ -45,7 +45,8 @@ function gateOf(instance: StreamInstance): Address {
 export async function readGate(client: Client, instance: StreamInstance, account: Address): Promise<{ collections: boolean; packages: boolean }> {
   await assertInstanceChain(client, instance);
   const gate = gateOf(instance);
-  const probeRoot = keccak256(toBytes(`6529 stream sdk gate check ${account.toLowerCase()}`));
+  // A fresh random root each time: nobody can have registered it, which would make the probe revert.
+  const probeRoot = bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
   const [evidenceHash, attestation] = await readContract(client, {
     address: gate,
     abi: sepoliaOpenGateAbi,
@@ -277,7 +278,11 @@ export interface SignedMove {
  * `PackageRegistry.revokeMove`.
  *
  * The item hash is computed here from the item given, and the item must be in the package
- * (`proof`). The wallet must act for the lead artist's account.
+ * (`proof`). The lead artist must have accepted the package, and the wallet must act for the
+ * account it accepted as: its root, or a wallet consolidated with it.
+ *
+ * To sign several moves before any is used, pass a different `nonce` for each: the default is
+ * the first nonce unused on chain, which stays the same until a move is consumed.
  *
  * Contract: message `MoveToStream` (`moveToStreamTypedData`), checked by
  * [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol).
@@ -302,9 +307,17 @@ export async function signMove(
   }
   const lead = args.item.parties[0]?.account;
   if (!lead) throw new FlowError("INVALID_INPUT", "The item has no parties.");
-  const { artistId } = await readArtistId(clients.public, instance, lead);
-  const mine = await readArtistId(clients.public, instance, account);
-  if (mine.artistId !== artistId) {
+  // The registry checks the move against the account the lead accepted the package as.
+  const artistId = await readContract(clients.public, {
+    address: instance.addresses.packageRegistry,
+    abi: packageRegistryAbi,
+    functionName: "acceptedAs",
+    args: [args.packageRoot, lead],
+  });
+  if (artistId === 0n) {
+    throw new FlowError("INVALID_INPUT", `The lead artist ${lead} has not accepted this package yet.`);
+  }
+  if (!(await readIsWallet(clients.public, instance, artistId, account))) {
     throw new FlowError("INVALID_INPUT", `Wallet ${account} does not act for the item's lead artist ${lead}.`);
   }
   const nonce = args.nonce ?? (await readNextMoveNonce(clients.public, instance, artistId));
@@ -323,6 +336,10 @@ export async function signMove(
  * not enough to know it is this work: another artist, collection or record makes another
  * item. The minted token's item hash must be this item's, or the content is taken.
  *
+ * A burned token still holds its content hash, and the contract accepts the content again
+ * once the network released it. A burned token therefore answers null here: whether the
+ * content may be minted again is the contract's decision when the sale starts.
+ *
  * Contract: [`Stream6529.tokenOfContent`, `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamBase.sol).
  *
  * @throws FlowError `CONTENT_ALREADY_MINTED` when the content is minted as another item.
@@ -332,7 +349,9 @@ export async function readMintedToken(client: Client, instance: StreamInstance, 
   const onToken = { address: token, abi: stream6529Abi } as const;
   const minted = await readContract(client, { ...onToken, functionName: "tokenOfContent", args: [item.contentHash] });
   if (minted === 0n) return null;
-  const mintedItem = await readContract(client, { ...onToken, functionName: "itemHashOf", args: [minted] });
+  // `itemHashOf` reverts for a token that was burned.
+  const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [minted] }), null);
+  if (mintedItem === null) return null;
   if (mintedItem !== itemHash(instance.protocol, item)) {
     throw new FlowError("CONTENT_ALREADY_MINTED", `This primary file is already token ${minted} of ${token}, minted from another item.`);
   }
@@ -453,8 +472,9 @@ export async function openRecord(
 
 /**
  * Opens the edition sale of a curated edition master, beside its 1/1 sale. Anyone may send
- * it, while the 1/1 is open; it closes 15 minutes after the 1/1 ends. Until someone opens it,
- * nobody can bid on the editions. Nothing is sent when it is open already.
+ * it, from the start of the 1/1 until 15 minutes after the 1/1 ends, which is when the edition
+ * sale closes. Until someone opens it, nobody can bid on the editions. Nothing is sent when it
+ * is open already.
  *
  * Contract: [`UniformEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/UniformEditionAuction.sol)
  * with `encodeCuratedEditionOpen(item, packageRoot, proof)`.

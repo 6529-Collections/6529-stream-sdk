@@ -2,7 +2,7 @@
 import { getAbiItem, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { getTransaction, readContract } from "viem/actions";
 
-import { DENOMINATOR, PRIMARY_OUTCOME, ZERO_HASH } from "../constants.js";
+import { DENOMINATOR, OUTCOME, ZERO_HASH } from "../constants.js";
 import { decodeStartCalldata } from "../encoding.js";
 import { StreamSdkError } from "../errors.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
@@ -23,15 +23,18 @@ export interface WorkRef {
   readonly tokenId: bigint;
 }
 
-/** How a 1/1's first sale ended. */
-export type FirstSaleOutcome = "none" | "sold" | "unbid" | "frozenOut" | "rescued" | "unknown";
+/**
+ * How a 1/1's first sale ended. `"unsold"` covers every end without a buyer (no bid, or a sale
+ * that was closed with its bid returned); `"rescued"` means the network moved the work out of a
+ * removed sale contract.
+ */
+export type FirstSaleOutcome = "none" | "sold" | "unsold" | "rescued" | "unknown";
 
 const OUTCOME_NAMES: Record<number, FirstSaleOutcome> = {
-  [PRIMARY_OUTCOME.NONE]: "none",
-  [PRIMARY_OUTCOME.SOLD]: "sold",
-  [PRIMARY_OUTCOME.UNBID]: "unbid",
-  [PRIMARY_OUTCOME.FROZEN_OUT]: "frozenOut",
-  [PRIMARY_OUTCOME.RESCUED]: "rescued",
+  [OUTCOME.NONE]: "none",
+  [OUTCOME.SOLD]: "sold",
+  [OUTCOME.UNSOLD]: "unsold",
+  [OUTCOME.RESCUED]: "rescued",
 };
 
 /** A work's permanent facts and its record, as the token and the facts contract state them. */
@@ -106,7 +109,7 @@ function tokenOf(instance: StreamInstance, ref: WorkRef): Address {
  * [`Accounts.artist`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
  * An artist's own contract answers the same functions.
  *
- * @throws if the token was never minted (the contract reverts).
+ * @throws StreamSdkError `NO_SUCH_WORK` if the token was never minted (`workOf` then answers zeros).
  */
 export async function readWork(client: Client, instance: StreamInstance, ref: WorkRef): Promise<Work> {
   await assertInstanceChain(client, instance);
@@ -125,14 +128,13 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
   if (work.itemHash === ZERO_HASH) {
     throw new StreamSdkError("NO_SUCH_WORK", `Token ${ref.tokenId} of ${token} was never minted.`);
   }
-  const [collection, [identity]] = await Promise.all([
+  const [collection, artist] = await Promise.all([
     readContract(client, { ...onToken, functionName: "collectionOf", args: [BigInt(work.collectionId)] }),
-    readContract(client, {
-      address: instance.addresses.accounts,
-      abi: accountsAbi,
-      functionName: "artist",
-      args: [work.artistId],
-    }),
+    // `Accounts.artist` reverts for an ID it does not know.
+    orOnRevert(
+      readContract(client, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "artist", args: [work.artistId] }),
+      null
+    ),
   ]);
   return {
     token,
@@ -140,7 +142,7 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
     curated: isAddressEqual(token, instance.addresses.stream),
     itemHash: work.itemHash,
     artistId: work.artistId,
-    artist: isAddressEqual(identity.root, zeroAddress) ? null : identity,
+    artist: artist ? artist[0] : null,
     collection: {
       id: BigInt(work.collectionId),
       name: collection.name,
@@ -214,8 +216,9 @@ export async function readWorkMint(
   const log = logs[0];
   if (!log) return null;
   const facts = log.args.facts;
+  // `workOf` keeps answering for a burned token; `itemHashOf` reverts for one.
   const [minted, contentToken] = await Promise.all([
-    readContract(client, { address: token, abi: stream6529Abi, functionName: "itemHashOf", args: [ref.tokenId] }),
+    readContract(client, { address: token, abi: stream6529Abi, functionName: "workOf", args: [ref.tokenId] }).then((work) => work.itemHash),
     readContract(client, { address: token, abi: stream6529Abi, functionName: "tokenOfContent", args: [facts.contentHash] }),
   ]);
   if (minted !== facts.itemHash) {
@@ -271,12 +274,9 @@ export async function readWorkItem(
 ): Promise<WorkItem | null> {
   await assertInstanceChain(client, instance);
   const token = tokenOf(instance, ref);
-  const expected = await readContract(client, {
-    address: token,
-    abi: stream6529Abi,
-    functionName: "itemHashOf",
-    args: [ref.tokenId],
-  });
+  // `workOf` keeps answering for a burned token; `itemHashOf` reverts for one.
+  const { itemHash: expected } = await readContract(client, { address: token, abi: stream6529Abi, functionName: "workOf", args: [ref.tokenId] });
+  if (expected === ZERO_HASH) return null;
   const verified = (item: PackageItem, media: readonly MediaFile[] | null): boolean =>
     itemHash(instance.protocol, item) === expected && (media === null || mediaHash(instance.protocol, media) === item.mediaHash);
 

@@ -109,16 +109,20 @@ const checked = new WeakMap<Client, Set<number>>();
  * Checks that `client` is connected to the chain `instance` lives on, and that the chain is a
  * test network. Every read and action in this library calls it first, so a wallet that is on
  * another network gets an error instead of a transaction to an address that means something
- * else there. The answer is remembered per client and chain.
+ * else there. The answer is remembered only for a client without an account: such a client
+ * reads through a fixed RPC. A client with an account may be a browser wallet, which can
+ * switch network at any moment, so it is asked every time.
  *
  * @throws UnsupportedChainError when the instance is not on a test network.
  * @throws WrongChainError when the client is on another chain.
  */
 export async function assertInstanceChain(client: Client, instance: StreamInstance): Promise<void> {
   if (!TEST_CHAINS.has(instance.chainId)) throw new UnsupportedChainError(instance.chainId);
-  if (checked.get(client)?.has(instance.chainId)) return;
+  const fixed = client.account === undefined;
+  if (fixed && checked.get(client)?.has(instance.chainId)) return;
   const actual = await getChainId(client);
   if (actual !== instance.chainId) throw new WrongChainError(instance.chainId, actual);
+  if (!fixed) return;
   const seen = checked.get(client) ?? new Set<number>();
   seen.add(instance.chainId);
   checked.set(client, seen);

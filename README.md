@@ -69,9 +69,10 @@ and never typed by hand.
   differently, generating it picks that up, and the tests check each string against what the
   deployed contracts report.
 - **The chain guard.** Every read and every action first checks that the client is on the
-  instance's chain (`assertInstanceChain`). A wallet is asked every time, because a browser
-  wallet can switch network between two steps. An instance that is not on a test network is
-  refused outright.
+  instance's chain (`assertInstanceChain`). A client with an account is asked every time,
+  because a browser wallet can switch network between two steps, and the chain is named again
+  when a transaction is sent, so viem refuses a send on another chain. An instance that is
+  not on a test network is refused outright.
 
 r9 has a test-only **open gate** (`sepoliaR9.openGate`, the `SepoliaOpenGate` contract). With
 the gate open nothing is curated: every package anyone submits is approved. It exists so that
@@ -215,7 +216,12 @@ Two things the actions are careful about:
   makes another item. `readMintedToken` adopts a token only when its item hash is this item's,
   and otherwise stops with `CONTENT_ALREADY_MINTED`.
 - **An artist ID is read, never assumed.** A new account's ID is its wallet's address as a
-  number, but a wallet that belongs to an existing account has that account's ID.
+  number, but an account keeps its ID when its root is replaced, and a wallet can act for an
+  account through consolidation without being its root. `readArtistId` looks an address up as
+  a root; where a wallet may be consolidated, the account's ID is taken from where the chain
+  records it (the package's acceptance, the token's `artistId()`) and checked with
+  `readIsWallet`. Deploying an artist's own contract from a consolidated wallet needs the
+  account's `artistId` passed in: see `deployIndependentContract`.
 
 ## How it is tested
 

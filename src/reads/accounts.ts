@@ -9,21 +9,27 @@ import { uniformEditionAuctionAbi } from "../generated/abis/UniformEditionAuctio
 import { newArtistId } from "../hashing/ids.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import type { ArtistIdentity } from "../types.js";
+import { orOnRevert } from "./chain.js";
 
 /** A wallet's artist ID, and whether an account exists for it yet. */
 export interface ArtistIdRead {
-  /** The account's ID, or the ID the wallet's first acceptance or listing will create. */
+  /** The ID of the account this address is the root of, or the ID a new account for it gets. */
   readonly artistId: bigint;
-  /** False when the wallet has no account yet. */
+  /** False when this address is not the root of any account. */
   readonly exists: boolean;
 }
 
 /**
- * The artist ID of a wallet: the account it belongs to, or, with no account yet, the ID a new
- * account gets (the address as a number).
+ * The artist ID recorded for an address: the account it is (or was) the root of, or, with none,
+ * the ID a new account for it gets (the address as a number).
  *
- * Never assume the ID from the address. A wallet consolidated into another account, or an
- * account whose root was replaced, has an ID that is some other wallet's number.
+ * This is a lookup by ROOT. A wallet that acts for an account only through consolidation is
+ * not a root: it reads as "no account" here, although the contracts accept its signatures for
+ * that account. There is no on-chain lookup from such a wallet to its account, so when a
+ * wallet may be consolidated, take the account's ID from where it is recorded (a work's
+ * `artistId`, `PackageRegistry.acceptedAs`, a token's `artistId()`) and check it with
+ * `readIsWallet`. An account whose root was replaced keeps its ID, so the old root still
+ * reads that ID here: `readIsWallet` says who acts for it now.
  *
  * Contract: [`Accounts.artistIdOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
  */
@@ -61,8 +67,10 @@ export interface Account {
 export async function readAccount(client: Client, instance: StreamInstance, artistId: bigint): Promise<Account | null> {
   await assertInstanceChain(client, instance);
   const base = { address: instance.addresses.accounts, abi: accountsAbi } as const;
-  const [identity, frozenUntil] = await readContract(client, { ...base, functionName: "artist", args: [artistId] });
-  if (BigInt(identity.root) === 0n) return null;
+  // `Accounts.artist` reverts with UnknownArtist for an ID it does not know.
+  const known = await orOnRevert(readContract(client, { ...base, functionName: "artist", args: [artistId] }), null);
+  if (!known) return null;
+  const [identity, frozenUntil] = known;
   const [activeAuthority, payoutAddress, changeNonce] = await Promise.all([
     readContract(client, { ...base, functionName: "activeAuthorityOf", args: [artistId] }),
     readContract(client, { ...base, functionName: "payoutAddress", args: [artistId] }),

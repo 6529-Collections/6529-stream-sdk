@@ -51,16 +51,16 @@ export const FILE_ROLE = { PRIMARY: 0, PREVIEW: 1, AUXILIARY: 2 } as const;
 export const LOCATOR_KIND = { NONE: 0, ARWEAVE: 1, IPFS: 2, ONCHAIN: 3 } as const;
 /** `IContentStore.Encoding`: how a file's stored bytes relate to the media. */
 export const ENCODING = { IDENTITY: 0, GZIP: 1, BASE64: 2, GZIP_BASE64: 3 } as const;
-/** `PrimaryOutcome` (`SaleTypes.sol`): how a 1/1's first sale ended. */
-export const PRIMARY_OUTCOME = { NONE: 0, SOLD: 1, UNBID: 2, FROZEN_OUT: 3, RESCUED: 4 } as const;
+/** `Outcome` (`CoreTypes.sol`): how a 1/1's first sale ended, as the token records it in `workOf`. */
+export const OUTCOME = { NONE: 0, SOLD: 1, UNSOLD: 2, RESCUED: 3 } as const;
 /** `IEnglishAuction.AuctionState`. */
 export const AUCTION_STATE = { NONE: 0, ACTIVE: 1, PAUSED: 2, ENDED: 3, SETTLED: 4, CANCELLED: 5 } as const;
 /** `IUniformEditionAuction.AuctionStatus`. */
 export const EDITION_STATUS = { NONE: 0, OPEN: 1, CLOSED: 2, SETTLING: 3, SETTLED: 4, VOID: 5 } as const;
 /** The package status `PackageRegistry.packageOf` answers. */
 export const PACKAGE_STATUS = { NONE: 0, APPROVED: 1, REVOKED: 2 } as const;
-/** `IIndependentStreamRegistry.Form`. */
-export const INDEPENDENT_FORM = { ERC721: 0, ERC1155: 1 } as const;
+/** `IIndependentStreamRegistry.Form`. `PAIR` is not used by the contracts; it keeps the numbering. */
+export const INDEPENDENT_FORM = { ERC721: 0, ERC1155: 1, PAIR: 2 } as const;
 /** `IIndependentStreamRegistry.Status`. */
 export const LISTING_STATUS = { NONE: 0, ACTIVE: 1, DELISTED: 2 } as const;
 /** `WorkPowers`: the bits of the `powers` mask an artist can renounce. */

@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { parseEventLogs, type Address } from "viem";
+import { isAddressEqual, parseEventLogs, type Address } from "viem";
 import { readContract } from "viem/actions";
 
 import { CURRENCY_ETH, EDITION_STATUS } from "../constants.js";
@@ -46,7 +46,7 @@ export async function bidEdition(
   });
   const account = accountOf(clients);
   const placed = parseEventLogs({ abi: uniformEditionAuctionAbi, logs: sent.receipt.logs, eventName: "BidPlaced" }).find(
-    (log) => log.args.saleId === args.saleId && log.args.bidder.toLowerCase() === account.toLowerCase()
+    (log) => isAddressEqual(log.address, args.auction) && log.args.saleId === args.saleId && isAddressEqual(log.args.bidder, account)
   );
   if (!placed) throw new FlowError("MISSING_EVENT", "The transaction emitted no BidPlaced for this wallet.");
   return { ...sent, bidId: placed.args.bidId, paid };
@@ -86,30 +86,32 @@ export async function raiseEditionBid(
  *
  * It can settle only after the sale closed and its 1/1 was settled or cancelled.
  *
- * Contract: [`UniformEditionAuction.settle`, `settlementOrder`, `settlementOrderFor`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/UniformEditionAuction.sol).
+ * Contract: [`UniformEditionAuction.settle`, `settlementOrderFor`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/UniformEditionAuction.sol).
  *
- * @returns the transactions sent, and whether the sale is settled now.
+ * @returns the transactions sent, whether the sale is settled now, and whether it ended void
+ * instead (its 1/1 was cancelled: every bidder takes their ETH back with `claimEditionBid`).
  */
 export async function settleEditionSale(
   clients: StreamClients,
   instance: StreamInstance,
   args: EditionSaleRef & { readonly maxTransactions?: number }
-): Promise<{ settled: boolean; transactions: Sent[] }> {
+): Promise<{ settled: boolean; voided: boolean; transactions: Sent[] }> {
   const account = accountOf(clients);
   const transactions: Sent[] = [];
-  const isSettled = async () => {
+  const state = async () => {
     const sale = await readContract(clients.public, { ...on(args), functionName: "auction", args: [args.saleId] });
-    return sale.status === EDITION_STATUS.SETTLED || sale.status === EDITION_STATUS.VOID;
+    return { settled: sale.status === EDITION_STATUS.SETTLED, voided: sale.status === EDITION_STATUS.VOID };
   };
   for (let round = 0; round < (args.maxTransactions ?? 20); round++) {
-    if (await isSettled()) return { settled: true, transactions };
-    const order =
-      transactions.length === 0
-        ? await readContract(clients.public, { ...on(args), functionName: "settlementOrder", args: [args.saleId] })
-        : await readContract(clients.public, { ...on(args), functionName: "settlementOrderFor", args: [args.saleId, account] });
+    const now = await state();
+    if (now.settled || now.voided) return { ...now, transactions };
+    // The caller's own remaining slice. The contract keeps each settler's progress and refuses
+    // an order that starts before it, so the whole order is right only for a first call;
+    // this answer is right in every state, including when an earlier run stopped half way.
+    const order = await readContract(clients.public, { ...on(args), functionName: "settlementOrderFor", args: [args.saleId, account] });
     transactions.push(await send(clients, instance, { ...on(args), functionName: "settle", args: [args.saleId, order] }));
   }
-  return { settled: await isSettled(), transactions };
+  return { ...(await state()), transactions };
 }
 
 /**
@@ -150,7 +152,7 @@ export async function claimEditionBidFor(
 
 function claimedOf(sent: Sent, args: EditionSaleRef & { readonly bidId: bigint }): { unitsWon: bigint; refund: bigint } {
   const claimed = parseEventLogs({ abi: uniformEditionAuctionAbi, logs: sent.receipt.logs, eventName: "BidClaimed" }).find(
-    (log) => log.args.saleId === args.saleId && log.args.bidId === args.bidId
+    (log) => isAddressEqual(log.address, args.auction) && log.args.saleId === args.saleId && log.args.bidId === args.bidId
   );
   if (!claimed) throw new FlowError("MISSING_EVENT", "The transaction emitted no BidClaimed for this bid.");
   return { unitsWon: claimed.args.unitsWon, refund: claimed.args.refund };

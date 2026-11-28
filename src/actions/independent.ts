@@ -7,18 +7,20 @@ import { encodeIndependent721Config, encodeIndependentEditionOpen, encodeIndepen
 import { FlowError } from "../errors.js";
 import { economicsResolverAbi } from "../generated/abis/EconomicsResolver.js";
 import { englishAuctionAbi } from "../generated/abis/EnglishAuction.js";
+import { accountsAbi } from "../generated/abis/Accounts.js";
+import { independentStream6529Abi } from "../generated/abis/IndependentStream6529.js";
 import { independentStreamDeployerAbi } from "../generated/abis/IndependentStreamDeployer.js";
 import { independentStreamEditions6529Abi } from "../generated/abis/IndependentStreamEditions6529.js";
 import { independentStreamRegistryAbi } from "../generated/abis/IndependentStreamRegistry.js";
 import { uniformEditionAuctionAbi } from "../generated/abis/UniformEditionAuction.js";
-import { independentConsent, listingSubject, saleId as saleIdOf } from "../hashing/ids.js";
+import { artistIdAddress, independentConsent, listingSubject, saleId as saleIdOf } from "../hashing/ids.js";
 import { itemHash, mediaHash } from "../hashing/items.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
-import { readArtistId } from "../reads/accounts.js";
+import { readArtistId, readIsWallet } from "../reads/accounts.js";
 import { chainDeadline, orOnRevert } from "../reads/chain.js";
 import { artistRegistrationTypedData, consentTypedData, signingDomains, walletProof } from "../signing/messages.js";
 import type { MediaFile, PackageItem } from "../types.js";
-import { readMintedToken, readStoredProfile, startedTokenId, type StartedSale } from "./curated.js";
+import { readMintedToken, startedTokenId, type StartedSale } from "./curated.js";
 import { assertReady, send, sign, type Sent, type StreamClients } from "./shared.js";
 
 /** A random 32-byte salt for a deployment. */
@@ -36,14 +38,31 @@ async function deploy(clients: StreamClients, instance: StreamInstance, deployer
   return { ...sent, token: deployed.args.token };
 }
 
+/** The artist ID a deployment binds its contract to: the one given (checked), or the wallet's own. */
+async function deployArtistId(clients: StreamClients, instance: StreamInstance, account: Address, given: bigint | undefined): Promise<bigint> {
+  const own = await readArtistId(clients.public, instance, account);
+  if (given === undefined || given === own.artistId) return own.artistId;
+  // `isWallet` reverts for an account that does not exist.
+  if (!(await orOnRevert(readIsWallet(clients.public, instance, given, account), false))) {
+    throw new FlowError("INVALID_INPUT", `Wallet ${account} does not act for artist ${given}.`);
+  }
+  return given;
+}
+
 /**
  * Deploys an artist's own 1/1 contract (Independent Stream) from the approved template. The
  * contract is the artist's for good: every work minted there names this artist. It mints
  * nothing until it is listed (`listIndependentContract`).
  *
- * The artist ID is read from the chain for the connected wallet. `owner` is the ERC-173
- * owner marketplaces let edit the collection page; it has no power over works. Default: the
- * connected wallet. The deployment uses a lot of gas (about 23 million on Sepolia).
+ * The contract is bound to one artist ID for good. By default that is the ID of the account
+ * the connected wallet is the root of, or the ID its new account will get. A wallet that acts
+ * for an account only through consolidation MUST pass that account's `artistId`: the chain has
+ * no lookup from such a wallet to its account, and the default would bind the contract to a
+ * new one-wallet account instead. A given `artistId` is checked: the wallet must act for it.
+ *
+ * `owner` is the ERC-173 owner marketplaces let edit the collection page; it has no power
+ * over works. Default: the connected wallet. The deployment uses a lot of gas (about 23
+ * million on Sepolia).
  *
  * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependent721Config`.
@@ -51,10 +70,10 @@ async function deploy(clients: StreamClients, instance: StreamInstance, deployer
 export async function deployIndependentContract(
   clients: StreamClients,
   instance: StreamInstance,
-  args: { readonly name: string; readonly symbol: string; readonly owner?: Address; readonly salt?: Hex }
+  args: { readonly name: string; readonly symbol: string; readonly artistId?: bigint; readonly owner?: Address; readonly salt?: Hex }
 ): Promise<Sent & { token: Address }> {
   const account = await assertReady(clients, instance);
-  const { artistId } = await readArtistId(clients.public, instance, account);
+  const artistId = await deployArtistId(clients, instance, account, args.artistId);
   const config = encodeIndependent721Config({
     name: args.name,
     symbol: args.symbol,
@@ -77,10 +96,19 @@ export async function deployIndependentContract(
 export async function deployIndependentEditions(
   clients: StreamClients,
   instance: StreamInstance,
-  args: { readonly name: string; readonly symbol: string; readonly master: Address; readonly owner?: Address; readonly salt?: Hex }
+  args: {
+    readonly name: string;
+    readonly symbol: string;
+    readonly master: Address;
+    /** As for `deployIndependentContract`. Default: the artist ID of `master`. */
+    readonly artistId?: bigint;
+    readonly owner?: Address;
+    readonly salt?: Hex;
+  }
 ): Promise<Sent & { token: Address }> {
   const account = await assertReady(clients, instance);
-  const { artistId } = await readArtistId(clients.public, instance, account);
+  const masterArtistId = await readContract(clients.public, { address: args.master, abi: independentStream6529Abi, functionName: "artistId" });
+  const artistId = await deployArtistId(clients, instance, account, args.artistId ?? masterArtistId);
   const config = encodeIndependentEditionsConfig({
     name: args.name,
     symbol: args.symbol,
@@ -139,17 +167,23 @@ export async function readListingPlan(client: Client, instance: StreamInstance, 
 
 /**
  * Lists an artist's contract in the Independent Stream module, so sales can mint into it. The
- * wallet signs a consent to the listing (and, if it has no account yet, a registration that
- * creates one), then sends `register`. A listed contract stays listed for good.
+ * wallet signs a consent to the listing, then sends `register`. A contract is listed once and
+ * never leaves the directory (the network can delist it, which stops its sales).
+ *
+ * Whose account it is comes from the contract: its `artistId()`. If no account with that ID
+ * exists yet, the listing creates it, which needs a registration signed by the wallet whose
+ * number the ID is, and `profile`: the fields the new account stores for good. Otherwise the
+ * account's stored profile is used, and any wallet of the account may sign the consent.
  *
  * The listing subject the wallet consents to is computed here from the plan (`listingSubject`),
- * not taken from an RPC. `profile` is needed only when the wallet has no account yet.
- * Signatures expire `lifetimeSeconds` (default 24 hours) after the chain's latest block.
+ * not taken from an RPC. Signatures expire `lifetimeSeconds` (default 24 hours) after the
+ * chain's latest block.
  *
  * Contract: [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamRegistry.sol);
  * messages `ArtistRegistration` and `Consent` in the accounts domain.
  *
- * @returns the transaction, or null when the contract was listed already.
+ * @returns the transaction, or null when the contract was listed already (also when it was
+ * delisted since: read `readEditionVenue` or the registry's `listingOf` for its status).
  */
 export async function listIndependentContract(
   clients: StreamClients,
@@ -165,15 +199,28 @@ export async function listIndependentContract(
   const listing = await readContract(clients.public, { ...registry, functionName: "listingOf", args: [args.token] });
   if (listing.status !== LISTING_STATUS.NONE) return null;
   const plan = await readListingPlan(clients.public, instance, args.token);
-  const stored = await readStoredProfile(clients.public, instance, account);
-  const profile = stored ?? args.profile;
+  // The registry creates the account when the address whose number the token's artist ID is
+  // has no account with that ID (`_identify`); the registration is that address's signature.
+  const accounts = { address: instance.addresses.accounts, abi: accountsAbi } as const;
+  const artistId = await readContract(clients.public, { address: args.token, abi: independentStream6529Abi, functionName: "artistId" });
+  const root = artistIdAddress(artistId);
+  const exists = (await readContract(clients.public, { ...accounts, functionName: "artistIdOf", args: [root] })) === artistId;
+  let profile: { readonly profileId: Hex; readonly profileDocHash: Hex } | undefined;
+  if (exists) {
+    const [identity] = await readContract(clients.public, { ...accounts, functionName: "artist", args: [artistId] });
+    profile = { profileId: identity.profileId, profileDocHash: identity.profileDocHash };
+  } else {
+    if (!isAddressEqual(account, root)) {
+      throw new FlowError("INVALID_INPUT", `Artist ${artistId} has no account yet, and only ${root} can sign the registration that creates it.`);
+    }
+    profile = args.profile;
+  }
   if (!profile) {
-    throw new FlowError("INVALID_INPUT", "This wallet has no account yet: pass the profile fields its registration will store.");
+    throw new FlowError("INVALID_INPUT", "This artist has no account yet: pass the profile fields its registration will store.");
   }
   const deadline = await chainDeadline(clients.public, args.lifetimeSeconds ?? 86_400);
   const domains = signingDomains(instance);
-  const registration =
-    stored === null ? await sign(clients, artistRegistrationTypedData(domains.accounts, { account, ...profile, deadline })) : "0x";
+  const registration = exists ? "0x" : await sign(clients, artistRegistrationTypedData(domains.accounts, { account, ...profile, deadline }));
   const what = listingSubject(instance.protocol, { token: plan.token, form: plan.form, partner: plan.partner, feeShare: plan.feeShare, deadline });
   const consent = await sign(clients, consentTypedData(domains.accounts, { subject: instance.addresses.independentRegistry, what }));
   return send(clients, instance, {
@@ -279,7 +326,8 @@ export async function startIndependentSale(
 
 /**
  * Opens the edition sale of an Independent Stream edition master, beside its 1/1 sale. Anyone
- * may send it while the 1/1 is open. Nothing is sent when it is open already.
+ * may send it, from the start of the 1/1 until 15 minutes after the 1/1 ends. Nothing is sent
+ * when it is open already.
  *
  * Contract: [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentEditionAuction.sol)
  * with `encodeIndependentEditionOpen(item)`.

@@ -2,7 +2,9 @@
 import {
   createPublicClient,
   custom,
+  RpcRequestError,
   decodeFunctionData,
+  encodeErrorResult,
   encodeFunctionResult,
   toHex,
   type Abi,
@@ -21,8 +23,18 @@ export interface MockContract {
  * A viem public client over a made-up chain: `eth_call` is answered from plain functions,
  * so a test can state exactly what an RPC would say, including a lie.
  */
+/** Thrown by a mock function to make its call revert with one of the ABI's custom errors. */
+export class MockRevert extends Error {
+  constructor(
+    readonly errorName: string,
+    readonly args: readonly unknown[] = []
+  ) {
+    super(errorName);
+  }
+}
+
 export function mockChain(options: {
-  readonly chainId: number;
+  readonly chainId: number | (() => number);
   readonly timestamp?: bigint;
   readonly contracts: Record<Address, MockContract>;
 }): PublicClient {
@@ -32,7 +44,7 @@ export function mockChain(options: {
       request: ({ method, params }: { method: string; params?: any }): Promise<unknown> => {
         switch (method) {
           case "eth_chainId":
-            return Promise.resolve(toHex(options.chainId));
+            return Promise.resolve(toHex(typeof options.chainId === "function" ? options.chainId() : options.chainId));
           case "eth_getBlockByNumber":
             return Promise.resolve({
               number: "0x1",
@@ -56,13 +68,20 @@ export function mockChain(options: {
             const decoded = decodeFunctionData({ abi: contract.abi, data: call.data });
             const answer = contract.functions[decoded.functionName];
             if (!answer) return Promise.reject(new Error(`mock chain: ${decoded.functionName} has no answer`));
-            return Promise.resolve(
-              encodeFunctionResult({
-                abi: contract.abi,
-                functionName: decoded.functionName,
-                result: answer(...(decoded.args ?? [])),
-              })
-            );
+            try {
+              return Promise.resolve(
+                encodeFunctionResult({
+                  abi: contract.abi,
+                  functionName: decoded.functionName,
+                  result: answer(...(decoded.args ?? [])),
+                })
+              );
+            } catch (error) {
+              if (!(error instanceof MockRevert)) throw error;
+              // The shape a node answers a reverted eth_call with: code 3 and the error data.
+              const data = encodeErrorResult({ abi: contract.abi, errorName: error.errorName, args: error.args });
+              return Promise.reject(new RpcRequestError({ body: {}, url: "mock://chain", error: { code: 3, message: "execution reverted", data } }));
+            }
           }
           default:
             return Promise.reject(new Error(`mock chain: ${method} is not answered`));

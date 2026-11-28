@@ -34,7 +34,10 @@ export interface Sale {
   readonly state: SaleState;
   /** The raw `AuctionState` number. */
   readonly stateCode: number;
-  /** The top bid in wei and its bidder; zero and the zero address with no bid. */
+  /**
+   * The standing top bid in wei and its bidder; 0 and null when nobody holds a bid. (After a
+   * bid was returned the contract keeps its amount as a floor; that is not a standing bid.)
+   */
   readonly bid: bigint;
   readonly bidder: Address | null;
   /** Who receives the work if the top bid wins. */
@@ -73,24 +76,55 @@ export async function readSale(client: Client, instance: StreamInstance, ref: Wo
   const token = ref.token ?? instance.addresses.stream;
   const id = saleIdOf(token, ref.tokenId);
   const auction = { address: instance.addresses.englishAuction, abi: englishAuctionAbi } as const;
-  const [state, clock, minimumBid, pendingDelivery, refusableAt, config, contractPaused, restartDelay] = await Promise.all([
-    readContract(client, { ...auction, functionName: "auction", args: [id] }),
-    readContract(client, { ...auction, functionName: "auctionClock", args: [id] }),
+  const [known, minimumBid, pendingDelivery, refusableAt, config, contractPaused, restartDelay] = await Promise.all([
+    // Both revert with UnknownSale for a token whose sale never started.
+    orOnRevert(
+      Promise.all([
+        readContract(client, { ...auction, functionName: "auction", args: [id] }),
+        readContract(client, { ...auction, functionName: "auctionClock", args: [id] }),
+      ]),
+      null
+    ),
     orOnRevert(readContract(client, { ...auction, functionName: "minimumBid", args: [id] }), null),
-    readContract(client, { ...auction, functionName: "pendingDelivery", args: [id] }),
+    orOnRevert(readContract(client, { ...auction, functionName: "pendingDelivery", args: [id] }), zeroAddress),
     orOnRevert(readContract(client, { ...auction, functionName: "refusableAt", args: [id] }), 0n),
     readContract(client, { ...auction, functionName: "config" }),
     readContract(client, { ...auction, functionName: "paused" }),
     readContract(client, { ...auction, functionName: "RESTART_DELAY" }),
   ]);
   const orNull = (address: Address) => (isAddressEqual(address, zeroAddress) ? null : address);
+  const settings = { duration: config.duration, extensionWindow: config.extensionWindow, incrementShare: config.incrementShare };
+  if (!known) {
+    return {
+      saleId: id,
+      token,
+      tokenId: ref.tokenId,
+      state: "none",
+      stateCode: AUCTION_STATE.NONE,
+      bid: 0n,
+      bidder: null,
+      recipient: null,
+      endTime: 0n,
+      pausedAt: 0n,
+      restartedAt: 0n,
+      minimumBid: null,
+      seller: zeroAddress,
+      feeShare: 0,
+      pendingDelivery: null,
+      refusableAt: 0n,
+      config: settings,
+      restartDelay: Number(restartDelay),
+      contractPaused,
+    };
+  }
+  const [state, clock] = known;
   return {
     saleId: id,
     token,
     tokenId: ref.tokenId,
     state: STATE_NAMES[state.state] ?? "unknown",
     stateCode: state.state,
-    bid: state.bid,
+    bid: isAddressEqual(state.bidder, zeroAddress) ? 0n : state.bid,
     bidder: orNull(state.bidder),
     recipient: orNull(state.recipient),
     endTime: state.endTime,
@@ -101,7 +135,7 @@ export async function readSale(client: Client, instance: StreamInstance, ref: Wo
     feeShare: Number(state.feeShare),
     pendingDelivery: orNull(pendingDelivery),
     refusableAt,
-    config: { duration: config.duration, extensionWindow: config.extensionWindow, incrementShare: config.incrementShare },
+    config: settings,
     restartDelay: Number(restartDelay),
     contractPaused,
   };

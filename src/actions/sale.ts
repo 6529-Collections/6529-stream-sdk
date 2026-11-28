@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { parseEventLogs, zeroAddress, type Address } from "viem";
+import { isAddressEqual, parseEventLogs, zeroAddress, type Address } from "viem";
 import { readContract } from "viem/actions";
 
 import { FlowError } from "../errors.js";
@@ -67,13 +67,16 @@ export async function settleSale(clients: StreamClients, instance: StreamInstanc
 export async function claimAuctionCredit(clients: StreamClients, instance: StreamInstance, to?: Address): Promise<Sent & { amount: bigint }> {
   const account = accountOf(clients);
   const sent = await send(clients, instance, { ...auctionOf(instance), functionName: "claim", args: [to ?? account] });
-  const claimed = parseEventLogs({ abi: englishAuctionAbi, logs: sent.receipt.logs, eventName: "Claimed" });
+  const claimed = parseEventLogs({ abi: englishAuctionAbi, logs: sent.receipt.logs, eventName: "Claimed" }).filter((log) =>
+    isAddressEqual(log.address, instance.addresses.englishAuction)
+  );
   return { ...sent, amount: claimed.reduce((sum, log) => sum + log.args.amount, 0n) };
 }
 
 /**
- * The winner collects a work whose delivery did not go through at settlement
- * (`readSale(...).pendingDelivery` names who may), to `to` (default: the wallet itself).
+ * Collects a work whose delivery did not go through at settlement, to `to` (default: the
+ * wallet itself). The recipient the bid named may (`readSale(...).pendingDelivery`), and so may
+ * the bidder.
  *
  * Contract: [`EnglishAuction.claimDelivery`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
  */
@@ -109,7 +112,7 @@ export async function settleOrRefund(clients: StreamClients, instance: StreamIns
 
 /**
  * The top bidder takes their bid back from a sale the network paused. Not possible in a
- * running sale.
+ * running sale. The bid is credited, not paid: withdraw it with `claimAuctionCredit`.
  *
  * Contract: [`EnglishAuction.withdrawBid`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
  */
