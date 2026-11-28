@@ -34,5 +34,9 @@ r9; r10 is the same contracts under their final names, and replaces it here.)
   labels say "6529 Stream", its Independent consent tag is a hashed constant, and its
   registry checks an item in full before anyone has accepted (`previewCuratedItem` now always
   answers from the chain). The test gate's ABI is generated like every other.
+- The sample work the examples, the README and the live tests read is token 2 on r10, a
+  settled edition master whose art is on chain.
+- An event scan asks again, a few times, when a public RPC answers that the block range is
+  beyond its head (one of its nodes being a block behind another).
 - `instances`, `latestInstance` and `instanceFromRecord`, so a new instance needs no change
   in a consumer beyond its name.

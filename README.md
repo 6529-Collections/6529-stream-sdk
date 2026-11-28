@@ -49,7 +49,7 @@ const client = createPublicClient({
   batch: { multicall: true },
 });
 
-const page = await readWorkPage(client, sepoliaR10, { tokenId: 1n }); // the sample work: examples/sample.ts
+const page = await readWorkPage(client, sepoliaR10, { tokenId: 2n }); // the sample work: examples/sample.ts
 
 console.log(page.record.parsed?.name, "by artist", page.work.artistId);
 console.log("first sale:", page.work.firstSale, "| checks:", page.checks);
@@ -57,10 +57,13 @@ const art = page.files[0];
 console.log(art.mimeType, art.check.status, art.bytes ? `${art.bytes.length} bytes, show as ${art.display.kind}` : "no bytes: do not show it as verified");
 ```
 
-Token 1 is the work r10's own deployment rehearsal minted. Its record verifies, but its image
-was registered and never stored, so the page reports the file as `unavailable` and
-`checks.filesVerified` as false: what a page must say then, and not hide. A work made with the
-wallet example below has its file on chain and verifies in full.
+Token 2 is "Tidal Lines", an edition master whose art is an SVG stored on chain. It verifies
+in full: every check in `checks` is true, and the art's 10,229 bytes are fetched from the chain
+and match the hash the token stores. Its 1/1 sold for 0.05 ETH and its edition sale is over, so
+the page also shows a settled sale, an edition (1 copy minted, a sealed maximum of 1, a cap of
+5) and a seller vault the artist has drawn from. A file that cannot be fetched (token 1's, which
+was registered and never stored) is reported as `unavailable`, with `checks.filesVerified`
+false: the last line of the example prints that case too.
 
 `readWorkPage` returns the work's facts, the item it was minted from, its files with their
 bytes, its record, licence, royalty, vaults, sale and edition sale, with what was checked
