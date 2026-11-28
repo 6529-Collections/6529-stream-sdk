@@ -45,6 +45,43 @@ export const sepoliaR9 = {
   openGate: "0x843d8DCdD279215225f39AFCA33a5Fd4E84370Ac",
   /** The protocol's own strings, read from the Solidity source at `sourceCommit`. */
   protocol: {
+    "slots": [
+      {
+        "name": "TERMS",
+        "on": "token",
+        "what": "the module that sets royalty receivers and rates."
+      },
+      {
+        "name": "RENDERER",
+        "on": "token",
+        "what": "the renderer of works that are not finalized."
+      },
+      {
+        "name": "RECORDS",
+        "on": "token",
+        "what": "the module that may change a work's record within `IWorkFacts`."
+      },
+      {
+        "name": "ACCOUNTS",
+        "on": "directory",
+        "what": "the accounts module (`IAccounts`)."
+      },
+      {
+        "name": "INDEPENDENT_STREAM",
+        "on": "directory",
+        "what": "the Independent Stream module (`IIndependentStreamGate`)."
+      },
+      {
+        "name": "INDEPENDENT_TERMS",
+        "on": "directory",
+        "what": "the TERMS module of every Independent Stream token."
+      },
+      {
+        "name": "INDEPENDENT_RECORDS",
+        "on": "directory",
+        "what": "the RECORDS module of every Independent Stream token."
+      }
+    ],
     "domainVersion": "1",
     "domainNames": {
       "packageRegistry": "6529 Works Package Registry",

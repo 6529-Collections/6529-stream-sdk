@@ -179,7 +179,29 @@ function protocolOf(works, commit) {
     sourceString(works, commit, identifier, identifier, new RegExp(`\\b${identifier}\\s*=\\s*keccak256\\(\\s*"([^"]+)"\\s*\\)\\s*;`, "g"));
   const eip712 = (contract) =>
     sourceString(works, commit, `${contract} domain`, `contract ${contract} is`, /\bEIP712\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*\)/g);
+  // The module slots: the constants of `library Slots`, each a short ASCII name stored as
+  // bytes32, with the kind of contract that has the slot from its comment.
+  let slotFiles;
+  try {
+    slotFiles = git(works, "grep", "-l", "-F", "-e", "library Slots", commit, "--", "src").trim().split("\n");
+  } catch {
+    return fail(`no library Slots under src/ at ${commit}`);
+  }
+  if (slotFiles.length !== 1) fail("library Slots is declared in more than one file");
+  const slotsBody = /library Slots\s*\{([\s\S]*?)\n\}/.exec(show(works, commit, slotFiles[0].slice(commit.length + 1)))?.[1];
+  if (!slotsBody) fail("library Slots could not be read");
+  const slots = [...slotsBody.matchAll(/\/\/\/ @dev (Token contracts|Directory): ([^\n]*(?:\n\s*\/\/\/[^\n]*)*)\n\s*bytes32 internal constant (\w+)\s*=\s*"(\w+)"\s*;/g)].map(
+    (match) => ({
+      name: match[4],
+      on: match[1] === "Directory" ? "directory" : "token",
+      what: match[2].replace(/\n\s*\/\/\/\s*/g, " ").trim(),
+    })
+  );
+  if (slots.length === 0 || slots.length !== (slotsBody.match(/bytes32 internal constant/g) ?? []).length) {
+    fail("not every constant of library Slots could be read");
+  }
   return {
+    slots,
     domainVersion: constant("DOMAIN_VERSION"),
     domainNames: {
       packageRegistry: constant("PACKAGE_REGISTRY_NAME"),

@@ -36,6 +36,8 @@ jobs:
         run: npm run lint
       - name: Unit tests (hashes and signatures against the Solidity vectors)
         run: npm test
+      - name: The reference table matches the source
+        run: npm run reference -- --check
       - name: Build
         run: npm run build
       - name: The build can be imported

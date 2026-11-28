@@ -35,6 +35,7 @@ import {
   readArtistId,
   readCc0TextFileId,
   readClaimable,
+  readNetwork,
   readPendingChange,
   readSale,
   readSplit,
@@ -104,7 +105,11 @@ describe("a work by two parties, and everything that can happen to it", () => {
       const manager = { address: instance.addresses.accessManager, abi: accessManagerAbi } as const;
       const data = encodeFunctionData({ abi, functionName, args });
       await send(caller, instance, { ...manager, functionName: "schedule", args: [address, data, 0] });
+      // The network view shows the call waiting, then ready.
+      const waiting = (await readNetwork(publicClient, instance)).scheduled.find((operation) => operation.data === data);
+      expect(waiting).toMatchObject({ what: `${contract}.${governed.signature}`, ready: false, target: address });
       await fork.travelBy(governed.delay + 1);
+      expect((await readNetwork(publicClient, instance)).scheduled.find((operation) => operation.data === data)?.ready).toBe(true);
       return send(caller, instance, { ...manager, functionName: "execute", args: [address, data] });
     };
     const { collectionId } = await createCollection(artist, instance, { name: "SDK Fork Duo", metadataHash: keccak256(toBytes("duo")) });

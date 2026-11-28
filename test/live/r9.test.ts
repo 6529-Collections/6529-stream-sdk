@@ -33,6 +33,7 @@ import {
   moveToStreamTypedData,
   packageAcceptanceTypedData,
   packageApprovalTypedData,
+  readNetwork,
   readWork,
   readWorkItem,
   readWorkPage,
@@ -260,6 +261,20 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     expect(page.split?.payees).toHaveLength(1);
     expect(page.parties[0]).toMatchObject({ lead: true });
     expect(page.sources.record.address).toBe(a.workFacts);
+  });
+
+  it("readNetwork: the governance on chain is the genesis table, and the gate holds its two roles", async () => {
+    const state = await readNetwork(client, instance);
+    expect(state.networkUnchanged).toBe(true);
+    expect(state.functions.length).toBeGreaterThan(100);
+    expect(state.functions.filter((entry) => !entry.unchanged)).toEqual([]);
+    expect(state.settings.every((setting) => setting.now !== null)).toBe(true);
+    expect(state.modules.find((slot) => slot.on === "StreamDirectory6529" && slot.slot === "ACCOUNTS")?.module).toBe(a.accounts);
+    const holds = (role: string) => state.roles.find((entry) => entry.name === role)?.holders.map((holder) => holder.account) ?? [];
+    expect(holds("NETWORK")).toEqual([instance.network]);
+    expect(holds("CURATION_SIGNER")).toContain(instance.openGate);
+    expect(holds("PLATFORM")).toContain(instance.openGate);
+    expect(state.minters).toEqual({ englishAuctionOnStream: true, editionAuctionOnEditions: true });
   });
 
   it("its primary file is fetched from the chain and verified", async () => {

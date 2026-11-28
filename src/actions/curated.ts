@@ -112,7 +112,12 @@ export async function createCollection(
   return { ...sent, collectionId: created.args.collectionId };
 }
 
-/** The state of a package root in the registry. */
+/**
+ * The state of a package root in the registry: not registered, approved, or revoked (also
+ * when its signer's approvals were stopped).
+ *
+ * Contract: [`PackageRegistry.packageOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/curation/PackageRegistry.sol).
+ */
 export async function readPackageStatus(client: Client, instance: StreamInstance, packageRoot: Hex): Promise<"none" | "approved" | "revoked"> {
   await assertInstanceChain(client, instance);
   const [status] = await readContract(client, {

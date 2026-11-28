@@ -231,6 +231,27 @@ Two things the actions are careful about:
   `readIsWallet`. Deploying an artist's own contract from a consolidated wallet needs the
   account's `artistId` passed in: see `deployIndependentContract`.
 
+The full list, one row per function with the contract function behind it, is generated from
+the source into [`docs/reference.md`](docs/reference.md).
+
+### 6. The network
+
+`readNetwork` is a read-only view of how an instance is governed right now: the network
+account, the modules in force and any waiting to replace them, each role and who holds it, the
+role every governed function needs and its wait, the settings, and the calls scheduled in the
+access manager with the time each can run. What to look at comes from the instance's genesis
+table (`instance.governance`, generated); each value is then read from the chain and flagged
+if it differs. `npm run example:network` prints it for r9.
+
+### Examples
+
+| Command | What it does |
+| --- | --- |
+| `npm run example:read-work` | Reads a work and prints its facts. Read-only |
+| `npm run example:work-page` | Prints all of `readWorkPage` as JSON. Read-only |
+| `npm run example:network` | Prints how r9 is governed. Read-only |
+| `npm run example:wallet -- status` | A small command-line wallet for Sepolia: `create`, `bid`, `settle`, `claim`. It signs with a throwaway test key from `STREAM_TEST_KEY`, sends nothing without `--send`, and refuses any chain but Sepolia |
+
 ## How it is tested
 
 | Command | What it checks | Needs |
@@ -245,13 +266,14 @@ are run by hand.
 ## What is not here yet
 
 - No npm package: use the repository.
-- No example app with a wallet. The example script only reads.
+- The wallet example is a command-line script, not an app.
 - Test networks only, and only the r9 instance so far. Another instance is one run of the
   generator and one run of the vectors command.
 - The curated flow goes through the test gate. On an instance without one, a curation signer
   signs the approval (`packageApprovalTypedData` is here; the signer's tooling is not).
-- No actions for the network's own calls (relicense, royalty change, statements, identity
-  changes): their signed messages are here and tested, sending them is left to the caller.
+- No actions for calls only the network or a role holder can make (the relicense and royalty
+  calls themselves, pausing, statements, replacing an account's root). The consents and
+  messages those calls need are here and tested, and `readNetwork` shows who may make them.
 - Files registered with a digest other than SHA-256 are not verified, so they are refused.
 - No indexer. Event reads scan from the instance's start block in windows, which suits a
   testnet's volumes.
