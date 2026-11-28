@@ -47,6 +47,37 @@ export const sepoliaR9 = {
     workRules: "0x9a7a92144200f589bCDDF35F2d6acfD63E92b8af",
     accessManager: "0x60A2C59b68d39738d14345E4326B87BD6C7ca920",
   },
+  /** The name each address has in the deployment record, for building an instance from another record of the same code. */
+  recordNames: {
+    "accounts": "Accounts",
+    "claimRouter": "ClaimRouter",
+    "consolidationAdapter": "ConsolidationAdapter",
+    "feeVault": "FeeRecipientVault",
+    "revenueEscrow": "RevenueEscrow",
+    "contentStore": "ContentStore",
+    "curationVerifier": "CurationVerifier",
+    "economics": "EconomicsResolver",
+    "englishAuction": "EnglishAuction",
+    "editionAuction": "UniformEditionAuction",
+    "independentEditionAuction": "IndependentEditionAuction",
+    "independentRegistry": "IndependentStreamRegistry",
+    "independent721Deployer": "IndependentStream721Deployer",
+    "independentEditionsDeployer": "IndependentStreamEditionsDeployer",
+    "museumVault": "MuseumVault",
+    "packageRegistry": "PackageRegistry",
+    "renderer": "Renderer",
+    "saleStarter": "SaleStarter",
+    "splitLedger": "SplitFactory",
+    "statementLog": "StatementLog",
+    "stream": "Stream6529",
+    "streamDirectory": "StreamDirectory6529",
+    "streamEditions": "StreamEditions6529",
+    "streamTerms": "StreamTerms",
+    "workDelivery": "WorkDelivery",
+    "workFacts": "StreamWorkFacts6529",
+    "workRules": "WorkRules",
+    "accessManager": "WorksAccessManager"
+  },
   /** The test-only open gate (SepoliaOpenGate), or null where the instance has none. */
   openGate: "0x843d8DCdD279215225f39AFCA33a5Fd4E84370Ac",
   /** The protocol's own strings, read from the Solidity source at `sourceCommit`. */
@@ -88,6 +119,7 @@ export const sepoliaR9 = {
         "what": "the RECORDS module of every Independent Stream token."
       }
     ],
+    "vaultInitCodeHash": "0xb9eef1357f6b37574caf5dac663c3a2daa34e486366257eacc5c9cdba5eb5518",
     "domainVersions": {
       "packageRegistry": "1",
       "curationVerifier": "1",

@@ -1,9 +1,8 @@
 {
   "name": "@6529-collections/stream-sdk",
   "version": "0.1.0",
-  "description": "Reference TypeScript library for 6529 Stream: read a work, verify it, and use the contracts. Pre-audit; Sepolia only.",
+  "description": "Reference TypeScript library for 6529 Stream: read a work, verify it, and use the contracts. Pre-audit, test networks only.",
   "license": "Apache-2.0",
-  "private": true,
   "type": "module",
   "sideEffects": false,
   "repository": {
@@ -24,20 +23,30 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./abis": {
       "types": "./dist/generated/abis/index.d.ts",
-      "import": "./dist/generated/abis/index.js"
+      "import": "./dist/generated/abis/index.js",
+      "default": "./dist/generated/abis/index.js"
+    },
+    "./abis/*": {
+      "types": "./dist/generated/abis/*.d.ts",
+      "import": "./dist/generated/abis/*.js",
+      "default": "./dist/generated/abis/*.js"
     },
     "./testing": {
       "types": "./dist/testing.d.ts",
-      "import": "./dist/testing.js"
-    }
+      "import": "./dist/testing.js",
+      "default": "./dist/testing.js"
+    },
+    "./package.json": "./package.json"
   },
   "scripts": {
     "prepare": "npm run build",
-    "build": "tsc -p tsconfig.build.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
@@ -49,7 +58,9 @@
     "generate": "node scripts/generate.mjs",
     "vectors": "node scripts/make-vectors.mjs",
     "reference": "node scripts/reference.mjs",
-    "test:fork": "vitest run --config vitest.fork.config.ts"
+    "test:fork": "vitest run --config vitest.fork.config.ts",
+    "size": "node scripts/size.mjs",
+    "pack:test": "bash scripts/pack-test.sh"
   },
   "peerDependencies": {
     "viem": "^2.21.0"
@@ -58,11 +69,27 @@
     "@eslint/js": "^10.0.0",
     "@openzeppelin/merkle-tree": "^1.0.8",
     "@types/node": "^24.0.0",
+    "esbuild": "0.28.2",
     "eslint": "^10.0.0",
     "tsx": "^4.20.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
     "viem": "^2.58.0",
     "vitest": "^5.0.0"
+  },
+  "keywords": [
+    "6529",
+    "nft",
+    "viem",
+    "ethereum"
+  ],
+  "homepage": "https://github.com/6529-Collections/6529-stream-sdk#readme",
+  "bugs": {
+    "url": "https://github.com/6529-Collections/6529-stream-sdk/issues"
+  },
+  "types": "./dist/index.d.ts",
+  "publishConfig": {
+    "access": "public",
+    "registry": "https://registry.npmjs.org/"
   }
 }

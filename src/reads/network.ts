@@ -104,7 +104,7 @@ export interface NetworkState {
   readonly readAt: bigint;
 }
 
-const OPERATION_SCHEDULED = getAbiItem({ abi: accessManagerAbi, name: "OperationScheduled" });
+const OPERATION_SCHEDULED = /*#__PURE__*/ getAbiItem({ abi: accessManagerAbi, name: "OperationScheduled" });
 
 /**
  * A read-only view of how an instance is governed right now: the network account, the modules

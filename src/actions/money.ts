@@ -8,6 +8,7 @@ import { claimRouterAbi } from "../generated/abis/ClaimRouter.js";
 import { governedVaultAbi } from "../generated/abis/GovernedVault.js";
 import { revenueEscrowAbi } from "../generated/abis/RevenueEscrow.js";
 import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
+import { vaultAddress } from "../hashing/vault.js";
 import type { StreamInstance } from "../instance.js";
 import { chainDeadline } from "../reads/chain.js";
 import { releaseAuthorizationTypedData, replacementAcceptanceTypedData, signingDomains, type ReleaseAuthorization } from "../signing/messages.js";
@@ -117,8 +118,13 @@ export interface SignedRelease {
 /**
  * A payee signs a permission to release its share of a vault to `recipient`, for anyone to
  * send (`releaseSigned`). The connected wallet must be the payee's own address: the payout
- * address of its account, or the fixed address. The vault address in the message is derived
- * here from the payee list; the nonce is any number the signer has not used.
+ * address of its account, or the fixed address.
+ *
+ * Every field of the signed message comes from the caller or is computed here: the vault
+ * address is derived locally from the payee list (`vaultAddress`), never read from an RPC,
+ * and the amount is stated by the caller, `"all"` included. Only the deadline rests on the
+ * chain's clock (`chainDeadline`). The result carries the message, so a page can show the
+ * vault, recipient and amount before the wallet is asked.
  *
  * Contract: message `ReleaseAuthorization` (`releaseAuthorizationTypedData`), checked by
  * [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol).
@@ -131,18 +137,17 @@ export async function signReleaseAuthorization(
     readonly index: number;
     readonly recipient: Address;
     readonly nonce: bigint;
-    /** Default: everything releasable. */
-    readonly amount?: bigint;
+    /** The exact amount, or `"all"` for everything releasable when the release is sent. */
+    readonly amount: bigint | "all";
     readonly asset?: Address;
     readonly lifetimeSeconds?: number;
   }
 ): Promise<SignedRelease> {
   const account = await assertReady(clients, instance);
   const ledger = { address: instance.addresses.splitLedger, abi: splitLedgerAbi } as const;
-  const [wallet, used] = await Promise.all([
-    readContract(clients.public, { ...ledger, functionName: "walletFor", args: [args.payees, ZERO_HASH] }),
-    readContract(clients.public, { ...ledger, functionName: "nonceUsed", args: [account, args.nonce] }),
-  ]);
+  const wallet = vaultAddress(instance, args.payees);
+  // Only a courtesy check: a used nonce makes the release fail, it cannot change what is signed.
+  const used = await readContract(clients.public, { ...ledger, functionName: "nonceUsed", args: [account, args.nonce] });
   if (used) throw new FlowError("INVALID_INPUT", `Nonce ${args.nonce} was used already by ${account}.`);
   const authorization: ReleaseAuthorization = {
     wallet,
@@ -150,7 +155,7 @@ export async function signReleaseAuthorization(
     payee: BigInt(args.index),
     account,
     recipient: args.recipient,
-    amount: args.amount ?? 2n ** 256n - 1n,
+    amount: args.amount === "all" ? 2n ** 256n - 1n : args.amount,
     nonce: args.nonce,
     deadline: await chainDeadline(clients.public, args.lifetimeSeconds ?? 3_600),
   };

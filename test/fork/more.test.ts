@@ -4,6 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { accountsAbi } from "../../src/generated/abis/Accounts.js";
 import { revenueEscrowAbi } from "../../src/generated/abis/RevenueEscrow.js";
+import { statementLogAbi } from "../../src/generated/abis/StatementLog.js";
 import { accessManagerAbi } from "../../src/generated/abis/AccessManager.js";
 import { englishAuctionAbi } from "../../src/generated/abis/EnglishAuction.js";
 import { stream6529Abi } from "../../src/generated/abis/Stream6529.js";
@@ -11,6 +12,7 @@ import { workRulesAbi } from "../../src/generated/abis/WorkRules.js";
 import {
   LOCATOR_KIND,
   WORK_POWERS,
+  abandonEditionSale,
   acceptPackage,
   addLocator,
   approveIndependentItem,
@@ -21,6 +23,7 @@ import {
   cancelIdentityChange,
   claimAuctionCredit,
   claimDelivery,
+  claimEditionBid,
   claimEditionBidFor,
   claimEditionCredit,
   claimMany,
@@ -44,6 +47,8 @@ import {
   readArtistId,
   readCc0TextFileId,
   readClaimable,
+  readEdition,
+  readEditionSale,
   readEscrow,
   readIsConsolidated,
   readNetworkVaults,
@@ -53,6 +58,7 @@ import {
   readRoyaltyVault,
   readSale,
   readSplit,
+  readStatements,
   readWork,
   readWorkFiles,
   readWorkPage,
@@ -77,11 +83,12 @@ import {
   stageIdentityChange,
   startCuratedSale,
   startIndependentSale,
+  vaultAddress,
   storeFile,
   withdrawBid,
   type StreamInstance,
 } from "../../src/index.js";
-import { testProfile, send } from "../../src/testing.js";
+import { allowClockDifferenceForTests, testProfile, send } from "../../src/testing.js";
 import { art, forkOfSepolia, record } from "./anvil.js";
 
 /**
@@ -95,6 +102,9 @@ const instance: StreamInstance = sepoliaR9;
 const protocol = instance.protocol;
 const fork = forkOfSepolia(8_598);
 const { publicClient } = fork;
+
+// The scenarios move the fork's clock by weeks; deadlines are still set from the chain's clock.
+allowClockDifferenceForTests(true);
 
 beforeAll(() => fork.start());
 afterAll(() => {
@@ -230,6 +240,12 @@ describe("a work by two parties, and everything that can happen to it", () => {
     if (!artistPart || !collaboratorPart) throw new Error("both parties are payees");
     expect(artistPart.share).toBe(70_000);
     expect(artistPart.releasable * 3n).toBe(collaboratorPart.releasable * 7n);
+    // Each payee's money goes to its payout address, and only that address can take it out.
+    expect(artistPart).toMatchObject({ payoutAddress: artist.address, releasableBy: "payoutAddress" });
+    await expect(releaseFromVault(other, instance, { payees: kept.item.payees, index: artistPart.index })).rejects.toThrow(/payout address/);
+    await expect(releaseFromVaultTo(collaborator, instance, { payees: kept.item.payees, index: artistPart.index, recipient: other.address })).rejects.toThrow(
+      /signReleaseAuthorization/
+    );
     const before = await publicClient.getBalance({ address: other.address });
     expect((await releaseFromVaultTo(artist, instance, { payees: kept.item.payees, index: artistPart.index, recipient: other.address })).amount).toBe(
       artistPart.releasable
@@ -271,7 +287,10 @@ describe("a work by two parties, and everything that can happen to it", () => {
 
     // --- The artist signs a release of its royalty share to another address; someone else sends it.
     const beforeSigned = await publicClient.getBalance({ address: bidder.address });
-    const signedRelease = await signReleaseAuthorization(artist, instance, { payees: kept.item.payees, index: artistPart.index, recipient: bidder.address, nonce: 1n });
+    const signedRelease = await signReleaseAuthorization(artist, instance, { payees: kept.item.payees, index: artistPart.index, recipient: bidder.address, nonce: 1n, amount: "all" });
+    // The vault in the signed message was computed locally from the payee list.
+    expect(signedRelease.authorization.wallet).toBe(vaultAddress(instance, kept.item.payees));
+    expect(signedRelease.authorization.wallet).toBe(split.wallet);
     await releaseSigned(other, instance, signedRelease);
     expect((await publicClient.getBalance({ address: bidder.address })) - beforeSigned).toBe((waiting * 7n) / 10n);
     await expect(releaseSigned(other, instance, signedRelease)).rejects.toThrow();
@@ -362,7 +381,9 @@ describe("a work by two parties, and everything that can happen to it", () => {
     // --- The account: a new payout address, staged by the account and applied 2 days later.
     const payout = fork.wallet().address;
     expect((await readArtistId(publicClient, instance, artist.address)).exists).toBe(true);
-    const staged = await stageIdentityChange(artist, instance, { artistId, change: { payout } });
+    const current = (await readAccount(publicClient, instance, artistId))?.identity;
+    if (!current) throw new Error("the artist has an account");
+    const staged = await stageIdentityChange(artist, instance, { artistId, next: { ...current, payout } });
     expect(staged.next).toMatchObject({ root: artist.address, payout });
     expect(await readPendingChange(publicClient, instance, artistId)).toMatchObject({ kind: "own", next: { payout } });
     await expect(executeIdentityChange(other, instance, artistId)).rejects.toThrow();
@@ -439,6 +460,7 @@ describe("Independent Stream with a collaborator", () => {
     const split = await readSplit(publicClient, instance, built.item.payees);
     expect(split.payees.map((payee) => payee.share)).toEqual([20_000, 80_000]);
     expect(split.payees.every((payee) => payee.releasable > 0n)).toBe(true);
+    expect(split.payees.map((payee) => payee.releasableBy)).toEqual(["anyone", "payoutAddress"]);
     // The collaborator, a payee at a fixed address, is paid by anyone through the claim router.
     const fixed = split.payees.find((payee) => payee.artistId === 0n);
     if (!fixed) throw new Error("the collaborator is a fixed payee");
@@ -446,6 +468,128 @@ describe("Independent Stream with a collaborator", () => {
     await expect(claimMany(bidder, instance, { claims: [{ payees: built.item.payees, index: 1 - fixed.index }] })).rejects.toMatchObject({ code: "INVALID_INPUT" });
     await claimMany(bidder, instance, { claims: [{ payees: built.item.payees, index: fixed.index }] });
     expect((await publicClient.getBalance({ address: collaborator.address })) - collaboratorBefore).toBe(fixed.releasable);
+  });
+});
+
+describe("the paths that run rarely", () => {
+  const artist = fork.wallet();
+  const bidder = fork.wallet();
+  const anyone = fork.wallet();
+
+  // A governed call by whoever the instance's governance table names for it (roles without a wait only).
+  const asRole = async (contract: string, functionName: string) => {
+    const governed = instance.governance.functions.find((entry) => entry.contract === contract && entry.signature.startsWith(`${functionName}(`));
+    if (!governed || governed.delay !== 0) throw new Error(`${contract}.${functionName} is not callable at once`);
+    const role = instance.governance.roles.find((entry) => entry.name === governed.role);
+    const holder = instance.governance.holdersAtGenesis.find((entry) => entry.role === governed.role)?.account;
+    return fork.impersonate(role?.heldByNetwork ? instance.network : (holder ?? instance.network));
+  };
+
+  it("an edition sale whose 1/1 was cancelled after a dispute is abandoned, and every bid comes back in full", async () => {
+    await fork.fund(artist, bidder, anyone);
+    const { collectionId } = await createCollectionThroughGate(artist, instance, { name: "SDK Fork Dispute", metadataHash: keccak256(toBytes("dispute")) });
+    const media = prepareFile(art("Disputed"), "image/svg+xml");
+    const json = prepareFile(record("Disputed"), "application/json");
+    await storeFile(artist, instance, media);
+    await storeFile(artist, instance, json);
+    const built = buildItem(protocol, {
+      artist: artist.address,
+      artistId: newArtistId(artist.address),
+      collectionId,
+      primary: { fileId: media.fileId, sha256: media.sha256 },
+      recordFileId: json.fileId,
+      license: { spdxId: "CC0-1.0", textFileId: await readCc0TextFileId(publicClient, instance) },
+      edition: { maxCount: 0 },
+    });
+    const tree = packageTree([itemHash(protocol, built.item)]);
+    await registerPackageThroughGate(anyone, instance, tree.root);
+    await acceptPackage(artist, instance, { packageRoot: tree.root, profile: testProfile(artist.address), items: [{ item: built.item, proof: [] }] });
+    const started = await startCuratedSale(artist, instance, { packageRoot: tree.root, item: built.item, proof: [], media: built.media });
+    const ref = { tokenId: started.tokenId };
+    const edition = await openCuratedEditionSale(anyone, instance, { tokenId: started.tokenId, item: built.item, packageRoot: tree.root, proof: [] });
+    const venue = { auction: instance.addresses.editionAuction, saleId: edition.saleId };
+    const placed = await bidEdition(bidder, instance, { ...venue, step: 5, quantity: 2 });
+    const opening = (await readSale(publicClient, instance, ref)).minimumBid ?? 0n;
+    await placeBid(bidder, instance, { ...ref, amount: opening });
+
+    // A running sale cannot be abandoned.
+    await expect(abandonEditionSale(anyone, instance, venue)).rejects.toThrow();
+
+    // The dispute: the sale is paused, the platform records the outcome, the network cancels.
+    const auction = { address: instance.addresses.englishAuction, abi: englishAuctionAbi } as const;
+    await send(await asRole("EnglishAuction", "pause"), instance, { ...auction, functionName: "pause", args: [started.saleId, keccak256(toBytes("dispute opened"))] });
+    await send(await asRole("StatementLog", "appendPlatform"), instance, {
+      address: instance.addresses.statementLog,
+      abi: statementLogAbi,
+      functionName: "appendPlatform",
+      args: [
+        {
+          token: instance.addresses.stream,
+          id: started.tokenId,
+          kind: keccak256(toBytes("DISPUTE_OUTCOME")),
+          schema: keccak256(toBytes("sdk-fork-test/dispute-outcome/1")),
+          content: { algorithm: 2, digest: keccak256(toBytes("the outcome document")) },
+          uri: `ar://${"A".repeat(43)}`,
+          fileId: `0x${"00".repeat(32)}`,
+          supersedes: `0x${"00".repeat(32)}`,
+        },
+      ],
+    });
+    const statements = await readStatements(publicClient, instance, { token: instance.addresses.stream, id: started.tokenId });
+    expect(statements).toMatchObject({ count: 1, complete: true });
+    const outcome = statements.latestDisputeOutcome;
+    if (!outcome) throw new Error("the outcome was recorded");
+    expect(outcome).toBe(statements.entries[0]?.entryHash);
+    await send(await asRole("EnglishAuction", "cancel"), instance, { ...auction, functionName: "cancel", args: [started.saleId, outcome] });
+
+    // The 1/1 is cancelled: its bid is credited back and the token is burned.
+    expect((await readSale(publicClient, instance, ref)).state).toBe("cancelled");
+    expect((await readClaimable(publicClient, instance, bidder.address)).englishAuction).toBe(opening);
+    expect((await readWork(publicClient, instance, ref)).owner).toBeNull();
+    const page = await readWorkPage(publicClient, instance, ref, { fetchFiles: "none" });
+    expect(page.sale.state).toBe("cancelled");
+
+    // The edition sale can be abandoned only 21 days after its scheduled close.
+    const open = await readEditionSale(publicClient, instance, ref);
+    expect(open?.abandonable).toBe(false);
+    await expect(abandonEditionSale(anyone, instance, venue)).rejects.toThrow();
+    await fork.travelPast((open?.closeAt ?? 0n) + 21n * 86_400n);
+    expect((await readEditionSale(publicClient, instance, ref))?.abandonable).toBe(true);
+    await abandonEditionSale(anyone, instance, venue);
+    expect((await readEditionSale(publicClient, instance, ref))?.status).toBe("void");
+    expect(await settleEditionSale(anyone, instance, venue)).toMatchObject({ settled: false, voided: true, transactions: [] });
+
+    // Every bid comes back in full, and no copy exists.
+    const claimed = await claimEditionBid(bidder, instance, { ...venue, bidId: placed.bidId });
+    expect(claimed).toMatchObject({ unitsWon: 0n, refund: placed.paid });
+    expect(await readEdition(publicClient, instance, { editionId: started.tokenId })).toMatchObject({ minted: 0, supplySealed: true });
+  });
+
+  it("an escrow credit nobody collects for the unclaimed period moves to the network", async () => {
+    await fork.fund(anyone);
+    const forgotten = fork.wallet().address;
+    const escrow = { address: instance.addresses.revenueEscrow, abi: revenueEscrowAbi } as const;
+    await send(anyone, instance, { ...escrow, functionName: "depositETH", args: [forgotten], value: parseEther("0.3") });
+    expect(await readEscrow(publicClient, instance, forgotten)).toMatchObject({ owed: parseEther("0.3"), expirableNow: 0n });
+    await expect(expireEscrow(anyone, instance, { wallet: forgotten })).rejects.toThrow();
+
+    const period = (await readNetwork(publicClient, instance)).settings.find((setting) => setting.getter === "unclaimedPeriod()")?.now;
+    if (!period) throw new Error("the instance has an unclaimed period");
+    await fork.travelBy(Number(period) - 3_600);
+    await expect(expireEscrow(anyone, instance, { wallet: forgotten })).rejects.toThrow();
+    await fork.travelBy(3_601);
+    expect((await readEscrow(publicClient, instance, forgotten)).expirableNow).toBe(parseEther("0.3"));
+
+    const feeBefore = (await readEscrow(publicClient, instance, instance.addresses.feeVault)).owed;
+    await expireEscrow(anyone, instance, { wallet: forgotten });
+    expect(await readEscrow(publicClient, instance, forgotten)).toMatchObject({ owed: 0n, expirableNow: 0n });
+    // It became the fee vault's credit, which never expires, and anyone flushes it to the vault.
+    const fee = await readEscrow(publicClient, instance, instance.addresses.feeVault);
+    expect(fee.owed - feeBefore).toBe(parseEther("0.3"));
+    expect(fee.expirableNow).toBe(0n);
+    const vaultBefore = await publicClient.getBalance({ address: instance.addresses.feeVault });
+    expect((await flushEscrow(anyone, instance, { wallet: instance.addresses.feeVault })).amount).toBe(fee.owed);
+    expect((await publicClient.getBalance({ address: instance.addresses.feeVault })) - vaultBefore).toBe(fee.owed);
   });
 });
 

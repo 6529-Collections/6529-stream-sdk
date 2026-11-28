@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
-import type { Address, Client } from "viem";
+import { getAddress, type Address, type Client } from "viem";
 import { getChainId } from "viem/actions";
 
-import { UnsupportedChainError, WrongChainError } from "./errors.js";
-import { sepoliaR9 as generatedSepoliaR9 } from "./generated/sepoliaR9.js";
+import { StreamSdkError, UnsupportedChainError, WrongChainError } from "./errors.js";
 
 /** One deployment of the 6529 Stream contracts, as its deployment record states it. */
 export interface StreamInstance {
@@ -28,6 +27,8 @@ export interface StreamInstance {
   /** The account that governs the instance: on a test instance, a throwaway multisig. */
   readonly network: Address;
   readonly addresses: StreamAddresses;
+  /** The name each address has in the deployment record (`Stream6529`, `SplitFactory`, ...). */
+  readonly recordNames: Readonly<Record<keyof StreamAddresses, string>>;
   /**
    * The test-only open gate (`SepoliaOpenGate`), or null. With the gate open, nothing is
    * curated: every package anyone submits is approved. It exists on test instances only.
@@ -100,6 +101,11 @@ export interface StreamGovernance {
 export interface StreamProtocol {
   /** The module slots: each one's name, the kind of contract that has it, and what it is for. */
   readonly slots: readonly { readonly name: string; readonly on: "token" | "directory"; readonly what: string }[];
+  /**
+   * keccak256 of the init code every vault (split wallet) is created with: the ledger's
+   * `walletInitCodeHash`. With it a vault's address follows from its payee list alone.
+   */
+  readonly vaultInitCodeHash: `0x${string}`;
   /** The EIP-712 domain version of each signing contract, as each one passes it to its own domain. */
   readonly domainVersions: {
     readonly packageRegistry: string;
@@ -176,11 +182,80 @@ export interface StreamAddresses {
   readonly workRules: Address;
 }
 
+/** What a deployment record of the contracts repository holds, as far as an instance needs it. */
+export interface DeploymentRecord {
+  readonly chainId: number;
+  readonly startBlock: number;
+  readonly sourceCommit: string;
+  readonly confirmed: boolean;
+  readonly delegation: string;
+  readonly contracts: Readonly<Record<string, { readonly address: string; readonly block: number; readonly codehash: string }>>;
+}
+
 /**
- * Sepolia r9: the current test instance (28 November 2026), with an open gate.
- * Generated from `deployments/11155111/core-1795840548.json` in 6529-stream.
+ * An instance for another deployment of THE SAME CODE as `base`: a local development chain, or
+ * a fresh test deployment from the same commit. Addresses, blocks and code hashes come from
+ * the deployment record (the JSON the contracts repository writes under `deployments/`); the
+ * ABIs, the protocol's strings and the governance table are `base`'s, which is why the record
+ * must name the same source commit. The record does not hold the network account, a test
+ * gate or who held each role at launch (those are in the deployment's genesis file), so they
+ * are given; `holdersAtGenesis` is empty unless given.
+ *
+ * For a deployment of other code (a new release of the contracts), generate the instance
+ * instead: one entry in `scripts/instances.mjs`.
+ *
+ * @throws StreamSdkError `INVALID_INPUT` if the record is not confirmed, is built from another
+ * commit, or lacks a contract `base` has.
  */
-export const sepoliaR9: StreamInstance = generatedSepoliaR9;
+export function instanceFromRecord(
+  base: StreamInstance,
+  record: DeploymentRecord,
+  options: {
+    readonly name: string;
+    readonly network: Address;
+    readonly openGate?: Address | null;
+    readonly holdersAtGenesis?: StreamGovernance["holdersAtGenesis"];
+    readonly record?: string;
+    readonly recordCommit?: string;
+  }
+): StreamInstance {
+  if (!record.confirmed) throw new StreamSdkError("INVALID_INPUT", "The deployment record is not confirmed.");
+  if (record.sourceCommit !== base.sourceCommit) {
+    throw new StreamSdkError("INVALID_INPUT", `The record is built from ${record.sourceCommit}, not from ${base.sourceCommit}: generate an instance for it instead.`);
+  }
+  const addressOf = (recordName: string): Address => {
+    const entry = record.contracts[recordName];
+    if (!entry) throw new StreamSdkError("INVALID_INPUT", `The record has no contract ${recordName}.`);
+    return getAddress(entry.address);
+  };
+  const addresses = Object.fromEntries(Object.entries(base.recordNames).map(([key, recordName]) => [key, addressOf(recordName)])) as unknown as StreamAddresses;
+  const contracts = Object.fromEntries(
+    Object.entries(base.contracts).map(([recordName, entry]) => {
+      const deployed = record.contracts[recordName];
+      if (!deployed) throw new StreamSdkError("INVALID_INPUT", `The record has no contract ${recordName}.`);
+      return [recordName, { ...entry, address: getAddress(deployed.address), deployedInBlock: deployed.block, codeHash: deployed.codehash }];
+    })
+  );
+  return {
+    ...base,
+    name: options.name,
+    chainId: record.chainId,
+    startBlock: BigInt(record.startBlock),
+    record: options.record ?? "",
+    recordCommit: options.recordCommit ?? "",
+    delegation: getAddress(record.delegation),
+    network: options.network,
+    addresses,
+    openGate: options.openGate ?? null,
+    contracts,
+    governance: {
+      ...base.governance,
+      holdersAtGenesis: options.holdersAtGenesis ?? [],
+      functions: base.governance.functions.map((entry) => ({ ...entry, address: addressOf(entry.contract) })),
+      settings: base.governance.settings.map((entry) => ({ ...entry, address: addressOf(entry.contract) })),
+    },
+  };
+}
 
 /** The chains this release works on: Sepolia, and the local development chain. */
 const TEST_CHAINS: ReadonlySet<number> = new Set([11_155_111, 31_337]);

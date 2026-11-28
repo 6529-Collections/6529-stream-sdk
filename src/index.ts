@@ -8,6 +8,7 @@
 export * from "./constants.js";
 export * from "./errors.js";
 export * from "./instance.js";
+export * from "./generated/instances.js";
 export * from "./types.js";
 export * from "./display.js";
 
@@ -17,6 +18,7 @@ export * from "./hashing/packages.js";
 export { manifestId, prepareFile, splitChunks, type Manifest, type PreparedFile } from "./hashing/content.js";
 export * from "./hashing/ids.js";
 export * from "./hashing/workState.js";
+export * from "./hashing/vault.js";
 export * from "./signing/messages.js";
 export * from "./encoding.js";
 export * from "./items.js";

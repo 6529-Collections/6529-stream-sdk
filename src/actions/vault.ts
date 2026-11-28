@@ -1,12 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 import { isAddressEqual, parseEventLogs, type Address } from "viem";
+import { readContract } from "viem/actions";
 
 import { CURRENCY_ETH, ZERO_HASH } from "../constants.js";
+import { FlowError } from "../errors.js";
+import { accountsAbi } from "../generated/abis/Accounts.js";
 import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
 import type { StreamInstance } from "../instance.js";
 import { readRoyaltyVault } from "../reads/vault.js";
 import type { Payee } from "../types.js";
-import { send, type Sent, type StreamClients } from "./shared.js";
+import { accountOf, send, type Sent, type StreamClients } from "./shared.js";
 
 /** Which payee of which vault: the vault's payee list and the payee's position in it. */
 export interface VaultRelease {
@@ -16,6 +19,30 @@ export interface VaultRelease {
   readonly index: number;
   /** The asset to release. Default: ETH. */
   readonly asset?: Address;
+}
+
+/**
+ * Refuses, with the reason, a release the ledger would refuse: for a payee named by artist ID
+ * the caller must be the account's payout address (the artist's other wallets cannot), and a
+ * release to another recipient must come from the payee itself.
+ */
+async function assertPayee(clients: StreamClients, instance: StreamInstance, args: VaultRelease, toRecipient: boolean): Promise<void> {
+  const payee = args.payees[args.index];
+  if (!payee) throw new FlowError("INVALID_INPUT", `The vault has no payee ${args.index}.`);
+  const caller = accountOf(clients);
+  if (payee.artistId === 0n) {
+    if (toRecipient && !isAddressEqual(caller, payee.account)) {
+      throw new FlowError("INVALID_INPUT", `Only ${payee.account}, the payee, can send its share to another address.`);
+    }
+    return;
+  }
+  const payout = await readContract(clients.public, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "payoutAddress", args: [payee.artistId] });
+  if (!isAddressEqual(caller, payout)) {
+    throw new FlowError(
+      "INVALID_INPUT",
+      `Only the account's payout address ${payout} can take this share out. From another wallet, have the payout address sign with signReleaseAuthorization and send it with releaseSigned.`
+    );
+  }
 }
 
 function amountOf(sent: Sent, instance: StreamInstance, index: number): bigint {
@@ -37,6 +64,7 @@ function amountOf(sent: Sent, instance: StreamInstance, index: number): bigint {
  * @returns the transaction and the amount paid, in the asset's smallest unit.
  */
 export async function releaseFromVault(clients: StreamClients, instance: StreamInstance, args: VaultRelease): Promise<Sent & { amount: bigint }> {
+  await assertPayee(clients, instance, args, false);
   const sent = await send(clients, instance, {
     address: instance.addresses.splitLedger,
     abi: splitLedgerAbi,
@@ -57,6 +85,7 @@ export async function releaseFromVaultTo(
   instance: StreamInstance,
   args: VaultRelease & { readonly recipient: Address }
 ): Promise<Sent & { amount: bigint }> {
+  await assertPayee(clients, instance, args, true);
   const sent = await send(clients, instance, {
     address: instance.addresses.splitLedger,
     abi: splitLedgerAbi,

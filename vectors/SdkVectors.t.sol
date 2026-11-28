@@ -652,6 +652,25 @@ contract SdkVectorsTest is RecordFlowsBase {
         _x("release.signature", _sign(artist, digest));
     }
 
+    // ------------------------------------------------------------------ vault addresses
+
+    function test_Vectors_Vaults() public view {
+        _a("vaults.ledger", address(ledger));
+        _h("vaults.initCodeHash", ledger.walletInitCodeHash());
+        ISplitWallet.Payee[] memory one = new ISplitWallet.Payee[](1);
+        one[0] = ISplitWallet.Payee(uint256(uint160(artist)), address(0), 100_000);
+        _x("vaults.cases.0.payees", abi.encode(one));
+        _a("vaults.cases.0.wallet", ledger.walletFor(one, bytes32(0)));
+        ISplitWallet.Payee[] memory two = new ISplitWallet.Payee[](2);
+        two[0] = ISplitWallet.Payee(0, collaborator, 30_000);
+        two[1] = ISplitWallet.Payee(uint256(uint160(artist)), address(0), 70_000);
+        _x("vaults.cases.1.payees", abi.encode(two));
+        _a("vaults.cases.1.wallet", ledger.walletFor(two, bytes32(0)));
+        _x("vaults.cases.2.payees", abi.encode(two));
+        _h("vaults.cases.2.salt", keccak256("another salt"));
+        _a("vaults.cases.2.wallet", ledger.walletFor(two, keccak256("another salt")));
+    }
+
     // ------------------------------------------------------------------ statements
 
     function test_Vectors_Statement() public view {

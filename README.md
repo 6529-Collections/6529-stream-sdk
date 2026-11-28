@@ -7,7 +7,8 @@ website code in it.
 > **Status: first release, pre-audit, test network only.** The contracts this library targets
 > are pre-audit and run on the Sepolia test network. The library has not been audited either.
 > Nothing here claims an audit, production readiness or correctness. It refuses to run against
-> a chain that is not a test network. It is not published to npm yet.
+> a chain that is not a test network. It is not published to npm yet; the package is ready to
+> be (see [`docs/publishing.md`](docs/publishing.md)).
 
 ## What this is for
 
@@ -30,6 +31,9 @@ the install builds it.
 ```sh
 npm install github:6529-Collections/6529-stream-sdk viem
 ```
+
+Once it is published, it is `npm install @6529-collections/stream-sdk viem`: prebuilt ES
+modules with type declarations, and no install script.
 
 Save this as `work.mjs` and run `node work.mjs`:
 
@@ -70,6 +74,9 @@ npm run example:wallet -- status
 ```
 
 `SEPOLIA_RPC_URL` chooses the RPC for every example.
+
+Building pages on it? [`docs/using-from-a-site.md`](docs/using-from-a-site.md) has the shape of
+`readWorkPage`, the rules for showing files, and what to show a signer.
 
 ## What verified means
 
@@ -150,7 +157,14 @@ node scripts/instances.mjs --contracts ../6529-stream --check  # compare, write 
 ```
 
 A new instance is one entry in [`scripts/instances.mjs`](scripts/instances.mjs): its name,
-record, flows file and commit. CI regenerates from the contracts repository on every pull
+record, flows file and commit. Its constant, the list `instances` (by name) and
+`latestInstance` are generated too. For another deployment of the same code (a local chain, a
+fresh test deployment from the same commit) no generation is needed:
+`instanceFromRecord(sepoliaR9, record, { name, network })` takes every address from the
+deployment record.
+
+Each contract's ABI is its own module (`@6529-collections/stream-sdk/abis/Stream6529`), and
+the package is marked free of side effects, so a bundler keeps only what a page uses. CI regenerates from the contracts repository on every pull
 request and fails if `src/generated/` differs (the test gate's ABI, which needs a Foundry
 build, is the one file CI takes as committed; the local run proves it was compiled from the
 source at the named commit).
@@ -205,7 +219,11 @@ Two rules the library keeps, and asks of its users:
 
 - **Do not sign a hash an RPC supplied.** Every hash that goes into a signature is computed
   locally from values the signer can see.
-- **Deadlines come from the chain's clock** (`chainDeadline`), never from the computer's.
+- **Deadlines come from the chain's clock** (`chainDeadline`), never from the computer's. The
+  block time itself comes from the RPC, so it is refused when it is more than a day from the
+  computer's clock: a wrong answer cannot stretch a signature's life.
+- **A vault's address in a signature is computed here** (`vaultAddress`): it follows from the
+  payee list alone, and the ledger's answer must agree.
 
 ### 3. Reads
 
@@ -219,7 +237,7 @@ Two rules the library keeps, and asks of its users:
 | `readWorks` | The works of a contract, a collection or an artist |
 | `readTokenMetadata`, `readContractMetadata` | What marketplaces and wallets see: `tokenURI` and `contractURI`, parsed. Compare it with what you show |
 | `parseRecord` | The known keys of a descriptive record, typed |
-| `readEdition` | The edition of a master: copies minted, the cap, whether it is sealed, a holder's balance |
+| `readEdition` | The edition of a master: copies minted, the creator's original cap (from the creation event), whether it is sealed, a holder's balance |
 | `readSplit`, `readVault`, `readRoyaltyVault`, `readRoyalty` | The seller vault and what each payee can release; any vault by address; the royalty vault; a royalty for a price |
 | `readEscrow`, `readNetworkVaults` | What the revenue escrow holds for an account; the network's fee vault and museum vault |
 | `readSale`, `readSaleHistory` | The 1/1 auction: state, top bid, end time, minimum bid; its bids and settlement |
@@ -295,6 +313,12 @@ What the actions are careful about:
   contract from a consolidated wallet needs the account's `artistId` passed in.
 - **A listing is signed for the share that was shown.** `listIndependentContract` takes the
   network's share the artist agreed to and signs nothing if the chain now says another.
+- **"Take out" is offered to the right wallet.** A payee named by artist ID is paid at its
+  account's payout address, and only that address can send the release; the artist's other
+  wallets cannot. `readSplit` says for each payee where the money goes and who can send
+  (`payoutAddress`, `releasableBy`), `releaseFromVault` refuses another caller with the reason,
+  and from another wallet the payout address signs (`signReleaseAuthorization`) and anyone
+  sends (`releaseSigned`).
 - **ETH is sent only to the instance's own contracts.** The edition actions refuse an auction
   address that is not one of the instance's two.
 

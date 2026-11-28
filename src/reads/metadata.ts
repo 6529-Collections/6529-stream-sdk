@@ -127,8 +127,17 @@ export interface Edition {
   readonly exists: boolean;
   /** The sale contract that may mint it. */
   readonly minter: Address;
-  /** The most copies that can exist: the cap (0 for none) while the sale runs, the final count once sealed. */
+  /**
+   * What the contract stores as `maxSupply`: the creator's cap (0 for none) while the sale
+   * runs, and the final count once the edition is sealed. For display use `cap` and `minted`.
+   */
   readonly maxSupply: number;
+  /**
+   * The creator's original cap on copies, from the event that created the edition; 0 for no
+   * cap, null if the event was not found in the range scanned. With `minted` and
+   * `supplySealed` a page can say "3 of 5, sealed at 3".
+   */
+  readonly cap: number | null;
   /** Copies minted so far. */
   readonly minted: number;
   /** True once no more copies can ever be minted. */
@@ -147,17 +156,19 @@ export interface Edition {
  * can be minted, its royalty, its metadata URI, and a holder's balance. `editions` is the
  * ERC-1155 contract (`readEditionVenue(...).editions`; default: the instance's curated one).
  *
- * Contract: [`StreamEditions6529.editionOf`, `uri`, `balanceOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamEditions6529.sol).
+ * Contract: the `EditionCreated` event and [`StreamEditions6529.editionOf`, `uri`, `balanceOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamEditions6529.sol).
  */
 export async function readEdition(
   client: Client,
   instance: StreamInstance,
-  args: { readonly editions?: Address; readonly editionId: bigint; readonly holder?: Address }
+  args: { readonly editions?: Address; readonly editionId: bigint; readonly holder?: Address },
+  options: LogScanOptions = {}
 ): Promise<Edition> {
   await assertInstanceChain(client, instance);
   const on = { address: args.editions ?? instance.addresses.streamEditions, abi: streamEditions6529Abi } as const;
-  const [edition, uri, balance] = await Promise.all([
+  const [edition, created, uri, balance] = await Promise.all([
     readContract(client, { ...on, functionName: "editionOf", args: [args.editionId] }),
+    scanEvents(client, instance, { address: on.address, event: EDITION_CREATED, args: { editionId: args.editionId } }, options),
     orOnRevert(readContract(client, { ...on, functionName: "uri", args: [args.editionId] }), null),
     args.holder ? readContract(client, { ...on, functionName: "balanceOf", args: [args.holder, args.editionId] }) : null,
   ]);
@@ -167,6 +178,7 @@ export async function readEdition(
     exists: BigInt(edition.minter) !== 0n,
     minter: edition.minter,
     maxSupply: edition.maxSupply,
+    cap: created[0] ? created[0].args.maxSupply : null,
     minted: edition.minted,
     supplySealed: edition.supplySealed,
     royaltyReceiver: edition.royaltyReceiver,
@@ -176,7 +188,8 @@ export async function readEdition(
   };
 }
 
-const WORK_MINTED = getAbiItem({ abi: stream6529Abi, name: "WorkMinted" });
+const WORK_MINTED = /*#__PURE__*/ getAbiItem({ abi: stream6529Abi, name: "WorkMinted" });
+const EDITION_CREATED = /*#__PURE__*/ getAbiItem({ abi: streamEditions6529Abi, name: "EditionCreated" });
 
 /** One work in a listing. */
 export interface WorkListing {
@@ -233,7 +246,7 @@ export async function readWorks(
   }));
 }
 
-const STATEMENT_APPENDED = getAbiItem({ abi: statementLogAbi, name: "StatementAppended" });
+const STATEMENT_APPENDED = /*#__PURE__*/ getAbiItem({ abi: statementLogAbi, name: "StatementAppended" });
 
 /** One entry of a subject's statement chain. */
 export interface StatementEntry {

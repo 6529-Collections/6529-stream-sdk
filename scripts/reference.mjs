@@ -21,7 +21,7 @@ const TARGET = join(ROOT, "docs", "reference.md");
 /** The sections of the reference, in order, and the files each one covers. */
 const SECTIONS = [
   ["Instance and chain guard", "Which deployment, and the check that a client is on its chain.", ["src/instance.ts"]],
-  ["Hashing", "Every hash the contracts compute, computed locally.", ["src/hashing/items.ts", "src/hashing/packages.ts", "src/hashing/content.ts", "src/hashing/ids.ts", "src/hashing/workState.ts"]],
+  ["Hashing", "Every hash the contracts compute, computed locally.", ["src/hashing/items.ts", "src/hashing/packages.ts", "src/hashing/content.ts", "src/hashing/ids.ts", "src/hashing/workState.ts", "src/hashing/vault.ts"]],
   ["Signed messages", "Every EIP-712 message the contracts check, as typed data.", ["src/signing/messages.ts"]],
   ["Encodings", "The byte encodings the contracts take as opaque `bytes`.", ["src/encoding.ts"]],
   ["Building an item", "From a draft to the item that is hashed, approved and signed.", ["src/items.ts"]],
@@ -47,7 +47,7 @@ const SECTIONS = [
 
 /** Pure helpers that call no contract and mirror no single contract rule. */
 const NO_CONTRACT = new Set([
-  "assertInstanceChain", "contractAt", "splitChunks", "sha256Hex", "chunkData", "artistIdAddress", "signingDomains", "decodeStartCalldata", "cc0License", "testProfile",
+  "assertInstanceChain", "instanceFromRecord", "contractAt", "allowClockDifferenceForTests", "vaultAddressOf", "splitChunks", "sha256Hex", "chunkData", "artistIdAddress", "signingDomains", "decodeStartCalldata", "cc0License", "testProfile",
   "chainTime", "chainDeadline", "isContractRevert", "orOnRevert", "scanEvents", "decodeStored", "assertDecoded", "verifyStored", "verifyFetched",
   "concatBytes", "randomSalt", "accountOf", "assertReady", "send", "sign", "startedTokenId", "tokenOfRef", "revertName", "gateOf",
 ]);

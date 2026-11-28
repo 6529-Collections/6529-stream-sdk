@@ -99,10 +99,21 @@ describe("the chain guard", () => {
 
 describe("deadlines", () => {
   it("come from the latest block, not from the computer's clock", async () => {
-    const client = mockChain({ chainId: instance.chainId, timestamp: 1_234_567n, contracts: {} });
-    expect(await chainDeadline(client, 3_600)).toBe(1_234_567n + 3_600n);
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    // A chain a few minutes off this computer's clock: the chain's time is used.
+    const client = mockChain({ chainId: instance.chainId, timestamp: now - 300n, contracts: {} });
+    expect(await chainDeadline(client, 3_600)).toBe(now - 300n + 3_600n);
     await expect(chainDeadline(client, 0)).rejects.toThrow(RangeError);
     await expect(chainDeadline(client, 1.5)).rejects.toThrow(RangeError);
+  });
+
+  it("are refused when the RPC's clock is far from this computer's, so a signature cannot be stretched", async () => {
+    const now = BigInt(Math.floor(Date.now() / 1000));
+    const future = mockChain({ chainId: instance.chainId, timestamp: now + 10n * 365n * 86_400n, contracts: {} });
+    await expect(chainDeadline(future, 3_600)).rejects.toMatchObject({ code: "CLOCK_MISMATCH" });
+    const past = mockChain({ chainId: instance.chainId, timestamp: 1_234_567n, contracts: {} });
+    await expect(chainDeadline(past, 3_600)).rejects.toMatchObject({ code: "CLOCK_MISMATCH" });
+    expect(await chainDeadline(past, 3_600, { allowClockDifference: true })).toBe(1_234_567n + 3_600n);
   });
 });
 

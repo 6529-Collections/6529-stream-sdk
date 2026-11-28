@@ -61,6 +61,7 @@ import {
   sepoliaR9,
   statementAuthorizationTypedData,
   statementSubjectKey,
+  vaultAddressOf,
   walletProof,
   workStateHash,
   type SigningDomain,
@@ -471,6 +472,32 @@ describe("vault release (digest from SplitLedger.releaseDigest)", () => {
       deadline,
     });
     await expectSigned(typedData, v.signer, v.digest, v.signature);
+  });
+});
+
+describe("vault addresses (from SplitLedger.walletFor)", () => {
+  const v = vectors.vaults;
+  const decodePayees = (encoded: Hex) =>
+    decodeAbiParameters(
+      [{ type: "tuple[]", components: [{ name: "artistId", type: "uint256" }, { name: "account", type: "address" }, { name: "share", type: "uint32" }] }],
+      encoded
+    )[0];
+
+  it("the generated init code hash is the ledger's", () => {
+    expect(protocol.vaultInitCodeHash).toBe(v.initCodeHash);
+  });
+
+  it.each(rows(v.cases))("case %i: the address computed here is the ledger's", (_i, c: any) => {
+    expect(vaultAddressOf(v.ledger, protocol.vaultInitCodeHash, decodePayees(c.payees), c.salt)).toBe(c.wallet);
+  });
+
+  it("another payee list, order, share or salt is another vault", () => {
+    const payees = decodePayees(v.cases[1].payees);
+    const base = vaultAddressOf(v.ledger, protocol.vaultInitCodeHash, payees);
+    expect(base).toBe(v.cases[1].wallet);
+    expect(vaultAddressOf(v.ledger, protocol.vaultInitCodeHash, [...payees].reverse())).not.toBe(base);
+    expect(vaultAddressOf(v.ledger, protocol.vaultInitCodeHash, payees, v.cases[2].salt)).toBe(v.cases[2].wallet);
+    expect(vaultAddressOf(v.cases[0].wallet, protocol.vaultInitCodeHash, payees)).not.toBe(base);
   });
 });
 

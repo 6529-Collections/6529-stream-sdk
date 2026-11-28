@@ -231,9 +231,9 @@ export async function readEditionBid(
   };
 }
 
-const BID_PLACED = getAbiItem({ abi: uniformEditionAuctionAbi, name: "BidPlaced" });
-const BID_RAISED = getAbiItem({ abi: uniformEditionAuctionAbi, name: "BidRaised" });
-const BID_CLAIMED = getAbiItem({ abi: uniformEditionAuctionAbi, name: "BidClaimed" });
+const BID_PLACED = /*#__PURE__*/ getAbiItem({ abi: uniformEditionAuctionAbi, name: "BidPlaced" });
+const BID_RAISED = /*#__PURE__*/ getAbiItem({ abi: uniformEditionAuctionAbi, name: "BidRaised" });
+const BID_CLAIMED = /*#__PURE__*/ getAbiItem({ abi: uniformEditionAuctionAbi, name: "BidClaimed" });
 
 /** An edition bid as its events tell it. */
 export interface EditionBidRecord {

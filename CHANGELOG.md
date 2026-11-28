@@ -19,3 +19,8 @@ The first release, for the Sepolia r9 instance of 6529 Stream.
   claiming, vault releases, record changes, consents and account changes, each run on a local
   fork.
 - Examples, a generated reference of every function, and CI.
+- Ready to be published to npm, not yet published: prebuilt ES modules and types, no install
+  script, one module per contract ABI (`/abis/<Contract>`), and a publish workflow that only a
+  maintainer can start and that holds no token.
+- `instances`, `latestInstance` and `instanceFromRecord`, so a new instance needs no change
+  in a consumer beyond its name.

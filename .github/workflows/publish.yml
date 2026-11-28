@@ -1,0 +1,69 @@
+name: Publish to npm
+
+# Publishes @6529-collections/stream-sdk to npm. It runs ONLY when a maintainer starts it by
+# hand, from main, and types the version to confirm.
+#
+# It holds no npm token. npm accepts the upload only through "trusted publishing": the
+# package's settings on npmjs.com must name this repository and this workflow file
+# (publish.yml) as a trusted publisher. Until the package's owner has set that up, the last
+# step fails and nothing is published. See docs/publishing.md.
+#
+# The library is pre-audit and for test networks only; publishing it does not change that.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "The version to publish, exactly as package.json on main has it (for example 0.1.0)"
+        required: true
+        type: string
+
+concurrency:
+  group: npm-publish
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Check, build and publish
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write # npm trusted publishing and the provenance statement
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      # Trusted publishing needs npm 11.5.1 or later.
+      - run: npm install --global npm@11
+      - name: The version typed is the version on main, and is not on npm yet
+        env:
+          TYPED: ${{ inputs.version }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          name="$(node -p "require('./package.json').name")"
+          if [ "$TYPED" != "$version" ]; then
+            echo "::error::You typed $TYPED but package.json on main is $version."; exit 1
+          fi
+          if npm view "$name@$version" version >/dev/null 2>&1; then
+            echo "::error::$name@$version is already on npm. Raise the version in a pull request first."; exit 1
+          fi
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run reference -- --check
+      - run: npm run build
+      - run: bash scripts/pack-test.sh
+      # No token: npm exchanges this run's identity for a short-lived one, if and only if the
+      # package names this workflow as its trusted publisher. --ignore-scripts: the build
+      # above is the one that was tested.
+      - run: npm publish --access public --provenance --ignore-scripts --registry https://registry.npmjs.org/

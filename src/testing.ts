@@ -6,6 +6,7 @@
 import { encodeAbiParameters, keccak256, type Address, type Hex } from "viem";
 
 export { send, sign, accountOf, assertReady } from "./actions/shared.js";
+export { allowClockDifferenceForTests } from "./reads/chain.js";
 
 /**
  * Placeholder profile fields for a test account: the values the contracts repository's test

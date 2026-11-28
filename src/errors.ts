@@ -65,6 +65,8 @@ export type StreamErrorCode =
   | "FILE_NOT_VERIFIED"
   /** The token was never minted, or the address is not a Stream token contract. */
   | "NO_SUCH_WORK"
+  /** The chain's clock, as the RPC reports it, is far from this computer's: no deadline is set from it. */
+  | "CLOCK_MISMATCH"
   /** A transaction was mined but reverted. */
   | "TRANSACTION_REVERTED";
 

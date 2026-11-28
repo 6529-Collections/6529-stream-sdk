@@ -141,9 +141,9 @@ export async function readSale(client: Client, instance: StreamInstance, ref: Wo
   };
 }
 
-const SALE_STARTED = getAbiItem({ abi: englishAuctionAbi, name: "SaleStarted" });
-const BID_PLACED = getAbiItem({ abi: englishAuctionAbi, name: "BidPlaced" });
-const SALE_SETTLED = getAbiItem({ abi: englishAuctionAbi, name: "SaleSettled" });
+const SALE_STARTED = /*#__PURE__*/ getAbiItem({ abi: englishAuctionAbi, name: "SaleStarted" });
+const BID_PLACED = /*#__PURE__*/ getAbiItem({ abi: englishAuctionAbi, name: "BidPlaced" });
+const SALE_SETTLED = /*#__PURE__*/ getAbiItem({ abi: englishAuctionAbi, name: "SaleSettled" });
 
 /** One bid on a 1/1. */
 export interface SaleBid {

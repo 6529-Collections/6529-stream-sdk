@@ -16,6 +16,10 @@
  *   --record   the instance's deployment record, relative to the checkout
  *   --flows    optional: the instance's flows file, whose `openGate` names the test gate
  *   --check    write nothing; exit 1 if src/generated/ differs from what would be written
+ *   --no-abis  write and compare the instance's own file only. The library has one set of
+ *              ABIs, those of its newest instance; an older instance is generated with this.
+ *   --also-generated a,b   files of src/generated/ that other runs write (another instance,
+ *              the index of instances), so --check does not report them as stale
  *   --committed-gate-abi   take the gate's ABI as committed, for a checkout with no Foundry
  *              build (CI). Everything else is still generated and compared.
  *
@@ -127,6 +131,14 @@ function parseArgs(argv) {
       args.committedGateAbi = true;
       continue;
     }
+    if (flag === "--no-abis") {
+      args.noAbis = true;
+      continue;
+    }
+    if (flag === "--also-generated") {
+      args.alsoGenerated = (argv[++i] ?? "").split(",").filter(Boolean);
+      continue;
+    }
     if (!["--contracts", "--ref", "--name", "--record", "--flows"].includes(flag)) fail(`unknown flag ${flag}`);
     const value = argv[++i];
     if (value === undefined || value.startsWith("--")) fail(`${flag} needs a value`);
@@ -220,8 +232,22 @@ function protocolOf(works, commit) {
   if (slots.length === 0 || slots.length !== (slotsBody.match(/bytes32 internal constant/g) ?? []).length) {
     fail("not every constant of library Slots could be read");
   }
+  // Every vault is created with the same init code (`SplitVault.INIT_CODE`, a hex constant of
+  // the source), so a vault's address follows from its payee list alone. Its keccak256 is the
+  // ledger's `walletInitCodeHash`.
+  let vaultFiles;
+  try {
+    vaultFiles = git(works, "grep", "-l", "-F", "-e", "library SplitVault", commit, "--", "src").trim().split("\n");
+  } catch {
+    return fail(`no library SplitVault under src/ at ${commit}`);
+  }
+  if (vaultFiles.length !== 1) fail("library SplitVault is declared in more than one file");
+  const initCode = /\bINIT_CODE\s*=\s*((?:hex"[0-9a-fA-F]*"\s*)+);/.exec(show(works, commit, vaultFiles[0].slice(commit.length + 1)))?.[1];
+  if (!initCode) fail("SplitVault.INIT_CODE could not be read");
+  const vaultInitCodeHash = keccak256(`0x${[...initCode.matchAll(/hex"([0-9a-fA-F]*)"/g)].map((match) => match[1]).join("")}`);
   return {
     slots,
+    vaultInitCodeHash,
     domainVersions: {
       packageRegistry: versionOf("PackageRegistry"),
       curationVerifier: versionOf("Eip712CurationVerifier"),
@@ -454,6 +480,8 @@ function build(args) {
     `  addresses: {`,
     ...Object.entries(addresses).map(([key, value]) => `    ${key}: ${JSON.stringify(value)},`),
     `  },`,
+    `  /** The name each address has in the deployment record, for building an instance from another record of the same code. */`,
+    `  recordNames: ${JSON.stringify({ ...ADDRESSES, accessManager: managers[0][0] }, null, 2).replace(/\n/g, "\n  ")},`,
     `  /** The test-only open gate (SepoliaOpenGate), or null where the instance has none. */`,
     `  openGate: ${gate ? JSON.stringify(gate) : "null"},`,
     `  /** The protocol's own strings, read from the Solidity source at \`sourceCommit\`. */`,
@@ -466,6 +494,7 @@ function build(args) {
     "",
   ];
   files.set(`${constant}.ts`, lines.join("\n"));
+  if (args.noAbis) for (const path of [...files.keys()]) if (path.startsWith("abis/")) files.delete(path);
   return files;
 }
 
@@ -485,12 +514,13 @@ const files = build(args);
 if (args.check) {
   const current = existing(OUT);
   const differing = [...files].filter(([path, text]) => (current.get(path) ?? "").replace(/\r\n/g, "\n") !== text).map(([path]) => path);
-  const stale = [...current.keys()].filter((path) => !files.has(path));
+  const others = new Set(args.alsoGenerated ?? []);
+  const stale = [...current.keys()].filter((path) => !files.has(path) && !others.has(path) && !(args.noAbis && path.startsWith("abis/")));
   if (differing.length > 0) fail(`src/generated/ is out of date: ${differing.join(", ")}`);
   if (stale.length > 0) fail(`src/generated/ holds files the generator does not write: ${stale.join(", ")}`);
   console.log(`generate: src/generated/ matches (${files.size} files)`);
 } else {
-  rmSync(join(OUT, "abis"), { recursive: true, force: true });
+  if (!args.noAbis) rmSync(join(OUT, "abis"), { recursive: true, force: true });
   for (const [path, text] of files) {
     const target = join(OUT, path);
     mkdirSync(dirname(target), { recursive: true });
