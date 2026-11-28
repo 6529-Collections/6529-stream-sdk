@@ -413,6 +413,18 @@ export interface SplitPayee {
   readonly share: number;
   /** `share` as a percentage, for display. */
   readonly percent: number;
+  /**
+   * Where this payee's money goes: the account's payout address for a payee named by artist
+   * ID (null if the account does not exist yet), or the fixed address.
+   */
+  readonly payoutAddress: Address | null;
+  /**
+   * Who can send `release` for this payee. `"payoutAddress"`: only the payout address itself
+   * (not the artist's other wallets); anyone else needs the payee's signed authorization
+   * (`signReleaseAuthorization`, then `releaseSigned`). `"anyone"`: a payee at a fixed address
+   * can be paid out by any caller, and the money still goes only to that address.
+   */
+  readonly releasableBy: "payoutAddress" | "anyone";
   /** ETH this payee can release now. */
   readonly releasable: bigint;
   /** ETH this payee has released so far. */
@@ -430,6 +442,10 @@ export interface Split {
  * The seller vault of a work's payees: its address, and what each payee has released and can
  * release now, in ETH. `payees` is the item's payee list (`readWorkItem(...).item.payees`).
  *
+ * Each payee comes with where its money goes and who can send its release: a payee named by
+ * artist ID is paid at its account's payout address, and only that address can call
+ * `release` for it.
+ *
  * Contract: [`SplitLedger.walletFor`, `releasable`, `released`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol),
  * with salt zero, as the terms module derives a work's seller vault.
  */
@@ -444,16 +460,23 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
   }
   const rows = await Promise.all(
     payees.map(async (payee, index): Promise<SplitPayee> => {
-      const [releasable, released] = await Promise.all([
+      const byArtist = payee.artistId !== 0n;
+      const [releasable, released, payout] = await Promise.all([
         readContract(client, { ...ledger, functionName: "releasable", args: [payees, ZERO_HASH, zeroAddress, BigInt(index)] }),
         readContract(client, { ...ledger, functionName: "released", args: [wallet, zeroAddress, BigInt(index)] }),
+        // `payoutAddress` reverts for an account that does not exist yet.
+        byArtist
+          ? orOnRevert(readContract(client, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "payoutAddress", args: [payee.artistId] }), null)
+          : payee.account,
       ]);
       return {
         index,
         artistId: payee.artistId,
         account: payee.account,
         share: payee.share,
-        percent: (payee.share / DENOMINATOR) * 100,
+        percent: payee.share / (DENOMINATOR / 100),
+        payoutAddress: payout,
+        releasableBy: byArtist ? "payoutAddress" : "anyone",
         releasable,
         released,
       };

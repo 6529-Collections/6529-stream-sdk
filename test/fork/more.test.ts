@@ -240,6 +240,12 @@ describe("a work by two parties, and everything that can happen to it", () => {
     if (!artistPart || !collaboratorPart) throw new Error("both parties are payees");
     expect(artistPart.share).toBe(70_000);
     expect(artistPart.releasable * 3n).toBe(collaboratorPart.releasable * 7n);
+    // Each payee's money goes to its payout address, and only that address can take it out.
+    expect(artistPart).toMatchObject({ payoutAddress: artist.address, releasableBy: "payoutAddress" });
+    await expect(releaseFromVault(other, instance, { payees: kept.item.payees, index: artistPart.index })).rejects.toThrow(/payout address/);
+    await expect(releaseFromVaultTo(collaborator, instance, { payees: kept.item.payees, index: artistPart.index, recipient: other.address })).rejects.toThrow(
+      /signReleaseAuthorization/
+    );
     const before = await publicClient.getBalance({ address: other.address });
     expect((await releaseFromVaultTo(artist, instance, { payees: kept.item.payees, index: artistPart.index, recipient: other.address })).amount).toBe(
       artistPart.releasable
@@ -454,6 +460,7 @@ describe("Independent Stream with a collaborator", () => {
     const split = await readSplit(publicClient, instance, built.item.payees);
     expect(split.payees.map((payee) => payee.share)).toEqual([20_000, 80_000]);
     expect(split.payees.every((payee) => payee.releasable > 0n)).toBe(true);
+    expect(split.payees.map((payee) => payee.releasableBy)).toEqual(["anyone", "payoutAddress"]);
     // The collaborator, a payee at a fixed address, is paid by anyone through the claim router.
     const fixed = split.payees.find((payee) => payee.artistId === 0n);
     if (!fixed) throw new Error("the collaborator is a fixed payee");

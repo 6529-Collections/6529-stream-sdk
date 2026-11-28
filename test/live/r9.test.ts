@@ -273,7 +273,9 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     // CC0 is never left, although the contract's lock flag is not set for it.
     expect(page.license).toMatchObject({ spdxId: "CC0-1.0", locked: false, canChange: false });
     expect(page.metadata?.json).toMatchObject({ name: "Meridian" });
-    expect(page.edition).toMatchObject({ exists: true, minted: 3, supplySealed: true });
+    // The creator capped the edition at 5; the sale sold 3 and sealed it there.
+    expect(page.edition).toMatchObject({ exists: true, cap: 5, minted: 3, maxSupply: 3, supplySealed: true });
+    expect(page.split?.payees[0]).toMatchObject({ releasableBy: "payoutAddress", payoutAddress: page.work.artist?.payout });
     expect(page.royaltyVault?.receiver).toBe(page.work.royalty.receiver);
   });
 

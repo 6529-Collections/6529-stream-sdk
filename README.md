@@ -226,7 +226,7 @@ Two rules the library keeps, and asks of its users:
 | `readWorks` | The works of a contract, a collection or an artist |
 | `readTokenMetadata`, `readContractMetadata` | What marketplaces and wallets see: `tokenURI` and `contractURI`, parsed. Compare it with what you show |
 | `parseRecord` | The known keys of a descriptive record, typed |
-| `readEdition` | The edition of a master: copies minted, the cap, whether it is sealed, a holder's balance |
+| `readEdition` | The edition of a master: copies minted, the creator's original cap (from the creation event), whether it is sealed, a holder's balance |
 | `readSplit`, `readVault`, `readRoyaltyVault`, `readRoyalty` | The seller vault and what each payee can release; any vault by address; the royalty vault; a royalty for a price |
 | `readEscrow`, `readNetworkVaults` | What the revenue escrow holds for an account; the network's fee vault and museum vault |
 | `readSale`, `readSaleHistory` | The 1/1 auction: state, top bid, end time, minimum bid; its bids and settlement |
@@ -302,6 +302,12 @@ What the actions are careful about:
   contract from a consolidated wallet needs the account's `artistId` passed in.
 - **A listing is signed for the share that was shown.** `listIndependentContract` takes the
   network's share the artist agreed to and signs nothing if the chain now says another.
+- **"Take out" is offered to the right wallet.** A payee named by artist ID is paid at its
+  account's payout address, and only that address can send the release; the artist's other
+  wallets cannot. `readSplit` says for each payee where the money goes and who can send
+  (`payoutAddress`, `releasableBy`), `releaseFromVault` refuses another caller with the reason,
+  and from another wallet the payout address signs (`signReleaseAuthorization`) and anyone
+  sends (`releaseSigned`).
 - **ETH is sent only to the instance's own contracts.** The edition actions refuse an auction
   address that is not one of the instance's two.
 
