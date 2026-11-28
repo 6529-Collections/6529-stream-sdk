@@ -31,3 +31,5 @@ export * from "./actions/sale.js";
 export * from "./actions/editions.js";
 export * from "./actions/vault.js";
 export * from "./reads/workPage.js";
+export * from "./actions/record.js";
+export * from "./actions/accounts.js";

@@ -66,6 +66,8 @@ const ABIS = [
   ["UniformEditionAuction", "abi/full/UniformEditionAuction.json"],
   ["WorkDelivery", "abi/WorkDelivery.json"],
   ["WorkRules", "abi/WorkRules.json"],
+  ["StreamDirectory6529", "abi/StreamDirectory6529.json"],
+  ["GovernedVault", "abi/GovernedVault.json"],
 ];
 
 /** The record's contract names the library needs, under the names the library uses. */
@@ -228,7 +230,12 @@ function build(args) {
   const manifest = JSON.parse(show(works, source, "abi/manifest.json"));
   const sums = new Map(manifest.contracts.map((entry) => [entry.abi, entry.sha256]));
   const exported = [];
-  for (const [name, path] of ABIS) {
+  // The access manager's contract is named by the source (and may be renamed there): the one
+  // deployable contract of the manifest whose name ends in "AccessManager". It is exported
+  // under a fixed name, `accessManagerAbi`.
+  const managerEntries = manifest.contracts.filter((entry) => entry.kind === "contract" && entry.name.endsWith("AccessManager"));
+  if (managerEntries.length !== 1) fail("abi/manifest.json does not list exactly one access manager");
+  for (const [name, path] of [...ABIS, ["AccessManager", `abi/${managerEntries[0].abi}`]]) {
     const text = show(works, source, path);
     // The manifest lists the plain ABI files; the merged ones under abi/full/ are not in it.
     const listed = sums.get(path.slice("abi/".length));
@@ -246,6 +253,51 @@ function build(args) {
     if (typeof value !== "string") fail(`the record has no ${recordName}`);
     addresses[key] = getAddress(value);
   }
+  // The access manager is recorded under the contracts' own name for it, which the source may
+  // change: the one entry of the record whose name ends in "AccessManager".
+  const managers = Object.entries(record.contracts ?? {}).filter(([name]) => name.endsWith("AccessManager"));
+  if (managers.length !== 1) fail("the record does not name exactly one access manager");
+  addresses.accessManager = getAddress(managers[0][1].address);
+  // The network (the account that governs the instance) is in the genesis file the record names.
+  if (typeof record.genesisConfig !== "string") fail("the record names no genesis file");
+  const genesis = JSON.parse(show(works, ref, record.genesisConfig));
+  if (typeof genesis.network !== "string") fail(`${record.genesisConfig} names no network`);
+  const network = getAddress(genesis.network);
+  // Who may call what, as the genesis file sets it: roles, their holders at launch, the role
+  // each governed function needs, and the settings with their launch values. Deployed
+  // addresses replace the genesis file's placeholders, by contract name.
+  const addressOf = (name) => {
+    const value = record[name] ?? record.contracts?.[name]?.address;
+    if (typeof value !== "string") fail(`the record has no address for ${name}`);
+    return getAddress(value);
+  };
+  const governance = {
+    roles: genesis.roles.map((role) => ({
+      id: String(role.id),
+      name: role.name,
+      executionDelay: role.executionDelay,
+      grantDelay: role.grantDelay,
+      heldByNetwork: role.network === true,
+    })),
+    holdersAtGenesis: genesis.holders.map((holder) => ({ role: holder.role, account: getAddress(holder.account), label: holder.label })),
+    functions: [...genesis.contracts, { ...genesis.manager, functions: genesis.manager.functions.filter((entry) => entry.signature) }].flatMap((contract) =>
+      contract.functions.map((entry) => ({
+        contract: contract.name,
+        address: addressOf(contract.name),
+        signature: entry.signature,
+        selector: entry.selector,
+        role: entry.role,
+        delay: entry.delay,
+        ...(entry.note ? { note: entry.note } : {}),
+      }))
+    ),
+    settings: genesis.settings.map((setting) => ({
+      contract: setting.contract,
+      address: addressOf(setting.contract),
+      getter: setting.getter,
+      atGenesis: String(setting.launch),
+    })),
+  };
 
   let gate = null;
   if (args.flows) {
@@ -281,6 +333,8 @@ function build(args) {
     `  /** The deployment record, and the commit it was read at. */`,
     `  record: ${JSON.stringify(args.record)},`,
     `  recordCommit: ${JSON.stringify(ref)},`,
+    `  /** The account that governs the instance (on a test instance, a throwaway multisig). */`,
+    `  network: ${JSON.stringify(network)},`,
     `  addresses: {`,
     ...Object.entries(addresses).map(([key, value]) => `    ${key}: ${JSON.stringify(value)},`),
     `  },`,
@@ -288,6 +342,8 @@ function build(args) {
     `  openGate: ${gate ? JSON.stringify(gate) : "null"},`,
     `  /** The protocol's own strings, read from the Solidity source at \`sourceCommit\`. */`,
     `  protocol: ${JSON.stringify(protocolOf(works, source), null, 2).replace(/\n/g, "\n  ")},`,
+    `  /** Who may call what, as the genesis file (${record.genesisConfig}) sets it. */`,
+    `  governance: ${JSON.stringify(governance, null, 2).replace(/\n/g, "\n  ")},`,
     `} as const;`,
     "",
   ];

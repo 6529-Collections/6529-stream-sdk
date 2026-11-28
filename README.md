@@ -175,9 +175,15 @@ sends it and waits for the receipt. Steps that are done already send nothing and
 | Store files | `prepareFile`, `storeFile` |
 | Curated work through the open gate | `createCollection`, `buildItem`, `packageTree`, `registerPackageThroughGate`, `acceptPackage`, `signMove`, `startCuratedSale`, `openRecord`, `openCuratedEditionSale` |
 | Independent Stream | `deployIndependentContract`, `deployIndependentEditions`, `listIndependentContract`, `approveIndependentItem`, `signIndependentConsent`, `startIndependentSale`, `openIndependentEditionSale`, `openRecord` |
-| The 1/1 sale | `bid`, `settleSale`, `claimAuctionCredit`, `claimDelivery`, `restartSale`, `settleOrRefund`, `withdrawBid` |
+| The 1/1 sale | `bid`, `settleSale`, `claimAuctionCredit`, `claimDelivery`, `restartSale`, `settleOrRefund`, `withdrawBid`, `sendRescuedToMuseum` |
 | The edition sale | `bidEdition`, `raiseEditionBid`, `settleEditionSale`, `claimEditionBid`, `claimEditionBidFor`, `claimEditionCredit`, `abandonEditionSale` |
 | The vault | `releaseFromVault`, `releaseFromVaultTo` |
+| A work's record | `readWorkState`, `setRecord`, `finalizeRecord`, `addLocator`, `attestFileComplete` |
+| Changes that need every party | `signRelicenseConsent`, `signRoyaltyRateConsent` (the network then makes the call), `signRenounce`, `renouncePowers` |
+| Accounts | `stageIdentityChange`, `executeIdentityChange`, `cancelIdentityChange`, `readPendingChange` |
+
+Works by several parties are built with `buildItem`'s `collaborators` and `payees`; every party
+accepts the package with `acceptPackage`, and each takes its share from the vault itself.
 
 A curated work, start to finish:
 
@@ -231,7 +237,7 @@ Two things the actions are careful about:
 | --- | --- | --- |
 | `npm test` | Every hash, signature and encoding against the Solidity vectors; file verification; the guards | nothing |
 | `npm run test:live` | Each digest against the view functions of the deployed r9 contracts; a real work verifies | a Sepolia RPC |
-| `npm run test:fork` | Every flow above, end to end, on a local fork of r9 with throwaway keys | `anvil` and a Sepolia RPC |
+| `npm run test:fork` | Every action above, end to end, on a local fork of r9 with throwaway keys. The network's own calls (pause, royalty change, relicense, rescue) are made by impersonating the role holders the instance's governance table names, scheduled and executed after their wait where the role has one | `anvil` and a Sepolia RPC |
 
 CI runs the typecheck, the lint, `npm test` and the build. The other two need a network and
 are run by hand.

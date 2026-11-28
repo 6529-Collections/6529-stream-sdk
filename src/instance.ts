@@ -17,6 +17,8 @@ export interface StreamInstance {
   /** The deployment record in 6529-stream, and the commit it was read at. */
   readonly record: string;
   readonly recordCommit: string;
+  /** The account that governs the instance: on a test instance, a throwaway multisig. */
+  readonly network: Address;
   readonly addresses: StreamAddresses;
   /**
    * The test-only open gate (`SepoliaOpenGate`), or null. With the gate open, nothing is
@@ -25,6 +27,35 @@ export interface StreamInstance {
   readonly openGate: Address | null;
   /** The protocol's own strings as this instance's contracts were built with them. */
   readonly protocol: StreamProtocol;
+  /** Who may call what, as the instance's genesis file sets it. Read the live state with `readNetwork`. */
+  readonly governance: StreamGovernance;
+}
+
+/** The governance table of an instance at genesis: roles, holders, governed functions, settings. */
+export interface StreamGovernance {
+  /** The roles of the access manager. `executionDelay` is the wait, in seconds, between scheduling and executing a call. */
+  readonly roles: readonly {
+    readonly id: string;
+    readonly name: string;
+    readonly executionDelay: number;
+    readonly grantDelay: number;
+    /** True for a role the network itself holds. */
+    readonly heldByNetwork: boolean;
+  }[];
+  /** The accounts granted each role at genesis, besides the network. Later grants are not listed here. */
+  readonly holdersAtGenesis: readonly { readonly role: string; readonly account: Address; readonly label: string }[];
+  /** Every governed function: the contract, the function, and the role that may call it. */
+  readonly functions: readonly {
+    readonly contract: string;
+    readonly address: Address;
+    readonly signature: string;
+    readonly selector: string;
+    readonly role: string;
+    readonly delay: number;
+    readonly note?: string;
+  }[];
+  /** The network's settings and their values at genesis. */
+  readonly settings: readonly { readonly contract: string; readonly address: Address; readonly getter: string; readonly atGenesis: string }[];
 }
 
 /**
@@ -62,6 +93,8 @@ export interface StreamProtocol {
 }
 
 export interface StreamAddresses {
+  /** The access manager (an OpenZeppelin `AccessManager`): who may call each governed function, and after what wait. */
+  readonly accessManager: Address;
   readonly accounts: Address;
   readonly contentStore: Address;
   readonly curationVerifier: Address;

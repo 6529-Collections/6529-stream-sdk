@@ -111,6 +111,17 @@ export async function settleOrRefund(clients: StreamClients, instance: StreamIns
 }
 
 /**
+ * Sends a rescued work the auction still holds to the museum. Anyone may. It applies only to
+ * a work whose recorded outcome is "rescued" (the network moved it out of a removed sale
+ * contract) and that sits in this auction; any other work is left alone and the call reverts.
+ *
+ * Contract: [`EnglishAuction.sendRescuedToMuseum`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
+ */
+export async function sendRescuedToMuseum(clients: StreamClients, instance: StreamInstance, ref: WorkRef): Promise<Sent> {
+  return send(clients, instance, { ...auctionOf(instance), functionName: "sendRescuedToMuseum", args: [idOf(instance, ref)] });
+}
+
+/**
  * The top bidder takes their bid back from a sale the network paused. Not possible in a
  * running sale. The bid is credited, not paid: withdraw it with `claimAuctionCredit`.
  *
