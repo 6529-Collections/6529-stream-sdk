@@ -438,8 +438,12 @@ function build(args) {
   if (args.flows) {
     const found = findGate(JSON.parse(show(works, ref, args.flows)));
     if (!found) fail(`${args.flows} names no openGate`);
-    if (git(works, "status", "--porcelain", "--", GATE_SOURCE).trim() !== "") fail(`${GATE_SOURCE} is modified`);
-    if (git(works, "rev-parse", "HEAD").trim() !== ref) fail("the checkout is not at --ref, so out/ is not its build");
+    // The build under out/ is the checkout's own, so it is used only from a checkout at --ref.
+    // With --committed-gate-abi nothing of the working tree is read, and any commit will do.
+    if (!args.committedGateAbi) {
+      if (git(works, "status", "--porcelain", "--", GATE_SOURCE).trim() !== "") fail(`${GATE_SOURCE} is modified`);
+      if (git(works, "rev-parse", "HEAD").trim() !== ref) fail("the checkout is not at --ref, so out/ is not its build");
+    }
     const artifact = join(works, GATE_ARTIFACT);
     const gateFile = "abis/SepoliaOpenGate.ts";
     if (args.committedGateAbi) {
