@@ -19,6 +19,7 @@ import {
   canonicalPayees,
   cc0License,
   chainDeadline,
+  contractAt,
   decodeStartCalldata,
   displayAdvice,
   itemHash,
@@ -54,6 +55,15 @@ describe("the generated instance", () => {
     expect(instance.openGate).not.toBeNull();
     const addresses = Object.values(instance.addresses);
     expect(new Set(addresses.map((address) => address.toLowerCase())).size).toBe(addresses.length);
+    // Every address the library uses is a contract of the record, with a source file at the source commit.
+    for (const address of addresses) {
+      const deployed = contractAt(instance, address);
+      expect(deployed, address).not.toBeNull();
+      expect(deployed?.sourceUrl).toContain(`/blob/${instance.sourceCommit}/${deployed?.source ?? ""}`);
+    }
+    expect(contractAt(instance, instance.addresses.splitLedger)).toMatchObject({ name: "SplitFactory", contract: "SplitLedger" });
+    expect(contractAt(instance, instance.addresses.museumVault)?.contract).toBe("GovernedVault");
+    expect(contractAt(instance, vectors.independent.artist)).toBeNull();
   });
 });
 

@@ -26,7 +26,7 @@ const SECTIONS = [
   ["Encodings", "The byte encodings the contracts take as opaque `bytes`.", ["src/encoding.ts"]],
   ["Building an item", "From a draft to the item that is hashed, approved and signed.", ["src/items.ts"]],
   ["Reads: works", "What the chain says about a work.", ["src/reads/workPage.ts", "src/reads/work.ts", "src/reads/metadata.ts"]],
-  ["Reads: vaults", "Where sale proceeds and royalties wait.", ["src/reads/vault.ts"]],
+  ["Reads: vaults", "Where sale proceeds and royalties wait.", ["src/reads/vault.ts", "src/reads/money.ts"]],
   ["Reads: before creating", "What a creation flow checks before it signs or sends.", ["src/reads/creation.ts"]],
   ["Display", "Showing a verified file safely.", ["src/display.ts"]],
   ["Reads: sales", "The 1/1 auction and the edition auction.", ["src/reads/sale.ts", "src/reads/editionSale.ts"]],
@@ -39,7 +39,7 @@ const SECTIONS = [
   ["Actions: Independent Stream", "An artist's own contract.", ["src/actions/independent.ts"]],
   ["Actions: the 1/1 sale", "Bidding, settling, claiming.", ["src/actions/sale.ts"]],
   ["Actions: the edition sale", "Edition bids, settlement and claims.", ["src/actions/editions.ts"]],
-  ["Actions: the vault", "Taking proceeds out of a work's vault.", ["src/actions/vault.ts"]],
+  ["Actions: the vaults", "Taking proceeds out of vaults, the escrow and the network's vaults.", ["src/actions/vault.ts", "src/actions/money.ts"]],
   ["Actions: a work's record", "Record, license, royalty and powers after the mint.", ["src/actions/record.ts"]],
   ["Actions: accounts", "Changes to an artist account.", ["src/actions/accounts.ts"]],
   ["Actions: shared", "How every action checks, sends and signs.", ["src/actions/shared.ts"]],
@@ -47,7 +47,7 @@ const SECTIONS = [
 
 /** Pure helpers that call no contract and mirror no single contract rule. */
 const NO_CONTRACT = new Set([
-  "assertInstanceChain", "splitChunks", "sha256Hex", "chunkData", "artistIdAddress", "signingDomains", "decodeStartCalldata", "cc0License", "testProfile",
+  "assertInstanceChain", "contractAt", "splitChunks", "sha256Hex", "chunkData", "artistIdAddress", "signingDomains", "decodeStartCalldata", "cc0License", "testProfile",
   "chainTime", "chainDeadline", "isContractRevert", "orOnRevert", "scanEvents", "decodeStored", "assertDecoded", "verifyStored", "verifyFetched",
   "concatBytes", "randomSalt", "accountOf", "assertReady", "send", "sign", "startedTokenId", "tokenOfRef", "revertName", "gateOf",
 ]);
