@@ -82,7 +82,14 @@ export const sepoliaR9 = {
         "what": "the RECORDS module of every Independent Stream token."
       }
     ],
-    "domainVersion": "1",
+    "domainVersions": {
+      "packageRegistry": "1",
+      "curationVerifier": "1",
+      "accounts": "1",
+      "workRules": "1",
+      "splitLedger": "1",
+      "statementLog": "1"
+    },
     "domainNames": {
       "packageRegistry": "6529 Works Package Registry",
       "curationVerifier": "6529 Works Curation Verifier",

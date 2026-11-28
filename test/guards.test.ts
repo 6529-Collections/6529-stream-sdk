@@ -20,11 +20,16 @@ import {
   cc0License,
   chainDeadline,
   decodeStartCalldata,
+  displayAdvice,
   itemHash,
+  itemProblems,
   mediaHash,
   newArtistId,
+  parseRecord,
+  prepareFile,
   readArtistId,
   readMintedToken,
+  royaltyPayees,
   sepoliaR9,
   streamAbiForTests,
   type StreamInstance,
@@ -273,5 +278,87 @@ describe("decodeStartCalldata", () => {
     expect(decodeStartCalldata("0x")).toBeNull();
     expect(decodeStartCalldata(encodeFunctionData({ abi: englishAuctionAbi, functionName: "settle", args: [1n] }))).toBeNull();
     expect(decodeStartCalldata(encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [stream, "0x1234"] }))).toBeNull();
+  });
+});
+
+describe("itemProblems names the broken rule", () => {
+  const base = buildItem(protocol, {
+    artist,
+    artistId: newArtistId(artist),
+    collectionId: 2n,
+    primary: { fileId: hash("11"), sha256: hash("22") },
+    recordFileId: hash("33"),
+    license: cc0License(hash("44")),
+    collaborators: [other],
+    payees: [
+      { artistId: 0n, account: other, share: 30_000 },
+      { artistId: newArtistId(artist), account: zeroAddress, share: 70_000 },
+    ],
+  }).item;
+  const [fixedPayee, leadPayee] = base.payees;
+  const [leadParty, otherParty] = base.parties;
+  if (!fixedPayee || !leadPayee || !leadParty || !otherParty) throw new Error("the item has two payees and two parties");
+  const rules = (item: typeof base, independent = false) => itemProblems(item, { independent }).map((problem) => problem.rule);
+
+  it("finds nothing wrong with a good item", () => {
+    expect(itemProblems(base)).toEqual([]);
+  });
+
+  it("names each rule", () => {
+    expect(rules({ ...base, payees: [...base.payees].reverse() })).toEqual(["PAYEE_ORDER"]);
+    expect(rules({ ...base, payees: [{ ...fixedPayee, share: 0 }, { ...leadPayee, share: 100_000 }] })).toEqual(["PAYEE_SHARE_ZERO"]);
+    expect(rules({ ...base, payees: [{ ...fixedPayee, share: 20_000 }, leadPayee] })).toEqual(["SHARES_TOTAL"]);
+    expect(rules({ ...base, parties: [leadParty] })).toEqual(["PAYEE_COUNT", "PAYEE_NOT_A_PARTY"]);
+    expect(rules({ ...base, parties: [leadParty, leadParty] })).toContain("PARTY_TWICE");
+    expect(rules({ ...base, parties: [{ account: artist, role: 1 }, otherParty] })).toEqual(["LEAD_ARTIST_ROLE"]);
+    expect(rules({ ...base, license: { ...base.license, spdxId: "CC0 1.0" } })).toEqual(["LICENSE_ID"]);
+    expect(rules({ ...base, seedPolicy: 1 })).toEqual(["SEED"]);
+    expect(rules({ ...base, sale: { ...base.sale, currency: other } })).toEqual(["SALE_TERMS"]);
+    expect(rules({ ...base, payees: [{ artistId: 0n, account: artist, share: 100_000 }] })).toEqual(["PAYEE_IS_LEAD_ADDRESS"]);
+  });
+
+  it("lets an Independent item pay an address that is not a party", () => {
+    const outsider = { ...base, parties: [leadParty] };
+    expect(rules(outsider, true)).toEqual([]);
+  });
+});
+
+describe("display advice, records and vault payees", () => {
+  it("treats SVG, HTML and scripts as active content", () => {
+    expect(displayAdvice("image/png")).toMatchObject({ kind: "image", active: false });
+    expect(displayAdvice("image/svg+xml")).toMatchObject({ kind: "svg", active: true, iframeSandbox: null });
+    expect(displayAdvice("text/html")).toMatchObject({ kind: "document", active: true, iframeSandbox: "allow-scripts" });
+    expect(displayAdvice("text/javascript")).toMatchObject({ kind: "document", active: true });
+    expect(displayAdvice("application/json")).toMatchObject({ kind: "text", active: false });
+    expect(displayAdvice("video/mp4").kind).toBe("media");
+    expect(displayAdvice("application/pdf").kind).toBe("download");
+    expect(displayAdvice("").kind).toBe("download");
+  });
+
+  it("parseRecord reads the known keys and throws at nothing", () => {
+    const parsed = parseRecord({ name: "Meridian", description: 5, artists: ["A", 7], year: 2026, attributes: [{ trait_type: "Mood", value: "calm" }, { value: 1 }], extra: true });
+    expect(parsed).toMatchObject({ name: "Meridian", description: null, artists: ["A"], year: 2026, medium: null, other: { extra: true } });
+    expect(parsed.attributes).toEqual([{ trait_type: "Mood", value: "calm" }]);
+    for (const junk of [null, "text", 7, [], undefined]) expect(parseRecord(junk)).toMatchObject({ name: null, artists: [], attributes: [] });
+  });
+
+  it("royaltyPayees puts the two fixed payees in address order", () => {
+    const [low, high] = BigInt(artist) < BigInt(other) ? [artist, other] : [other, artist];
+    expect(royaltyPayees(low, high, 25_000)).toEqual([
+      { artistId: 0n, account: low, share: 75_000 },
+      { artistId: 0n, account: high, share: 25_000 },
+    ]);
+    expect(royaltyPayees(high, low, 25_000)).toEqual([
+      { artistId: 0n, account: low, share: 25_000 },
+      { artistId: 0n, account: high, share: 75_000 },
+    ]);
+  });
+
+  it("prepareFile refuses a MIME type the content store would refuse after the chunks were paid for", () => {
+    const bytes = new Uint8Array([1, 2, 3]);
+    expect(prepareFile(bytes, "image/svg+xml").mimeType).toBe("image/svg+xml");
+    for (const bad of ["Image/PNG", "image", "image/", "image/png; charset=utf-8", "a/b/c", `x/${"y".repeat(70)}`]) {
+      expect(() => prepareFile(bytes, bad), bad).toThrow(/MIME/);
+    }
   });
 });

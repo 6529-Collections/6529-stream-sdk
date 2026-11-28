@@ -15,6 +15,8 @@ import { sepolia } from "viem/chains";
 
 import {
   DENOMINATOR,
+  ITEM_KIND,
+  PARTY_ROLE,
   fetchRecord,
   fetchWorkFile,
   readEditionSale,
@@ -45,7 +47,7 @@ async function main(): Promise<void> {
   console.log(`  item hash     ${work.itemHash}`);
   console.log(`  artist        ${work.artistId} (root ${work.artist?.root ?? "unknown"})`);
   console.log(`  collection    #${work.collection.id} "${work.collection.name}", number ${work.serial} of ${work.collection.minted}`);
-  console.log(`  kind          ${work.kind === 1 ? "edition master" : "original"}`);
+  console.log(`  kind          ${work.kind === ITEM_KIND.EDITION_MASTER ? "edition master" : "original"}`);
   console.log(`  owner         ${work.owner ?? "none (burned)"}`);
   console.log(`  first sale    ${work.firstSale}`);
   console.log(`  royalty       ${percent(work.royalty.rate)} to ${work.royalty.receiver}${work.royalty.locked ? " (locked)" : ""}`);
@@ -56,10 +58,10 @@ async function main(): Promise<void> {
   if (found) {
     console.log(`\nThe item it was minted from (verified against the item hash, found in the ${found.source})`);
     found.item.parties.forEach((party) => {
-      console.log(`  party         ${party.account} (${party.role === 0 ? "artist" : "collaborator"})`);
+      console.log(`  party         ${party.account} (${party.role === PARTY_ROLE.ARTIST ? "artist" : "collaborator"})`);
     });
     console.log(`  content hash  ${found.item.contentHash}`);
-    console.log(`  editions      ${found.item.kind === 1 ? (found.item.edition.maxCount === 0 ? "no cap" : `at most ${found.item.edition.maxCount}`) : "none"}`);
+    console.log(`  editions      ${found.item.kind === ITEM_KIND.EDITION_MASTER ? (found.item.edition.maxCount === 0 ? "no cap" : `at most ${found.item.edition.maxCount}`) : "none"}`);
 
     const split = await readSplit(client, instance, found.item.payees);
     console.log(`\nThe seller vault ${split.wallet}`);
@@ -98,7 +100,7 @@ async function main(): Promise<void> {
   }
 
   const edition = await readEditionSale(client, instance, { tokenId });
-  if (edition && work.kind === 1) {
+  if (edition && work.kind === ITEM_KIND.EDITION_MASTER) {
     console.log("\nThe edition sale");
     console.log(`  status        ${edition.status}`);
     console.log(`  cap           ${edition.maxCount === 0 ? "none" : edition.maxCount}`);

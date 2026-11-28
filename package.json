@@ -16,7 +16,10 @@
   "files": [
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "NOTICE",
+    "CHANGELOG.md",
+    "docs"
   ],
   "exports": {
     ".": {
@@ -26,9 +29,14 @@
     "./abis": {
       "types": "./dist/generated/abis/index.d.ts",
       "import": "./dist/generated/abis/index.js"
+    },
+    "./testing": {
+      "types": "./dist/testing.d.ts",
+      "import": "./dist/testing.js"
     }
   },
   "scripts": {
+    "prepare": "npm run build",
     "build": "tsc -p tsconfig.build.json",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "lint": "eslint .",

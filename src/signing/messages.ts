@@ -33,20 +33,20 @@ function domainOf(where: SigningDomain) {
 
 /** The signing domain of each contract of an instance. */
 export function signingDomains(instance: StreamInstance) {
-  const at = (name: string, verifyingContract: Address): SigningDomain => ({
-    name,
-    version: instance.protocol.domainVersion,
+  type Contract = keyof StreamInstance["protocol"]["domainNames"];
+  const at = (contract: Contract, verifyingContract: Address): SigningDomain => ({
+    name: instance.protocol.domainNames[contract],
+    version: instance.protocol.domainVersions[contract],
     chainId: instance.chainId,
     verifyingContract,
   });
-  const names = instance.protocol.domainNames;
   return {
-    packageRegistry: at(names.packageRegistry, instance.addresses.packageRegistry),
-    curationVerifier: at(names.curationVerifier, instance.addresses.curationVerifier),
-    accounts: at(names.accounts, instance.addresses.accounts),
-    workRules: at(names.workRules, instance.addresses.workRules),
-    splitLedger: at(names.splitLedger, instance.addresses.splitLedger),
-    statementLog: at(names.statementLog, instance.addresses.statementLog),
+    packageRegistry: at("packageRegistry", instance.addresses.packageRegistry),
+    curationVerifier: at("curationVerifier", instance.addresses.curationVerifier),
+    accounts: at("accounts", instance.addresses.accounts),
+    workRules: at("workRules", instance.addresses.workRules),
+    splitLedger: at("splitLedger", instance.addresses.splitLedger),
+    statementLog: at("statementLog", instance.addresses.statementLog),
   } as const;
 }
 

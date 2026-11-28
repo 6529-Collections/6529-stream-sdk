@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { getAbiItem, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
+import { BaseError, ContractFunctionZeroDataError, getAbiItem, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { getTransaction, readContract } from "viem/actions";
 
 import { DENOMINATOR, OUTCOME, ZERO_HASH } from "../constants.js";
@@ -116,7 +116,13 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
   const token = tokenOf(instance, ref);
   const onToken = { address: token, abi: stream6529Abi } as const;
   const [work, owner, facts] = await Promise.all([
-    readContract(client, { ...onToken, functionName: "workOf", args: [ref.tokenId] }),
+    readContract(client, { ...onToken, functionName: "workOf", args: [ref.tokenId] }).catch((error: unknown) => {
+      // No code at the address, or a contract that does not answer workOf: not a Stream token.
+      if (error instanceof BaseError && error.walk((cause) => cause instanceof ContractFunctionZeroDataError)) {
+        throw new StreamSdkError("NO_SUCH_WORK", `${token} is not a Stream token contract on this chain.`);
+      }
+      throw error;
+    }),
     orOnRevert(readContract(client, { ...onToken, functionName: "ownerOf", args: [ref.tokenId] }), null),
     readContract(client, {
       address: instance.addresses.workFacts,

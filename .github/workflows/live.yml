@@ -1,0 +1,28 @@
+name: Live checks against Sepolia
+
+# Read-only: every digest the library computes is compared with the view functions of the
+# deployed contracts, and a real work is read and verified. It needs a public RPC, so it runs
+# on a schedule and by hand, not on every pull request.
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  live:
+    name: Digests and reads against the deployed instance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run test:live

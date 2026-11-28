@@ -82,7 +82,7 @@ const chainId = Number(vectors.env.chainId);
 type SigningContract = keyof typeof protocol.domainNames;
 const at = (contract: SigningContract, verifyingContract: Address): SigningDomain => ({
   name: protocol.domainNames[contract],
-  version: protocol.domainVersion,
+  version: protocol.domainVersions[contract],
   chainId,
   verifyingContract,
 });
@@ -137,7 +137,7 @@ describe("constants", () => {
   it("the generated domain names and version are the ones each deployed contract reports (EIP-5267)", () => {
     for (const contract of Object.keys(protocol.domainNames) as SigningContract[]) {
       expect(protocol.domainNames[contract], contract).toBe(vectors.domains[contract].name);
-      expect(protocol.domainVersion, contract).toBe(vectors.domains[contract].version);
+      expect(protocol.domainVersions[contract], contract).toBe(vectors.domains[contract].version);
     }
     expect(Object.keys(vectors.domains).sort()).toEqual(Object.keys(protocol.domainNames).sort());
   });

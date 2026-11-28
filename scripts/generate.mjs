@@ -16,6 +16,8 @@
  *   --record   the instance's deployment record, relative to the checkout
  *   --flows    optional: the instance's flows file, whose `openGate` names the test gate
  *   --check    write nothing; exit 1 if src/generated/ differs from what would be written
+ *   --committed-gate-abi   take the gate's ABI as committed, for a checkout with no Foundry
+ *              build (CI). Everything else is still generated and compared.
  *
  * Where each thing comes from:
  * - addresses, chain ID, start block: the record at --ref. It must say `confirmed: true`.
@@ -38,7 +40,7 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { getAddress } from "viem";
+import { getAddress, keccak256, toBytes } from "viem";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const OUT = join(ROOT, "src", "generated");
@@ -114,6 +116,10 @@ function parseArgs(argv) {
       args.check = true;
       continue;
     }
+    if (flag === "--committed-gate-abi") {
+      args.committedGateAbi = true;
+      continue;
+    }
     if (!["--contracts", "--ref", "--name", "--record", "--flows"].includes(flag)) fail(`unknown flag ${flag}`);
     const value = argv[++i];
     if (value === undefined || value.startsWith("--")) fail(`${flag} needs a value`);
@@ -179,6 +185,13 @@ function protocolOf(works, commit) {
     sourceString(works, commit, identifier, identifier, new RegExp(`\\b${identifier}\\s*=\\s*keccak256\\(\\s*"([^"]+)"\\s*\\)\\s*;`, "g"));
   const eip712 = (contract) =>
     sourceString(works, commit, `${contract} domain`, `contract ${contract} is`, /\bEIP712\(\s*"([^"]+)"\s*,\s*"[^"]+"\s*\)/g);
+  // Each signing contract passes its own version to EIP712(name, version): a literal, or the
+  // shared DOMAIN_VERSION constant. It is read per contract and never assumed to be shared.
+  const sharedVersion = constant("DOMAIN_VERSION");
+  const versionOf = (contract) => {
+    const literal = sourceString(works, commit, `${contract} domain version`, `contract ${contract} is`, /\bEIP712\(\s*[^,()]+,\s*("[^"]+"|[\w.]*DOMAIN_VERSION)\s*\)/g);
+    return literal.startsWith('"') ? literal.slice(1, -1) : sharedVersion;
+  };
   // The module slots: the constants of `library Slots`, each a short ASCII name stored as
   // bytes32, with the kind of contract that has the slot from its comment.
   let slotFiles;
@@ -202,7 +215,14 @@ function protocolOf(works, commit) {
   }
   return {
     slots,
-    domainVersion: constant("DOMAIN_VERSION"),
+    domainVersions: {
+      packageRegistry: versionOf("PackageRegistry"),
+      curationVerifier: versionOf("Eip712CurationVerifier"),
+      accounts: versionOf("Accounts"),
+      workRules: versionOf("WorkRules"),
+      splitLedger: versionOf("SplitLedger"),
+      statementLog: versionOf("StatementLog"),
+    },
     domainNames: {
       packageRegistry: constant("PACKAGE_REGISTRY_NAME"),
       curationVerifier: constant("CURATION_VERIFIER_NAME"),
@@ -244,6 +264,8 @@ function build(args) {
   const record = JSON.parse(show(works, ref, args.record));
   if (record.confirmed !== true) fail("the record is not confirmed");
   if (!Number.isSafeInteger(record.chainId)) fail("the record has no chain ID");
+  // This release is for test networks only; the library refuses any other chain too.
+  if (![11155111, 31337].includes(record.chainId)) fail(`chain ${record.chainId} is not a test network this release supports`);
   if (!Number.isSafeInteger(record.startBlock)) fail("the record has no start block");
   if (!/^[0-9a-f]{40}$/.test(record.sourceCommit ?? "")) fail("the record has no source commit");
   const source = record.sourceCommit;
@@ -264,6 +286,23 @@ function build(args) {
     if (!path.startsWith("abi/full/")) {
       if (!listed) fail(`${path} is not in abi/manifest.json at ${source}`);
       if (createHash("sha256").update(text).digest("hex") !== listed) fail(`${path} does not match its manifest hash`);
+    }
+    if (path.startsWith("abi/full/")) {
+      // A merged ABI is the contract's ABI plus its lens's, and both of those are in the
+      // manifest: every entry of the merged file must be an entry of one of them, and no
+      // entry of the contract's own ABI may be missing.
+      const part = (file) => {
+        const partText = show(works, source, `abi/${file}`);
+        if (createHash("sha256").update(partText).digest("hex") !== sums.get(file)) fail(`abi/${file} does not match its manifest hash`);
+        return JSON.parse(partText).map((entry) => JSON.stringify(entry));
+      };
+      const own = part(`${name}.json`);
+      const allowed = new Set([...own, ...part(`${name}Lens.json`)]);
+      const merged = JSON.parse(text).map((entry) => JSON.stringify(entry));
+      if (merged.some((entry) => !allowed.has(entry))) fail(`${path} has an entry that is in neither ${name}.json nor ${name}Lens.json`);
+      if (own.some((entry) => !merged.includes(entry) && !JSON.parse(entry).type.match(/^(constructor|fallback|receive)$/))) {
+        fail(`${path} is missing an entry of ${name}.json`);
+      }
     }
     files.set(`abis/${name}.ts`, abiModule(name, JSON.parse(text), `${REPOSITORY}/blob/${source}/${path}`));
     exported.push(name);
@@ -328,9 +367,24 @@ function build(args) {
     if (git(works, "status", "--porcelain", "--", GATE_SOURCE).trim() !== "") fail(`${GATE_SOURCE} is modified`);
     if (git(works, "rev-parse", "HEAD").trim() !== ref) fail("the checkout is not at --ref, so out/ is not its build");
     const artifact = join(works, GATE_ARTIFACT);
-    if (!existsSync(artifact)) fail(`${GATE_ARTIFACT} is missing: run forge build in the checkout`);
-    const abi = JSON.parse(readFileSync(artifact, "utf8")).abi;
-    files.set("abis/SepoliaOpenGate.ts", abiModule("SepoliaOpenGate", abi, `Foundry build of ${REPOSITORY}/blob/${ref}/${GATE_SOURCE}`));
+    const gateFile = "abis/SepoliaOpenGate.ts";
+    if (args.committedGateAbi) {
+      // For a checkout without a Foundry build (CI): the gate's ABI is taken as committed and
+      // is the one thing this run does not verify. Everything else is.
+      const committed = join(OUT, gateFile);
+      if (!existsSync(committed)) fail(`${gateFile} is not committed`);
+      files.set(gateFile, readFileSync(committed, "utf8").replace(/\r\n/g, "\n"));
+    } else {
+      if (!existsSync(artifact)) fail(`${GATE_ARTIFACT} is missing: run forge build in the checkout`);
+      const built = JSON.parse(readFileSync(artifact, "utf8"));
+      // The compiler records the keccak256 of each source it compiled. It must be the source
+      // at --ref, or the build output is stale and its ABI may be another version's.
+      const compiled = built.metadata?.sources?.[GATE_SOURCE]?.keccak256;
+      const atRef = keccak256(toBytes(show(works, ref, GATE_SOURCE)));
+      const atRefCrlf = keccak256(toBytes(show(works, ref, GATE_SOURCE).replace(/\r?\n/g, "\r\n")));
+      if (compiled !== atRef && compiled !== atRefCrlf) fail(`${GATE_ARTIFACT} was not built from ${GATE_SOURCE} at ${ref}: run forge build`);
+      files.set(gateFile, abiModule("SepoliaOpenGate", built.abi, `Foundry build of ${REPOSITORY}/blob/${ref}/${GATE_SOURCE}`));
+    }
     exported.push("SepoliaOpenGate");
     gate = getAddress(found);
   }
@@ -388,8 +442,10 @@ const args = parseArgs(process.argv.slice(2));
 const files = build(args);
 if (args.check) {
   const current = existing(OUT);
-  const differing = [...files].filter(([path, text]) => current.get(path) !== text).map(([path]) => path);
+  const differing = [...files].filter(([path, text]) => (current.get(path) ?? "").replace(/\r\n/g, "\n") !== text).map(([path]) => path);
+  const stale = [...current.keys()].filter((path) => !files.has(path));
   if (differing.length > 0) fail(`src/generated/ is out of date: ${differing.join(", ")}`);
+  if (stale.length > 0) fail(`src/generated/ holds files the generator does not write: ${stale.join(", ")}`);
   console.log(`generate: src/generated/ matches (${files.size} files)`);
 } else {
   rmSync(join(OUT, "abis"), { recursive: true, force: true });

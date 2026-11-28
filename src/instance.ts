@@ -68,8 +68,15 @@ export interface StreamGovernance {
 export interface StreamProtocol {
   /** The module slots: each one's name, the kind of contract that has it, and what it is for. */
   readonly slots: readonly { readonly name: string; readonly on: "token" | "directory"; readonly what: string }[];
-  /** The EIP-712 domain version of every signing contract. */
-  readonly domainVersion: string;
+  /** The EIP-712 domain version of each signing contract, as each one passes it to its own domain. */
+  readonly domainVersions: {
+    readonly packageRegistry: string;
+    readonly curationVerifier: string;
+    readonly accounts: string;
+    readonly workRules: string;
+    readonly splitLedger: string;
+    readonly statementLog: string;
+  };
   /** The EIP-712 domain name of each signing contract. */
   readonly domainNames: {
     readonly packageRegistry: string;
