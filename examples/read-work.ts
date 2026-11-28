@@ -13,6 +13,7 @@
 import { createPublicClient, formatEther, http } from "viem";
 import { sepolia } from "viem/chains";
 
+import { SAMPLE_TOKEN_ID } from "./sample.js";
 import {
   DENOMINATOR,
   ITEM_KIND,
@@ -31,7 +32,7 @@ import {
 } from "../src/index.js";
 
 const instance: StreamInstance = sepoliaR10;
-const tokenId = BigInt(process.argv[2] ?? "1");
+const tokenId = process.argv[2] ? BigInt(process.argv[2]) : SAMPLE_TOKEN_ID;
 const rpcUrl = process.env["SEPOLIA_RPC_URL"] ?? "https://ethereum-sepolia-rpc.publicnode.com";
 
 const client = createPublicClient({ chain: sepolia, transport: http(rpcUrl), batch: { multicall: true } });

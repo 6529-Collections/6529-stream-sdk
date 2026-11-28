@@ -52,6 +52,7 @@ import {
   statementSubjectKey,
   workStateHash,
 } from "../../src/index.js";
+import { SAMPLE_TOKEN_ID } from "../../examples/sample.js";
 
 /**
  * Read-only checks against the deployed Sepolia r10 contracts: each digest this library
@@ -223,12 +224,12 @@ describe("digests against r10's own view functions", () => {
 });
 
 /**
- * The work the checks below read. r10's own flows minted token 1, whose primary file was
+ * The work the checks below read: `SAMPLE_TOKEN_ID` of examples/sample.ts. r10's own flows minted token 1, whose primary file was
  * registered but never stored and has no locator, so its bytes cannot be fetched; the checks
  * hold for a work whose file can be fetched too. `STREAM_LIVE_TOKEN` names another token.
  */
 describe("a real work on r10", () => {
-  const tokenId = BigInt(process.env["STREAM_LIVE_TOKEN"] ?? "1");
+  const tokenId = process.env["STREAM_LIVE_TOKEN"] ? BigInt(process.env["STREAM_LIVE_TOKEN"]) : SAMPLE_TOKEN_ID;
   const ref = { tokenId };
 
   it("its item is found and hashes to what the token stores", async () => {

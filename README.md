@@ -49,7 +49,7 @@ const client = createPublicClient({
   batch: { multicall: true },
 });
 
-const page = await readWorkPage(client, sepoliaR10, { tokenId: 1n });
+const page = await readWorkPage(client, sepoliaR10, { tokenId: 1n }); // the sample work: examples/sample.ts
 
 console.log(page.record.parsed?.name, "by artist", page.work.artistId);
 console.log("first sale:", page.work.firstSale, "| checks:", page.checks);
