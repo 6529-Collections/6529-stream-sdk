@@ -61,7 +61,9 @@ export async function scanEvents<const TEvent extends AbiEvent>(
   options: LogScanOptions = {}
 ): Promise<GetLogsReturnType<TEvent, [TEvent], true>> {
   const window = options.blockWindow ?? 40_000n;
-  const last = options.toBlock ?? (await getBlockNumber(client));
+  // Asked fresh: viem remembers the block number for a few seconds, and a scan right after a
+  // transaction must see that transaction's block.
+  const last = options.toBlock ?? (await getBlockNumber(client, { cacheTime: 0 }));
   const logs: GetLogsReturnType<TEvent, [TEvent], true> = [];
   for (let from = options.fromBlock ?? instance.startBlock; from <= last; from += window) {
     const to = from + window - 1n > last ? last : from + window - 1n;

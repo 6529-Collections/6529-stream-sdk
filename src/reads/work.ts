@@ -483,3 +483,14 @@ export async function readCollections(
     minted: collection.minted,
   }));
 }
+
+/**
+ * The file ID of the CC0 1.0 legal text this instance stores: the `textFileId` of a CC0
+ * license (`cc0License`).
+ *
+ * Contract: [`StreamWorkFacts6529.cc0TextFileId`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamWorkFacts6529.sol).
+ */
+export async function readCc0TextFileId(client: Client, instance: StreamInstance): Promise<Hex> {
+  await assertInstanceChain(client, instance);
+  return readContract(client, { address: instance.addresses.workFacts, abi: streamWorkFacts6529Abi, functionName: "cc0TextFileId" });
+}

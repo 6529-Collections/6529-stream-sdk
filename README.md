@@ -1,35 +1,233 @@
 # 6529 Stream SDK
 
 The reference TypeScript library for 6529 Stream: how to read a work, show it, verify it and use
-the contracts.
+the contracts. It is built on [viem](https://viem.sh) and has no React, no Next.js and no
+website code in it.
 
-> **Status: starting, pre-audit.** This repository was opened on 28 November 2026 and has no
-> released code yet. The contracts it targets are pre-audit and run on the Sepolia test network
-> only. Nothing here claims an audit, production readiness or correctness.
+> **Status: first release, pre-audit, test network only.** The contracts this library targets
+> are pre-audit and run on the Sepolia test network. The library has not been audited either.
+> Nothing here claims an audit, production readiness or correctness. It refuses to run against
+> a chain that is not a test network. It is not published to npm yet.
 
 ## What this is for
 
 The 6529 Stream contracts live in
 [6529-Collections/6529-works](https://github.com/6529-Collections/6529-works). A contract is only
 as useful as how easily others can show and use its works correctly, so the code that does that
-is published here, on its own, with no website code in it. The 6529.io pages are one consumer of
-this library, the same as a marketplace, a wallet or your own site would be.
+is published here, on its own. The 6529.io pages are one consumer of this library, the same as a
+marketplace, a wallet or your own site would be.
 
 It is also here to be reviewed. A wrong hash or a wrong signature in a frontend can hurt a user
-as surely as a fault in a contract.
+as surely as a fault in a contract. Every exported function names the contract function it
+calls or the rule it implements, with a link to the source.
 
-## What it will contain
+## Try it
 
-| Part | What it does |
+```sh
+git clone https://github.com/6529-Collections/6529-stream-sdk
+cd 6529-stream-sdk
+npm install
+npm run example:read-work
+```
+
+[`examples/read-work.ts`](examples/read-work.ts) reads one work from the Sepolia r9 instance,
+with no wallet and no transaction: its facts, the item it was minted from, its files (fetched
+and verified), its sale and its edition sale. Pass a token ID to read another work, and set
+`SEPOLIA_RPC_URL` to use your own RPC.
+
+In your own code:
+
+```ts
+import { createPublicClient, http } from "viem";
+import { sepolia } from "viem/chains";
+import { fetchWorkFile, readWork, readWorkItem, sepoliaR9 } from "@6529-collections/stream-sdk";
+
+const client = createPublicClient({ chain: sepolia, transport: http() });
+
+const work = await readWork(client, sepoliaR9, { tokenId: 2n });
+const found = await readWorkItem(client, sepoliaR9, { tokenId: 2n }); // verified against work.itemHash
+const art = await fetchWorkFile(client, sepoliaR9, { tokenId: 2n }); // bytes verified before they are returned
+```
+
+## The parts
+
+### 1. Addresses and ABIs
+
+[`src/generated/`](src/generated) is written by [`scripts/generate.mjs`](scripts/generate.mjs)
+and never typed by hand.
+
+- **Addresses, chain ID and start block** come from an instance's deployment record in
+  6529-works. The first instance is Sepolia r9
+  ([`deployments/11155111/core-1795840548.json`](https://github.com/6529-Collections/6529-works/blob/main/deployments/11155111/core-1795840548.json)),
+  exported as `sepoliaR9`.
+- **ABIs** are the ones of the commit the instance was deployed from (the record's
+  `sourceCommit`), each checked against the SHA-256 in that commit's `abi/manifest.json`.
+- **The chain guard.** Every read and every action first checks that the client is on the
+  instance's chain (`assertInstanceChain`). A wallet is asked every time, because a browser
+  wallet can switch network between two steps. An instance that is not on a test network is
+  refused outright.
+
+r9 has a test-only **open gate** (`sepoliaR9.openGate`, the `SepoliaOpenGate` contract). With
+the gate open nothing is curated: every package anyone submits is approved. It exists so that
+anyone can try the curated flow on Sepolia. It is not part of the protocol.
+
+To generate again, from a 6529-works checkout that has been built with `forge build`:
+
+```sh
+npm run generate -- --works ../6529-works --name sepolia-r9 \
+  --record deployments/11155111/core-1795840548.json \
+  --flows deployments/11155111/flows/r9.json
+```
+
+Add `--check` to compare without writing.
+
+### 2. Hashing and signing
+
+One implementation of every hash and every signed message the contracts check.
+
+| Function | What it is | Contract |
+| --- | --- | --- |
+| `itemHash`, `mediaHash`, `licenseKey` | An item's identity, the hash of its media list, a license's key | `WorksHashing` |
+| `itemLeaf`, `packageTree`, `isPackageItem` | The package root every party signs, and each item's proof | `WorksHashing.leaf`, `isItem` |
+| `manifestId`, `prepareFile` | A file's ID in the content store, from its chunks | `ContentStore.manifestId` |
+| `saleId`, `statementSubjectKey` | Sale IDs and statement subjects | `EnglishAuction.saleIdOf`, `StatementLog.subjectKey` |
+| `listingSubject`, `independentConsent` | What an Independent Stream consent covers | `IndependentStreamRegistry.listingSubject`, `Core.independentConsent` |
+| `workStateHash` | The state a change to a work is signed for | `WorkRules.workStateHash` |
+| `packageAcceptanceTypedData`, `moveToStreamTypedData` | A party accepts a package; the artist moves an item to Stream | `PackageRegistry` |
+| `packageApprovalTypedData` | A curation signer approves a package | `Eip712CurationVerifier` |
+| `artistRegistrationTypedData`, `consentTypedData`, `identityChangeTypedData`, `replacementAcceptanceTypedData` | Account messages | `Accounts` |
+| `relicenseTypedData`, `royaltyRateChangeTypedData`, `renouncePowersTypedData` | Changes to a work | `WorkRules` |
+| `releaseAuthorizationTypedData` | A payee lets someone relay a vault release | `SplitLedger` |
+| `statementAuthorizationTypedData` | A signed statement | `StatementLog` |
+| `encodeStreamMintRequest`, `encodeIndependentMint`, `encodeCuratedEditionOpen`, `encodeIndependentEditionOpen`, `encodeIndependent721Config`, `encodeIndependentEditionsConfig` | The byte encodings the contracts take as opaque `bytes` | see each function |
+
+Each `...TypedData` function returns typed data for viem's `signTypedData` or `hashTypedData`.
+
+**How they are proven.** [`vectors/SdkVectors.t.sol`](vectors/SdkVectors.t.sol) is a Foundry
+test that runs inside 6529-works on the fully deployed test stack. It prints every hash, digest
+and encoding the Solidity code produces. A signed message becomes a vector only after the real
+contract accepted the signature, or its digest came from the contract's own view function. The
+result is [`test/vectors/solidity.json`](test/vectors/solidity.json), which records the commit
+of 6529-works it came from. [`test/solidity-vectors.test.ts`](test/solidity-vectors.test.ts)
+checks the TypeScript against every value: digests must be equal, and signatures made with the
+vectors' test keys must be equal byte for byte. See [`vectors/README.md`](vectors/README.md).
+
+Two rules the library keeps, and asks of its users:
+
+- **Do not sign a hash an RPC supplied.** Every hash that goes into a signature is computed
+  locally from values the signer can see.
+- **Deadlines come from the chain's clock** (`chainDeadline`), never from the computer's.
+
+### 3. Reads
+
+| Function | What it answers |
 | --- | --- |
-| Addresses and interfaces | Generated from the deployment records of the contracts repository, never typed by hand |
-| Hashing and signing | One implementation of every hash and signed message, tested against vectors produced by the Solidity code |
-| Reading and display | A work's permanent facts, its files (from on-chain storage, Arweave or IPFS) checked against their hashes, and the state of its sale |
-| Actions | Each thing a wallet can do (create, start, bid, settle, claim, release and the rest) as a plain function |
-| Example app | A small app that runs against Sepolia |
+| `readWork` | A work's permanent facts: item hash, artist, collection, kind, seed, owner, royalty, license, record, files, and how its first sale ended |
+| `readWorkItem` | The full item it was minted from (parties, payees and shares, license, sale and edition terms), verified against the item hash the token stores |
+| `readWorkMint` | The mint's facts: content hash, package root, seller vault, the start transaction |
+| `readWorkFiles` | Each file's hash, size, type, whether it is on chain, and its Arweave and IPFS copies |
+| `readSplit`, `readRoyalty` | The seller vault and what each payee can release; a royalty for a price |
+| `readSale`, `readSaleHistory` | The 1/1 auction: state, top bid, end time, minimum bid; its bids and settlement |
+| `readEditionSale`, `readEditionBid`, `readEditionBids` | The edition auction: status, ladder, units per step, end times, result; bids and outcomes |
+| `readArtistId`, `readAccount`, `readIsWallet`, `readClaimable` | Accounts, and the ETH an account can withdraw |
+| `readCollections`, `readGate`, `readPackageStatus`, `readListingPlan` | Collections, the test gate, a package, a listing |
 
-Each function will name the contract function it calls and the rule it implements, so the
-library can be checked against the code.
+The same functions read an artist's own (Independent Stream) contract: pass its address as
+`token`.
+
+### 4. Files
+
+`fetchFile` and `fetchWorkFile` return a file only after its bytes were verified. Nothing
+unverified is ever returned.
+
+1. The file's manifest is read from the content store and proven against the file ID: the
+   chunk hashes, length, encoding, MIME type and SHA-256 must hash to the ID (`readManifest`).
+   An RPC cannot make up a manifest that passes.
+2. From the chain, every chunk must match its keccak256 and the decoded file its SHA-256.
+3. From Arweave or IPFS, the bytes a gateway answers must have the manifest's SHA-256. A
+   gateway that answers anything else is skipped, so gateways need no trust.
+
+`fetchRecord` does the same for a work's descriptive record and parses it. Text in a record or
+a collection name is whatever its author wrote: treat it as untrusted when you display it.
+
+### 5. Actions
+
+Plain functions that take `{ public, wallet }` (two viem clients; they may be the same object)
+and an instance. Each simulates its call first, so a call that would revert is never sent, then
+sends it and waits for the receipt. Steps that are done already send nothing and say so.
+
+| Flow | Functions |
+| --- | --- |
+| Store files | `prepareFile`, `storeFile` |
+| Curated work through the open gate | `createCollection`, `buildItem`, `packageTree`, `registerPackageThroughGate`, `acceptPackage`, `signMove`, `startCuratedSale`, `openRecord`, `openCuratedEditionSale` |
+| Independent Stream | `deployIndependentContract`, `deployIndependentEditions`, `listIndependentContract`, `approveIndependentItem`, `signIndependentConsent`, `startIndependentSale`, `openIndependentEditionSale`, `openRecord` |
+| The 1/1 sale | `bid`, `settleSale`, `claimAuctionCredit`, `claimDelivery`, `restartSale`, `settleOrRefund`, `withdrawBid` |
+| The edition sale | `bidEdition`, `raiseEditionBid`, `settleEditionSale`, `claimEditionBid`, `claimEditionBidFor`, `claimEditionCredit`, `abandonEditionSale` |
+| The vault | `releaseFromVault`, `releaseFromVaultTo` |
+
+A curated work, start to finish:
+
+```ts
+const clients = { public: publicClient, wallet: walletClient };
+
+const media = prepareFile(imageBytes, "image/png");
+const record = prepareFile(new TextEncoder().encode(JSON.stringify({ name: "Meridian" })), "application/json");
+await storeFile(clients, sepoliaR9, media);
+await storeFile(clients, sepoliaR9, record);
+
+const { artistId } = await readArtistId(publicClient, sepoliaR9, artist);
+const { item, media: mediaList } = buildItem({
+  artist,
+  artistId,
+  collectionId,
+  primary: { fileId: media.fileId, sha256: media.sha256 },
+  recordFileId: record.fileId,
+  license: cc0License(await readCc0TextFileId(publicClient, sepoliaR9)),
+});
+
+const tree = packageTree([itemHash(item)]);
+await registerPackageThroughGate(clients, sepoliaR9, tree.root);
+await acceptPackage(clients, sepoliaR9, { packageRoot: tree.root, profile: testProfile(artist) });
+const { tokenId } = await startCuratedSale(clients, sepoliaR9, {
+  packageRoot: tree.root,
+  item,
+  proof: tree.proofOf(itemHash(item)),
+  media: mediaList,
+});
+```
+
+Two things the actions are careful about:
+
+- **"Already minted" compares the item hash.** A token contract mints a content hash once.
+  Finding the same image minted does not mean it is this work: another artist or collection
+  makes another item. `readMintedToken` adopts a token only when its item hash is this item's,
+  and otherwise stops with `CONTENT_ALREADY_MINTED`.
+- **An artist ID is read, never assumed.** A new account's ID is its wallet's address as a
+  number, but a wallet that belongs to an existing account has that account's ID.
+
+## How it is tested
+
+| Command | What it checks | Needs |
+| --- | --- | --- |
+| `npm test` | Every hash, signature and encoding against the Solidity vectors; file verification; the guards | nothing |
+| `npm run test:live` | Each digest against the view functions of the deployed r9 contracts; a real work verifies | a Sepolia RPC |
+| `npm run test:fork` | Every flow above, end to end, on a local fork of r9 with throwaway keys | `anvil` and a Sepolia RPC |
+
+CI runs the typecheck, the lint, `npm test` and the build. The other two need a network and
+are run by hand.
+
+## What is not here yet
+
+- No npm package: use the repository.
+- No example app with a wallet. The example script only reads.
+- Test networks only, and only the r9 instance. Earlier instances can be generated the same way.
+- The curated flow goes through the test gate. On an instance without one, a curation signer
+  signs the approval (`packageApprovalTypedData` is here; the signer's tooling is not).
+- No actions for the network's own calls (relicense, royalty change, statements, identity
+  changes): their signed messages are here and tested, sending them is left to the caller.
+- Files registered with a digest other than SHA-256 are not verified, so they are refused.
+- No indexer. Event reads scan from the instance's start block in windows, which suits a
+  testnet's volumes.
 
 ## Reporting a problem
 

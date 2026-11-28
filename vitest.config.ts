@@ -3,6 +3,7 @@ import { defineConfig } from "vitest/config";
 export default defineConfig({
   test: {
     include: ["test/**/*.test.ts"],
-    exclude: ["test/live/**"],
+    // The live and fork suites need a network; they have their own configs.
+    exclude: ["test/live/**", "test/fork/**"],
   },
 });

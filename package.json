@@ -36,7 +36,8 @@
     "test:live": "vitest run --config vitest.live.config.ts",
     "example:read-work": "tsx examples/read-work.ts",
     "generate": "node scripts/generate.mjs",
-    "vectors": "node scripts/collect-vectors.mjs"
+    "vectors": "node scripts/collect-vectors.mjs",
+    "test:fork": "vitest run --config vitest.fork.config.ts"
   },
   "peerDependencies": {
     "viem": "^2.21.0"
