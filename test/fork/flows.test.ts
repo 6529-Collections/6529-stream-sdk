@@ -20,13 +20,13 @@ import {
   abandonEditionSale,
   acceptPackage,
   approveIndependentItem,
-  bid,
+  placeBid,
   bidEdition,
   buildItem,
   cc0License,
   claimAuctionCredit,
   claimEditionBid,
-  createCollection,
+  createCollectionThroughGate,
   deployIndependentContract,
   deployIndependentEditions,
   fetchRecord,
@@ -46,6 +46,7 @@ import {
   readEditionBids,
   readEditionSale,
   readGate,
+  readListingPlan,
   readMintedToken,
   readPackageStatus,
   readSale,
@@ -64,10 +65,10 @@ import {
   startCuratedSale,
   startIndependentSale,
   storeFile,
-  testProfile,
   type StreamClients,
   type StreamInstance,
 } from "../../src/index.js";
+import { testProfile } from "../../src/testing.js";
 
 /**
  * Every action of the library, run in order against a local anvil fork of Sepolia r9: the
@@ -146,7 +147,7 @@ describe("the curated flow through the open gate", () => {
     expect(await readGate(publicClient, instance, artist.address)).toEqual({ collections: true, packages: true });
 
     // A collection, the files, and a package of two items (so the proofs are not empty).
-    const { collectionId } = await createCollection(artist, instance, { name: "SDK Fork Test", metadataHash: keccak256(toBytes("metadata")) });
+    const { collectionId } = await createCollectionThroughGate(artist, instance, { name: "SDK Fork Test", metadataHash: keccak256(toBytes("metadata")) });
     const { artistId, exists } = await readArtistId(publicClient, instance, artist.address);
     expect(exists).toBe(false);
     const license = cc0License(await readCc0TextFileId(publicClient, instance));
@@ -220,7 +221,7 @@ describe("the curated flow through the open gate", () => {
     expect(work.record).toMatchObject({ opened: true, onChainComplete: true });
     expect(work.firstSale).toBe("none");
     const page = await readWorkPage(publicClient, instance, ref, { fetchFiles: "all" });
-    expect(page.checks).toEqual({ itemMatchesToken: true, contentMatchesPrimaryFile: true, splitMatchesMint: true, filesVerified: true });
+    expect(page.checks).toEqual({ itemMatchesToken: true, contentMatchesPrimaryFile: true, filesMatchItem: true, splitMatchesMint: true, filesVerified: true });
     expect(page.item).toEqual(master.item);
     expect(page.record.json).toMatchObject({ name: "One" });
     expect(page.sale.state).toBe("active");
@@ -238,11 +239,11 @@ describe("the curated flow through the open gate", () => {
     // Two bids on the 1/1; the first bidder is credited when outbid.
     const opening = (await readSale(publicClient, instance, ref)).minimumBid;
     if (opening === null) throw new Error("the sale takes bids");
-    await expect(bid(first, instance, { ...ref, amount: opening - 1n })).rejects.toMatchObject({ code: "INVALID_INPUT" });
-    await bid(first, instance, { ...ref, amount: opening });
+    await expect(placeBid(first, instance, { ...ref, amount: opening - 1n })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await placeBid(first, instance, { ...ref, amount: opening });
     const next = (await readSale(publicClient, instance, ref)).minimumBid ?? 0n;
     expect(next).toBeGreaterThan(opening);
-    await bid(second, instance, { ...ref, amount: next });
+    await placeBid(second, instance, { ...ref, amount: next });
     expect((await readClaimable(publicClient, instance, first.address)).englishAuction).toBe(opening);
     expect((await claimAuctionCredit(first, instance)).amount).toBe(opening);
 
@@ -301,11 +302,12 @@ describe("the Independent flow", () => {
 
     // The artist's own pair of contracts, listed.
     const { token } = await deployIndependentContract(artist, instance, { name: "SDK Fork Studio", symbol: "SDKF" });
-    await expect(listIndependentContract(artist, instance, { token })).rejects.toMatchObject({ code: "INVALID_INPUT" });
-    expect(await listIndependentContract(artist, instance, { token, profile })).not.toBeNull();
-    expect(await listIndependentContract(artist, instance, { token })).toBeNull();
+    const { feeShare } = await readListingPlan(publicClient, instance, token);
+    await expect(listIndependentContract(artist, instance, { expectedFeeShare: feeShare, token })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    expect(await listIndependentContract(artist, instance, { expectedFeeShare: feeShare, token, profile })).not.toBeNull();
+    expect(await listIndependentContract(artist, instance, { expectedFeeShare: feeShare, token })).toBeNull();
     const { token: editions } = await deployIndependentEditions(artist, instance, { name: "SDK Fork Studio Editions", symbol: "SDKFE", master: token });
-    expect(await listIndependentContract(artist, instance, { token: editions })).not.toBeNull();
+    expect(await listIndependentContract(artist, instance, { expectedFeeShare: feeShare, token: editions })).not.toBeNull();
     const { artistId, exists } = await readArtistId(publicClient, instance, artist.address);
     expect(exists).toBe(true);
 

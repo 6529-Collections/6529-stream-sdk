@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Address, Client, Hex } from "viem";
 
-import { DENOMINATOR, FILE_ROLE, ITEM_KIND } from "../constants.js";
-import { fetchFile, fetchRecord, type FetchFileOptions, type FileSource } from "../files/fetch.js";
+import { CC0_LICENSE_KEY, FILE_ROLE, ITEM_KIND } from "../constants.js";
+import { displayAdvice, type DisplayAdvice } from "../display.js";
+import { fetchFile, type FetchFileOptions, type FileSource } from "../files/fetch.js";
+import { mediaHash } from "../hashing/items.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import type { PackageItem } from "../types.js";
 import type { LogScanOptions } from "./chain.js";
 import { readEditionSale, type EditionSale } from "./editionSale.js";
+import { parseRecord, readEdition, readTokenMetadata, type Edition, type TokenMetadata, type WorkRecord } from "./metadata.js";
 import { readSale, readSaleHistory, type Sale, type SaleHistory } from "./sale.js";
+import { readRoyaltyVault, type RoyaltyVault } from "./vault.js";
 import { readSplit, readWork, readWorkFiles, readWorkItem, readWorkMint, type Split, type Work, type WorkFile, type WorkMint } from "./work.js";
 
 /** Whether a file's bytes were fetched and checked. */
@@ -24,6 +28,8 @@ export interface WorkPageFile extends WorkFile {
   readonly check: FileCheck;
   /** The decoded media, present only with `check.status === "verified"`. */
   readonly bytes: Uint8Array | null;
+  /** How to show a file of this type without giving it power over the page (`displayAdvice`). */
+  readonly display: DisplayAdvice;
 }
 
 /** Where a fact on the page comes from: the contract, its address on this instance, and the function or event. */
@@ -33,7 +39,11 @@ export interface FactSource {
   readonly reads: string;
 }
 
-/** Everything a page about one work shows, each part read from the chain and checked. */
+/**
+ * What a page about one work shows, each part read from the chain and checked against the
+ * hashes the token contract stores. See "What verified means" in the README: the checks are
+ * relative to what your RPC reports the chain to hold.
+ */
 export interface WorkPage {
   /** The work's permanent facts and its record. */
   readonly work: Work;
@@ -45,50 +55,78 @@ export interface WorkPage {
   readonly item: PackageItem | null;
   /** The mint: content hash, package root, seller vault, the transaction that started the first sale. */
   readonly mint: WorkMint | null;
-  /** The work's files, primary first, each with its verification result. */
+  /** The work's files, primary first, each with its verification result and display advice. */
   readonly files: readonly WorkPageFile[];
   /**
-   * The descriptive record: its file ID, the parsed JSON once fetched and verified, and whether
-   * the artist can still replace it. The JSON is the artist's own text: escape it for display.
+   * The descriptive record: its file ID, the JSON once fetched and verified, its known keys
+   * (`parsed`), and whether the artist can still replace it. The text is the artist's own:
+   * escape it for display.
    */
   readonly record: {
     readonly fileId: Hex | null;
     readonly json: unknown;
+    readonly parsed: WorkRecord | null;
     readonly check: FileCheck;
     readonly finalized: boolean;
   };
+  /**
+   * The metadata the token contract serves to marketplaces and wallets (`tokenURI`), for
+   * comparing with what this page shows. It is the renderer's output and is not verified here.
+   */
+  readonly metadata: TokenMetadata | null;
   /** The license now, whether it can still change, and the license the item was approved with. */
   readonly license: {
     readonly spdxId: string;
     readonly textFileId: Hex;
     readonly key: Hex;
+    /** The contract's own lock flag: set when the artist gave up relicensing. */
     readonly locked: boolean;
+    /**
+     * Whether the license can ever change again. False for CC0 (the contract never lets a work
+     * leave CC0, although it does not set the lock flag for it) and for a locked license.
+     */
+    readonly canChange: boolean;
     readonly atMint: { readonly spdxId: string; readonly textFileId: Hex } | null;
   } | null;
-  /** The royalty on later sales. */
+  /** The royalty on later sales, and the vault it is paid to. */
   readonly royalty: { readonly receiver: Address; readonly rate: number; readonly percent: number; readonly locked: boolean };
+  /** The royalty vault: royalties are split there between the network and the seller vault. */
+  readonly royaltyVault: RoyaltyVault | null;
   /** The seller vault and each payee's share and balance; null without the item. */
   readonly split: Split | null;
   /** Who is credited: the item's parties, in order, the lead artist first. */
   readonly parties: readonly { readonly account: Address; readonly role: number; readonly lead: boolean }[];
-  /** The 1/1's first sale: how it ended, its state now, its bids and settlement. */
+  /** The 1/1's first sale: its state now, its bids and settlement. */
   readonly sale: Sale;
   readonly saleHistory: SaleHistory;
-  /** The edition sale of an edition master; null for an original, or with no editions contract. */
+  /** An edition master's edition sale and the edition itself (copies minted, cap); null for an original. */
   readonly editionSale: EditionSale | null;
-  /** What was checked, and whether it held. A false value means the page should not present that part as fact. */
+  readonly edition: Edition | null;
+  /**
+   * What was checked. `true`: checked and it held. `false`: checked and it FAILED: do not
+   * present that part as fact. `null`: not checked (the data was not available or not fetched).
+   */
   readonly checks: {
-    /** The item found hashes to the item hash the token stores. */
-    readonly itemMatchesToken: boolean;
+    /** The item found hashes to the item hash the token stores. Null when no item was found. */
+    readonly itemMatchesToken: boolean | null;
     /** The item's content hash is the primary file's SHA-256. */
     readonly contentMatchesPrimaryFile: boolean | null;
+    /** The files the record lists, with their hashes, are the media list the item commits to. */
+    readonly filesMatchItem: boolean | null;
     /** The seller vault derived from the item's payees is the one the mint recorded. */
     readonly splitMatchesMint: boolean | null;
-    /** Every file that was fetched verified. */
-    readonly filesVerified: boolean;
+    /**
+     * Every listed file and the record were fetched and verified. `false` if any failed;
+     * `null` if some were not fetched (see `fetchFiles`) or the record is not open.
+     */
+    readonly filesVerified: boolean | null;
   };
+  /** How many files (the record included) were fetched and verified, and how many there are. */
+  readonly filesFetched: { readonly verified: number; readonly total: number };
   /** For each part of the page, the contract and the function or event it was read from. */
-  readonly sources: Readonly<Record<"work" | "record" | "artist" | "item" | "mint" | "files" | "locators" | "split" | "sale" | "saleHistory" | "editionSale", FactSource>>;
+  readonly sources: Readonly<
+    Record<"work" | "record" | "artist" | "item" | "mint" | "files" | "locators" | "metadata" | "split" | "royaltyVault" | "sale" | "saleHistory" | "editionSale" | "edition", FactSource>
+  >;
 }
 
 export interface WorkPageOptions extends FetchFileOptions, LogScanOptions {
@@ -96,7 +134,12 @@ export interface WorkPageOptions extends FetchFileOptions, LogScanOptions {
   readonly fetchFiles?: "primary" | "all" | "none";
   /** Whether to fetch and parse the descriptive record. Default: true. */
   readonly fetchRecord?: boolean;
+  /** A holder whose edition balance to include. */
+  readonly holder?: Address;
 }
+
+/** A record is at most this large: the contracts' own limit (`Limits.MAX_RECORD_BYTES`). */
+const MAX_RECORD_BYTES = 12_288;
 
 function reasonOf(error: unknown): readonly string[] {
   const attempts = (error as { attempts?: unknown }).attempts;
@@ -105,18 +148,24 @@ function reasonOf(error: unknown): readonly string[] {
 }
 
 /**
- * Everything a page about one work needs, in one call, each part verified:
+ * What a page about one work shows, in one call:
  *
  * - the work's facts, record, license and royalty (`readWork`);
  * - the item it was minted from, proven against the item hash the token stores (`readWorkItem`);
- * - its files, fetched and checked byte for byte (`fetchFile`), with the result per file;
+ * - its files, fetched and checked byte for byte (`fetchFile`), with the result and display
+ *   advice per file, and the file list itself checked against the item's `mediaHash`;
  * - its descriptive record, fetched, verified and parsed;
- * - the seller vault and its payees (`readSplit`), checked against the vault the mint recorded;
- * - the 1/1 sale and its history, and the edition sale.
+ * - the metadata marketplaces see (`readTokenMetadata`), for comparison;
+ * - the seller vault and its payees (`readSplit`), checked against the vault the mint
+ *   recorded, and the royalty vault (`readRoyaltyVault`);
+ * - the 1/1 sale and its history, the edition sale and the edition.
  *
  * A file that cannot be fetched or does not verify does not fail the call: it comes back with
- * `check.status === "unavailable"` and no bytes, so the page can say so. `sources` names the
- * contract and function behind each part, for a page that shows where its facts come from.
+ * `check.status === "unavailable"` and no bytes, so the page can say so. `checks` says what
+ * was verified, what failed and what was not checked; `sources` names the contract and
+ * function behind each part. Not included: the works of the same artist or collection
+ * (`readWorks`), statements about the work (`readStatements`), and artist names (the chain
+ * holds profile IDs, not names).
  *
  * Contract: see `sources` in the result, and each read function named above.
  *
@@ -131,27 +180,29 @@ export async function readWorkPage(
   await assertInstanceChain(client, instance);
   const token = ref.token ?? instance.addresses.stream;
   const at = { token, tokenId: ref.tokenId };
-  const [work, found, mint, listed, sale, saleHistory] = await Promise.all([
+  const [work, found, mint, listed, sale, saleHistory, metadata] = await Promise.all([
     readWork(client, instance, at),
     readWorkItem(client, instance, at, options),
     readWorkMint(client, instance, at, options),
     readWorkFiles(client, instance, at),
     readSale(client, instance, at),
     readSaleHistory(client, instance, at, options),
+    readTokenMetadata(client, instance, at),
   ]);
   const item = found?.item ?? null;
 
   const want = options.fetchFiles ?? "primary";
   const files = await Promise.all(
     listed.map(async (file): Promise<WorkPageFile> => {
+      const display = displayAdvice(file.mimeType);
       if (want === "none" || (want === "primary" && file.role !== FILE_ROLE.PRIMARY)) {
-        return { ...file, check: { status: "notFetched" }, bytes: null };
+        return { ...file, check: { status: "notFetched" }, bytes: null, display };
       }
       try {
         const fetched = await fetchFile(client, instance, file.fileId, { ...options, locators: options.locators ?? file.locators });
-        return { ...file, check: { status: "verified", source: fetched.source, locator: fetched.locator }, bytes: fetched.bytes };
+        return { ...file, check: { status: "verified", source: fetched.source, locator: fetched.locator }, bytes: fetched.bytes, display };
       } catch (error) {
-        return { ...file, check: { status: "unavailable", attempts: reasonOf(error) }, bytes: null };
+        return { ...file, check: { status: "unavailable", attempts: reasonOf(error) }, bytes: null, display };
       }
     })
   );
@@ -160,20 +211,29 @@ export async function readWorkPage(
   let recordCheck: FileCheck = { status: "notFetched" };
   if (work.record.opened && options.fetchRecord !== false) {
     try {
-      recordJson = await fetchRecord(client, instance, work.record.recordFileId, options);
-      recordCheck = { status: "verified", source: "onchain", locator: null };
+      // The record is read from the chain: a work's off-chain copies are copies of its media files.
+      const fetched = await fetchFile(client, instance, work.record.recordFileId, { ...options, locators: [], maxBytes: Math.min(options.maxBytes ?? MAX_RECORD_BYTES, MAX_RECORD_BYTES) });
+      recordJson = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(fetched.bytes)) as unknown;
+      recordCheck = { status: "verified", source: fetched.source, locator: fetched.locator };
     } catch (error) {
       recordCheck = { status: "unavailable", attempts: reasonOf(error) };
     }
   }
 
-  const [split, editionSale] = await Promise.all([
+  const master = work.kind === ITEM_KIND.EDITION_MASTER;
+  const [split, editionSale, royaltyVault] = await Promise.all([
     item ? readSplit(client, instance, item.payees) : null,
-    work.kind === ITEM_KIND.EDITION_MASTER ? readEditionSale(client, instance, at) : null,
+    master ? readEditionSale(client, instance, at) : null,
+    readRoyaltyVault(client, instance, at, options).catch(() => null),
   ]);
+  const edition = editionSale ? await readEdition(client, instance, { editions: editionSale.editions, editionId: ref.tokenId, ...(options.holder ? { holder: options.holder } : {}) }) : null;
 
   const primary = listed.find((file) => file.role === FILE_ROLE.PRIMARY);
+  const checksOfFiles = [...files.map((file) => file.check.status), ...(work.record.opened ? [recordCheck.status] : [])];
+  const filesVerified =
+    checksOfFiles.includes("unavailable") ? false : checksOfFiles.length > 0 && checksOfFiles.every((status) => status === "verified") ? true : null;
   const a = instance.addresses;
+  const tokenContract = work.curated ? "Stream6529" : "IndependentStream6529";
   return {
     work,
     item,
@@ -182,31 +242,44 @@ export async function readWorkPage(
     record: {
       fileId: work.record.opened ? work.record.recordFileId : null,
       json: recordJson,
+      parsed: recordCheck.status === "verified" ? parseRecord(recordJson) : null,
       check: recordCheck,
       finalized: work.record.finalized,
     },
+    metadata,
     license: work.license
       ? {
           ...work.license,
           locked: work.record.licenseLocked,
+          canChange: !work.record.licenseLocked && work.license.key !== CC0_LICENSE_KEY,
           atMint: item ? { spdxId: item.license.spdxId, textFileId: item.license.textFileId } : null,
         }
       : null,
-    royalty: { ...work.royalty, percent: (work.royalty.rate / DENOMINATOR) * 100 },
+    royalty: { ...work.royalty, percent: work.royalty.rate / 1_000 },
+    royaltyVault,
     split,
     parties: (item?.parties ?? []).map((party, index) => ({ account: party.account, role: party.role, lead: index === 0 })),
     sale,
     saleHistory,
     editionSale,
+    edition,
     checks: {
       // readWorkItem returns an item only when it hashes to the stored item hash.
-      itemMatchesToken: item !== null,
+      itemMatchesToken: item ? true : null,
       contentMatchesPrimaryFile: item && primary ? item.contentHash.toLowerCase() === primary.sha256.toLowerCase() : null,
+      filesMatchItem:
+        item && listed.length > 0
+          ? mediaHash(
+              instance.protocol,
+              listed.map((file) => ({ fileId: file.fileId, sha256Hash: file.sha256, role: file.role }))
+            ) === item.mediaHash
+          : null,
       splitMatchesMint: split && mint ? split.wallet.toLowerCase() === mint.seller.toLowerCase() : null,
-      filesVerified: files.every((file) => file.check.status !== "unavailable") && recordCheck.status !== "unavailable",
+      filesVerified,
     },
+    filesFetched: { verified: checksOfFiles.filter((status) => status === "verified").length, total: files.length + (work.record.opened ? 1 : 0) },
     sources: {
-      work: { contract: work.curated ? "Stream6529" : "IndependentStream6529", address: token, reads: "workOf, ownerOf, collectionOf" },
+      work: { contract: tokenContract, address: token, reads: "workOf, ownerOf, collectionOf" },
       record: { contract: "StreamWorkFacts6529", address: a.workFacts, reads: "factsOf" },
       artist: { contract: "Accounts", address: a.accounts, reads: "artist" },
       item: {
@@ -214,16 +287,23 @@ export async function readWorkPage(
         address: found?.source === "startTransaction" ? a.englishAuction : a.workFacts,
         reads: found?.source === "startTransaction" ? "calldata of the start transaction, checked against workOf().itemHash" : "event RecordOpened, checked against workOf().itemHash",
       },
-      mint: { contract: work.curated ? "Stream6529" : "IndependentStream6529", address: token, reads: "event WorkMinted, tokenOfContent" },
+      mint: { contract: tokenContract, address: token, reads: "event WorkMinted, tokenOfContent" },
       files: { contract: "ContentStore", address: a.contentStore, reads: "fileInfo, chunkHash, isComplete, readChunk" },
       locators: { contract: "WorkDelivery", address: a.workDelivery, reads: "locators" },
+      metadata: { contract: tokenContract, address: token, reads: "tokenURI (answered by the Renderer)" },
       split: { contract: "SplitLedger", address: a.splitLedger, reads: "walletFor, releasable, released" },
+      royaltyVault: { contract: "SplitLedger", address: a.splitLedger, reads: "event WalletCreated, walletFor, releasable, released, isWallet" },
       sale: { contract: "EnglishAuction", address: a.englishAuction, reads: "auction, auctionClock, minimumBid, pendingDelivery, refusableAt, config, paused" },
       saleHistory: { contract: "EnglishAuction", address: a.englishAuction, reads: "events SaleStarted, BidPlaced, SaleSettled" },
       editionSale: {
         contract: work.curated ? "UniformEditionAuction" : "IndependentEditionAuction",
         address: editionSale?.auction ?? (work.curated ? a.editionAuction : a.independentEditionAuction),
         reads: "auction, endTimes, clearing, ladder, stepTotals, abandonable, paused",
+      },
+      edition: {
+        contract: work.curated ? "StreamEditions6529" : "IndependentStreamEditions6529",
+        address: editionSale?.editions ?? a.streamEditions,
+        reads: "editionOf, uri, balanceOf",
       },
     },
   };

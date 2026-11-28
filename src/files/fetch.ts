@@ -51,6 +51,22 @@ const DEFAULT_GATEWAYS = {
   ipfs: ["https://ipfs.io", "https://dweb.link"],
 } as const;
 
+/** At most this many RPC calls run at once for one file, so a large file does not flood a public RPC. */
+const RPC_CONCURRENCY = 8;
+
+/** Runs `task` over `items`, at most `limit` at a time, keeping the order of the results. */
+async function mapLimit<T, R>(items: readonly T[], limit: number, task: (item: T, index: number) => Promise<R>): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    for (let index = next++; index < items.length; index = next++) {
+      results[index] = await task(items[index] as T, index);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return results;
+}
+
 /** `ContentStore.MAX_CHUNKS`: the most chunks one file has. */
 const MAX_CHUNKS = 4_096n;
 
@@ -60,8 +76,10 @@ const IPFS_URI = /^ipfs:\/\/(baf(?:krei|ybei)[a-z2-7]{52})$/;
 
 /**
  * A file's manifest, read from the content store and proven against the file ID: the chunk
- * hashes, length, encoding, MIME type and SHA-256 must hash to `fileId`. An RPC cannot make
- * up a manifest that passes, so everything `fetchFile` checks rests on the file ID alone.
+ * hashes, length, encoding, MIME type and SHA-256 must hash to `fileId`. No answer can pass
+ * for a manifest that is not this file ID's, so everything `fetchFile` checks rests on the
+ * file ID. Whether that file ID belongs to a given work is another question, answered by
+ * whoever supplied it (for a work: the token contract, through your RPC).
  *
  * Contract: [`ContentStore.fileInfo`, `chunkHash`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol).
  */
@@ -73,10 +91,8 @@ export async function readManifest(client: Client, instance: StreamInstance, fil
   if (info.chunkCount > MAX_CHUNKS || info.length > info.chunkCount * BigInt(CHUNK_SIZE)) {
     throw new StreamSdkError("MISMATCH", `The manifest the RPC answered for ${fileId} is not one the content store can hold.`);
   }
-  const chunkHashes = await Promise.all(
-    Array.from({ length: Number(info.chunkCount) }, (_, index) =>
-      readContract(client, { ...store, functionName: "chunkHash", args: [fileId, BigInt(index)] })
-    )
+  const chunkHashes = await mapLimit(Array.from({ length: Number(info.chunkCount) }, (_, index) => index), RPC_CONCURRENCY, (index) =>
+    readContract(client, { ...store, functionName: "chunkHash", args: [fileId, BigInt(index)] })
   );
   const manifest: ChainManifest = {
     chunkHashes,
@@ -98,8 +114,8 @@ async function fromChain(client: Client, instance: StreamInstance, fileId: Hex, 
     throw new FileVerificationError("the content store does not hold every chunk");
   }
   if (manifest.length > BigInt(maxBytes)) throw new FileVerificationError(`the file is larger than ${maxBytes} bytes`);
-  const chunks = await Promise.all(
-    manifest.chunkHashes.map((_, index) => readContract(client, { ...store, functionName: "readChunk", args: [fileId, BigInt(index)] }))
+  const chunks = await mapLimit(manifest.chunkHashes, RPC_CONCURRENCY, (_, index) =>
+    readContract(client, { ...store, functionName: "readChunk", args: [fileId, BigInt(index)] })
   );
   // A chunk is at most CHUNK_SIZE bytes: 2 + 2 hex characters per byte.
   if (chunks.some((chunk) => chunk.length > 2 + 2 * CHUNK_SIZE)) throw new FileVerificationError("a chunk is longer than the store allows");
@@ -153,7 +169,7 @@ function reason(error: unknown): string {
 }
 
 /**
- * Fetches a file and returns it only after its bytes were verified.
+ * Fetches a file and returns it only after its bytes were verified against its file ID.
  *
  * 1. The manifest is read from the content store and proven against `fileId` (`readManifest`).
  * 2. From the chain: every chunk must match its keccak256 in the manifest, and the decoded
@@ -162,10 +178,11 @@ function reason(error: unknown): string {
  *    be the stored form, checked as in 2). A gateway that answers anything else is skipped.
  *
  * Sources are tried in order until one passes. If none does, a `FileVerificationError` lists
- * what was tried. Unverified bytes are never returned.
+ * what was tried. Bytes that do not match the file ID are never returned. The default
+ * gateways are public services: they see the address of whoever fetches.
  *
  * Contract: [`ContentStore.readChunk`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol);
- * locators from [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/WorkDelivery.sol).
+ * locators from [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/stream/WorkDelivery.sol).
  */
 export async function fetchFile(client: Client, instance: StreamInstance, fileId: Hex, options: FetchFileOptions = {}): Promise<VerifiedFile> {
   const manifest = await readManifest(client, instance, fileId);
@@ -234,7 +251,8 @@ export async function fetchWorkFile(
  * Contract: `factsOf(token, tokenId).recordFileId` in [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamWorkFacts6529.sol).
  */
 export async function fetchRecord(client: Client, instance: StreamInstance, recordFileId: Hex, options: FetchFileOptions = {}): Promise<unknown> {
-  const file = await fetchFile(client, instance, recordFileId, { maxBytes: 1024 * 1024, ...options });
+  // A record is at most 12,288 bytes (`Limits.MAX_RECORD_BYTES`); a caller's larger limit for media does not apply.
+  const file = await fetchFile(client, instance, recordFileId, { ...options, maxBytes: Math.min(options.maxBytes ?? 12_288, 12_288) });
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(file.bytes)) as unknown;
   } catch {

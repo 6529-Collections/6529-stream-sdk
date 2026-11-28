@@ -15,8 +15,16 @@ export interface EditionSaleRef {
   readonly saleId: bigint;
 }
 
-function on(ref: EditionSaleRef) {
+function on(ref: Pick<EditionSaleRef, "auction">) {
   return { address: ref.auction, abi: uniformEditionAuctionAbi } as const;
+}
+
+/** Refuses an auction address that is not one of the instance's two edition auctions: these actions send ETH to it. */
+function assertAuction(instance: StreamInstance, ref: Pick<EditionSaleRef, "auction">): void {
+  const known = [instance.addresses.editionAuction, instance.addresses.independentEditionAuction];
+  if (!known.some((address) => isAddressEqual(address, ref.auction))) {
+    throw new FlowError("INVALID_INPUT", `${ref.auction} is not an edition auction of instance ${instance.name}.`);
+  }
 }
 
 /**
@@ -33,6 +41,7 @@ export async function bidEdition(
   instance: StreamInstance,
   args: EditionSaleRef & { readonly step: number; readonly quantity: number }
 ): Promise<Sent & { bidId: bigint; paid: bigint }> {
+  assertAuction(instance, args);
   if (!Number.isSafeInteger(args.quantity) || args.quantity <= 0) {
     throw new FlowError("INVALID_INPUT", "The quantity is a whole number of at least 1.");
   }
@@ -63,6 +72,7 @@ export async function raiseEditionBid(
   instance: StreamInstance,
   args: EditionSaleRef & { readonly bidId: bigint; readonly newStep: number }
 ): Promise<Sent & { paid: bigint }> {
+  assertAuction(instance, args);
   const current = await readContract(clients.public, { ...on(args), functionName: "bidOf", args: [args.saleId, args.bidId] });
   if (args.newStep <= current.step) throw new FlowError("INVALID_INPUT", "A bid can only be raised to a higher step.");
   const [from, to] = await Promise.all([
@@ -96,6 +106,7 @@ export async function settleEditionSale(
   instance: StreamInstance,
   args: EditionSaleRef & { readonly maxTransactions?: number }
 ): Promise<{ settled: boolean; voided: boolean; transactions: Sent[] }> {
+  assertAuction(instance, args);
   const account = accountOf(clients);
   const transactions: Sent[] = [];
   const state = async () => {
@@ -127,6 +138,7 @@ export async function claimEditionBid(
   instance: StreamInstance,
   args: EditionSaleRef & { readonly bidId: bigint; readonly to?: Address }
 ): Promise<Sent & { unitsWon: bigint; refund: bigint }> {
+  assertAuction(instance, args);
   const sent = await send(clients, instance, {
     ...on(args),
     functionName: "claimBid",
@@ -146,6 +158,7 @@ export async function claimEditionBidFor(
   instance: StreamInstance,
   args: EditionSaleRef & { readonly bidId: bigint }
 ): Promise<Sent & { unitsWon: bigint; refund: bigint }> {
+  assertAuction(instance, args);
   const sent = await send(clients, instance, { ...on(args), functionName: "claimBidFor", args: [args.saleId, args.bidId] });
   return { ...sent, ...claimedOf(sent, args) };
 }
@@ -170,6 +183,7 @@ export async function claimEditionCredit(
   instance: StreamInstance,
   args: Pick<EditionSaleRef, "auction"> & { readonly to?: Address }
 ): Promise<Sent> {
+  assertAuction(instance, args);
   return send(clients, instance, {
     address: args.auction,
     abi: uniformEditionAuctionAbi,
@@ -185,5 +199,6 @@ export async function claimEditionCredit(
  * Contract: [`UniformEditionAuction.abandon`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/UniformEditionAuction.sol).
  */
 export async function abandonEditionSale(clients: StreamClients, instance: StreamInstance, args: EditionSaleRef): Promise<Sent> {
+  assertAuction(instance, args);
   return send(clients, instance, { ...on(args), functionName: "abandon", args: [args.saleId] });
 }

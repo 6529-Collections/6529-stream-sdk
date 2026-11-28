@@ -333,7 +333,7 @@ export interface WorkFile {
  *
  * Contract: [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamWorkFacts6529.sol),
  * [`ContentStore.fileInfo`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol),
- * [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/WorkDelivery.sol).
+ * [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/stream/WorkDelivery.sol).
  */
 export async function readWorkFiles(client: Client, instance: StreamInstance, ref: WorkRef): Promise<WorkFile[]> {
   await assertInstanceChain(client, instance);

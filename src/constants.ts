@@ -3,7 +3,7 @@ import { keccak256, toBytes, zeroAddress, type Address, type Hex } from "viem";
 
 /**
  * Constants of the 6529 Stream contracts. Each one is checked in the tests against the value
- * the Solidity code produces (`test/vectors/solidity.json`).
+ * the Solidity code produces (`test/vectors/<instance>.json`).
  *
  * Source: https://github.com/6529-Collections/6529-stream/tree/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types
  */

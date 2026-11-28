@@ -34,8 +34,14 @@ import {
   packageAcceptanceTypedData,
   packageApprovalTypedData,
   readNetwork,
+  readRoyaltyVault,
+  readSplit,
+  readStatements,
+  readTokenMetadata,
   readWork,
   readWorkItem,
+  readWorks,
+  royaltyPayees,
   readWorkPage,
   releaseAuthorizationTypedData,
   replacementAcceptanceTypedData,
@@ -252,7 +258,7 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
 
   it("readWorkPage gives the whole page, every check holding", async () => {
     const page = await readWorkPage(client, instance, ref, { fetchFiles: "all" });
-    expect(page.checks).toEqual({ itemMatchesToken: true, contentMatchesPrimaryFile: true, splitMatchesMint: true, filesVerified: true });
+    expect(page.checks).toEqual({ itemMatchesToken: true, contentMatchesPrimaryFile: true, filesMatchItem: true, splitMatchesMint: true, filesVerified: true });
     expect(page.files.every((file) => file.check.status === "verified" && file.bytes !== null)).toBe(true);
     expect(page.record.json).toMatchObject({ name: "Meridian" });
     expect(page.work.firstSale).toBe("sold");
@@ -261,6 +267,52 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     expect(page.split?.payees).toHaveLength(1);
     expect(page.parties[0]).toMatchObject({ lead: true });
     expect(page.sources.record.address).toBe(a.workFacts);
+    expect(page.filesFetched).toEqual({ verified: 2, total: 2 });
+    expect(page.files[0]?.display).toMatchObject({ kind: "svg", active: true });
+    expect(page.record.parsed).toMatchObject({ name: "Meridian", year: 2026, artists: ["Stream QA Artist"] });
+    // CC0 is never left, although the contract's lock flag is not set for it.
+    expect(page.license).toMatchObject({ spdxId: "CC0-1.0", locked: false, canChange: false });
+    expect(page.metadata?.json).toMatchObject({ name: "Meridian" });
+    expect(page.edition).toMatchObject({ exists: true, minted: 3, supplySealed: true });
+    expect(page.royaltyVault?.receiver).toBe(page.work.royalty.receiver);
+  });
+
+  it("readWorkPage says 'not checked', not 'verified', when nothing was fetched", async () => {
+    const page = await readWorkPage(client, instance, ref, { fetchFiles: "none", fetchRecord: false });
+    expect(page.checks.filesVerified).toBeNull();
+    expect(page.filesFetched).toEqual({ verified: 0, total: 2 });
+    expect(page.checks.filesMatchItem).toBe(true);
+    const primaryOnly = await readWorkPage(client, instance, ref);
+    expect(primaryOnly.checks.filesVerified).toBe(true);
+  });
+
+  it("the royalty vault is a second vault: the seller vault and the network's fee recipient", async () => {
+    const [vault, work, found] = await Promise.all([readRoyaltyVault(client, instance, ref), readWork(client, instance, ref), readWorkItem(client, instance, ref)]);
+    expect(vault.receiver).toBe(work.royalty.receiver);
+    const seller = (await readSplit(client, instance, found?.item.payees ?? [])).wallet;
+    expect(vault.receiver).not.toBe(seller);
+    expect(vault.sellerShare?.account).toBe(seller);
+    expect(vault.split?.payees.map((payee) => payee.share).sort()).toEqual([25_000, 75_000]);
+    const economics = (await readNetwork(client, instance)).economics.find((entry) => entry.product === "stream");
+    expect(royaltyPayees(seller, economics?.feeRecipient ?? seller, economics?.feeShare ?? 0)).toEqual(
+      vault.split?.payees.map((payee) => ({ artistId: payee.artistId, account: payee.account, share: payee.share }))
+    );
+  });
+
+  it("works can be listed by contract, collection and artist; metadata and statements read", async () => {
+    const all = await readWorks(client, instance);
+    expect(all.length).toBeGreaterThanOrEqual(2);
+    const second = all.find((work) => work.tokenId === 2n);
+    expect(second).toMatchObject({ kind: 1, collectionId: 2n });
+    expect((await readWorks(client, instance, { collectionId: 2n })).every((work) => work.collectionId === 2n)).toBe(true);
+    expect((await readWorks(client, instance, { artistId: second?.artistId ?? 0n })).map((work) => work.tokenId)).toContain(2n);
+    const metadata = await readTokenMetadata(client, instance, ref);
+    expect(metadata?.uri.startsWith("data:application/json")).toBe(true);
+    expect(metadata?.recordStatus).toBeNull();
+    expect(await readTokenMetadata(client, instance, { tokenId: 10n ** 12n })).toBeNull();
+    const statements = await readStatements(client, instance, { token: a.stream, id: 2n });
+    expect(statements.complete).toBe(true);
+    expect(statements.entries).toHaveLength(statements.count);
   });
 
   it("readNetwork: the governance on chain is the genesis table, and the gate holds its two roles", async () => {

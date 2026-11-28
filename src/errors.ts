@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 /** Base class of every error this library throws itself. `code` is stable; the message is for people. */
 export class StreamSdkError extends Error {
-  readonly code: string;
-  constructor(code: string, message: string, options?: ErrorOptions) {
+  readonly code: StreamErrorCode;
+  constructor(code: StreamErrorCode, message: string, options?: ErrorOptions) {
     super(message, options);
     this.name = "StreamSdkError";
     this.code = code;
@@ -51,6 +51,22 @@ export class FlowError extends StreamSdkError {
     this.name = "FlowError";
   }
 }
+
+/** Every `code` an error of this library can carry. */
+export type StreamErrorCode =
+  | FlowErrorCode
+  /** The client is on another chain than the instance. */
+  | "WRONG_CHAIN"
+  /** The instance is not on a test network. */
+  | "UNSUPPORTED_CHAIN"
+  /** The wallet client has no account. */
+  | "NO_ACCOUNT"
+  /** A file's bytes did not match, or no source served it. */
+  | "FILE_NOT_VERIFIED"
+  /** The token was never minted, or the address is not a Stream token contract. */
+  | "NO_SUCH_WORK"
+  /** A transaction was mined but reverted. */
+  | "TRANSACTION_REVERTED";
 
 export type FlowErrorCode =
   /** The instance has no open gate, or the gate no longer holds its roles. */

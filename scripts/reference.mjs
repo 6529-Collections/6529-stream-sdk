@@ -25,7 +25,10 @@ const SECTIONS = [
   ["Signed messages", "Every EIP-712 message the contracts check, as typed data.", ["src/signing/messages.ts"]],
   ["Encodings", "The byte encodings the contracts take as opaque `bytes`.", ["src/encoding.ts"]],
   ["Building an item", "From a draft to the item that is hashed, approved and signed.", ["src/items.ts"]],
-  ["Reads: works", "What the chain says about a work.", ["src/reads/workPage.ts", "src/reads/work.ts"]],
+  ["Reads: works", "What the chain says about a work.", ["src/reads/workPage.ts", "src/reads/work.ts", "src/reads/metadata.ts"]],
+  ["Reads: vaults", "Where sale proceeds and royalties wait.", ["src/reads/vault.ts"]],
+  ["Reads: before creating", "What a creation flow checks before it signs or sends.", ["src/reads/creation.ts"]],
+  ["Display", "Showing a verified file safely.", ["src/display.ts"]],
   ["Reads: sales", "The 1/1 auction and the edition auction.", ["src/reads/sale.ts", "src/reads/editionSale.ts"]],
   ["Reads: accounts", "Artist accounts and credits.", ["src/reads/accounts.ts"]],
   ["Reads: the network", "How the instance is governed.", ["src/reads/network.ts"]],
@@ -46,7 +49,7 @@ const SECTIONS = [
 const NO_CONTRACT = new Set([
   "assertInstanceChain", "splitChunks", "sha256Hex", "chunkData", "artistIdAddress", "signingDomains", "decodeStartCalldata", "cc0License", "testProfile",
   "chainTime", "chainDeadline", "isContractRevert", "orOnRevert", "scanEvents", "decodeStored", "assertDecoded", "verifyStored", "verifyFetched",
-  "concatBytes", "randomSalt", "accountOf", "assertReady", "send", "sign", "startedTokenId", "tokenOfRef",
+  "concatBytes", "randomSalt", "accountOf", "assertReady", "send", "sign", "startedTokenId", "tokenOfRef", "revertName", "gateOf",
 ]);
 
 function fail(message) {

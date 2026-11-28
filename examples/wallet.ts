@@ -24,11 +24,11 @@ import { sepolia } from "viem/chains";
 
 import {
   acceptPackage,
-  bid,
+  placeBid,
   buildItem,
   cc0License,
   claimAuctionCredit,
-  createCollection,
+  createCollectionThroughGate,
   itemHash,
   openCuratedEditionSale,
   openRecord,
@@ -45,9 +45,9 @@ import {
   settleSale,
   startCuratedSale,
   storeFile,
-  testProfile,
   type StreamClients,
 } from "../src/index.js";
+import { testProfile } from "../src/testing.js";
 
 const instance = sepoliaR9;
 const MIME: Record<string, string> = { ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
@@ -119,7 +119,7 @@ async function create(path: string | undefined, name: string | undefined, descri
   }
   await storeFile(clients, instance, media);
   await storeFile(clients, instance, record);
-  const collectionId = newest?.id ?? (await createCollection(clients, instance, { name: "SDK example", metadataHash: keccak256(toBytes("SDK example")) })).collectionId;
+  const collectionId = newest?.id ?? (await createCollectionThroughGate(clients, instance, { name: "SDK example", metadataHash: keccak256(toBytes("SDK example")) })).collectionId;
   const { item, media: mediaList } = buildItem(instance.protocol, {
     artist: account.address,
     artistId,
@@ -142,13 +142,13 @@ async function create(path: string | undefined, name: string | undefined, descri
   console.log(`sale ends   ${new Date(Number(sale.endTime) * 1000).toISOString()}; opening bid ${formatEther(sale.minimumBid ?? 0n)} ETH`);
 }
 
-async function placeBid(tokenId: string | undefined, amount: string | undefined): Promise<void> {
+async function bidOn(tokenId: string | undefined, amount: string | undefined): Promise<void> {
   if (!tokenId || !amount) fail("usage: bid <tokenId> <ETH>");
   const ref = { tokenId: BigInt(tokenId) };
   const sale = await readSale(publicClient, instance, ref);
   if (sale.minimumBid === null) fail(`This sale takes no bids (state: ${sale.state}).`);
   console.log(`top bid     ${formatEther(sale.bid)} ETH; a new bid must be at least ${formatEther(sale.minimumBid)} ETH`);
-  const sent = await step(`bid ${amount} ETH on token ${tokenId}`, () => bid(clients, instance, { ...ref, amount: parseEther(amount) }));
+  const sent = await step(`bid ${amount} ETH on token ${tokenId}`, () => placeBid(clients, instance, { ...ref, amount: parseEther(amount) }));
   if (sent) console.log(`sent        ${sent.hash}`);
 }
 
@@ -176,7 +176,7 @@ async function main(): Promise<void> {
   const [command, first, second, third] = args;
   if (command === "status") return status();
   if (command === "create") return create(first, second, third);
-  if (command === "bid") return placeBid(first, second);
+  if (command === "bid") return bidOn(first, second);
   if (command === "settle") return settle(first);
   if (command === "claim") return claim();
   fail("Commands: status | create <image> <title> [description] [--editions n] | bid <tokenId> <ETH> | settle <tokenId> | claim.  Add --send to send.");

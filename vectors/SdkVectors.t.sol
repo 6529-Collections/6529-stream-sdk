@@ -42,7 +42,7 @@ import { RecordFlowsBase } from "../integration/RecordFlowsBase.sol";
 ///         hash and signed message the contracts check, produced by the contracts themselves on
 ///         the deployed test stack, and printed one value per line.
 /// @dev Run `forge test --match-path test/sdk/SdkVectors.t.sol -vv` and feed the output to the
-///      SDK's `scripts/collect-vectors.mjs`. Each line is `SDKVEC <path> <type> <value>`.
+///      SDK's `scripts/make-vectors.mjs`. Each line is `SDKVEC <path> <type> <value>`.
 ///      Signers are test keys derived from a label, as forge's `makeAddrAndKey` does:
 ///      `uint256(keccak256(bytes(label)))`. A signed message is a vector only after the real
 ///      contract accepted it, or its digest came from the contract's own view function.

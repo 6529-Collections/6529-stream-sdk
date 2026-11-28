@@ -31,6 +31,13 @@ export function isContractRevert(error: unknown, errorName?: string): boolean {
   return errorName === undefined || revert.data?.errorName === errorName;
 }
 
+/** The name of the custom error a contract reverted with, or null when it is not a named revert. */
+export function revertName(error: unknown): string | null {
+  if (!(error instanceof BaseError)) return null;
+  const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
+  return revert instanceof ContractFunctionRevertedError ? (revert.data?.errorName ?? null) : null;
+}
+
 /** Runs a read and answers `fallback` when the contract reverts. Any other failure is thrown. */
 export async function orOnRevert<T, F>(read: Promise<T>, fallback: F): Promise<T | F> {
   try {

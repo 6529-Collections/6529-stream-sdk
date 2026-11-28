@@ -44,6 +44,9 @@ export function splitChunks(bytes: Uint8Array): Uint8Array[] {
   return chunks;
 }
 
+/** `ContentStore.MAX_MIME_LENGTH`. */
+const MAX_MIME_LENGTH = 64;
+
 /** A file ready to store: its chunks, its manifest and the file ID it will get. */
 export interface PreparedFile extends Manifest {
   /** The bytes as they are stored. */
@@ -61,6 +64,11 @@ export interface PreparedFile extends Manifest {
  */
 export function prepareFile(bytes: Uint8Array, mimeType: string): PreparedFile {
   if (bytes.length === 0) throw new FlowError("INVALID_INPUT", "A stored file cannot be empty.");
+  // The store refuses any other MIME type, but only when the manifest is registered, after
+  // every chunk has been paid for: check it first.
+  if (mimeType.length > MAX_MIME_LENGTH || !/^[a-z0-9+._-]+\/[a-z0-9+._-]+$/.test(mimeType)) {
+    throw new FlowError("INVALID_INPUT", `"${mimeType}" is not a MIME type the content store takes: lower case type/subtype from a-z, 0-9 and "+", "-", ".", "_", at most ${MAX_MIME_LENGTH} characters.`);
+  }
   const chunks = splitChunks(bytes);
   const manifest: Manifest = {
     chunkHashes: chunks.map((chunk) => keccak256(chunk)),
@@ -70,11 +78,6 @@ export function prepareFile(bytes: Uint8Array, mimeType: string): PreparedFile {
     sha256: sha256(bytes),
   };
   return { ...manifest, bytes, chunks, fileId: manifestId(manifest) };
-}
-
-/** SHA-256 of bytes, as hex: the `contentHash` of a primary file. */
-export function sha256Hex(bytes: Uint8Array): Hex {
-  return sha256(bytes);
 }
 
 /** Hex of bytes, for `ContentStore.writeChunk`. */

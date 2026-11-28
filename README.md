@@ -173,9 +173,9 @@ sends it and waits for the receipt. Steps that are done already send nothing and
 | Flow | Functions |
 | --- | --- |
 | Store files | `prepareFile`, `storeFile` |
-| Curated work through the open gate | `createCollection`, `buildItem`, `packageTree`, `registerPackageThroughGate`, `acceptPackage`, `signMove`, `startCuratedSale`, `openRecord`, `openCuratedEditionSale` |
+| Curated work through the open gate | `createCollectionThroughGate`, `buildItem`, `packageTree`, `registerPackageThroughGate`, `acceptPackage`, `signMove`, `startCuratedSale`, `openRecord`, `openCuratedEditionSale` |
 | Independent Stream | `deployIndependentContract`, `deployIndependentEditions`, `listIndependentContract`, `approveIndependentItem`, `signIndependentConsent`, `startIndependentSale`, `openIndependentEditionSale`, `openRecord` |
-| The 1/1 sale | `bid`, `settleSale`, `claimAuctionCredit`, `claimDelivery`, `restartSale`, `settleOrRefund`, `withdrawBid`, `sendRescuedToMuseum` |
+| The 1/1 sale | `placeBid`, `settleSale`, `claimAuctionCredit`, `claimDelivery`, `restartSale`, `settleOrRefund`, `withdrawBid`, `sendRescuedToMuseum` |
 | The edition sale | `bidEdition`, `raiseEditionBid`, `settleEditionSale`, `claimEditionBid`, `claimEditionBidFor`, `claimEditionCredit`, `abandonEditionSale` |
 | The vault | `releaseFromVault`, `releaseFromVaultTo` |
 | A work's record | `readWorkState`, `setRecord`, `finalizeRecord`, `addLocator`, `attestFileComplete` |
@@ -250,7 +250,7 @@ if it differs. `npm run example:network` prints it for r9.
 | `npm run example:read-work` | Reads a work and prints its facts. Read-only |
 | `npm run example:work-page` | Prints all of `readWorkPage` as JSON. Read-only |
 | `npm run example:network` | Prints how r9 is governed. Read-only |
-| `npm run example:wallet -- status` | A small command-line wallet for Sepolia: `create`, `bid`, `settle`, `claim`. It signs with a throwaway test key from `STREAM_TEST_KEY`, sends nothing without `--send`, and refuses any chain but Sepolia |
+| `npm run example:wallet -- status` | A small command-line wallet for Sepolia: `create`, `placeBid`, `settle`, `claim`. It signs with a throwaway test key from `STREAM_TEST_KEY`, sends nothing without `--send`, and refuses any chain but Sepolia |
 
 ## How it is tested
 

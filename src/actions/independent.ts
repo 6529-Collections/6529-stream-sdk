@@ -1,30 +1,38 @@
 // SPDX-License-Identifier: Apache-2.0
-import { bytesToHex, isAddressEqual, parseEventLogs, zeroAddress, type Address, type Client, type Hex } from "viem";
+import { bytesToHex, isAddressEqual, parseEventLogs, zeroAddress, type Address,  type Hex } from "viem";
 import { readContract } from "viem/actions";
 
-import { INDEPENDENT_FORM, LISTING_STATUS, PRODUCT } from "../constants.js";
+import { LISTING_STATUS } from "../constants.js";
 import { encodeIndependent721Config, encodeIndependentEditionOpen, encodeIndependentEditionsConfig, encodeIndependentMint } from "../encoding.js";
 import { FlowError } from "../errors.js";
-import { economicsResolverAbi } from "../generated/abis/EconomicsResolver.js";
 import { englishAuctionAbi } from "../generated/abis/EnglishAuction.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
 import { independentStream6529Abi } from "../generated/abis/IndependentStream6529.js";
 import { independentStreamDeployerAbi } from "../generated/abis/IndependentStreamDeployer.js";
-import { independentStreamEditions6529Abi } from "../generated/abis/IndependentStreamEditions6529.js";
 import { independentStreamRegistryAbi } from "../generated/abis/IndependentStreamRegistry.js";
 import { uniformEditionAuctionAbi } from "../generated/abis/UniformEditionAuction.js";
 import { artistIdAddress, independentConsent, listingSubject, saleId as saleIdOf } from "../hashing/ids.js";
 import { itemHash, mediaHash } from "../hashing/items.js";
-import { assertInstanceChain, type StreamInstance } from "../instance.js";
+import { type StreamInstance } from "../instance.js";
 import { readArtistId, readIsWallet } from "../reads/accounts.js";
 import { chainDeadline, orOnRevert } from "../reads/chain.js";
 import { artistRegistrationTypedData, consentTypedData, signingDomains, walletProof } from "../signing/messages.js";
+import { itemProblems } from "../items.js";
 import type { MediaFile, PackageItem } from "../types.js";
-import { readMintedToken, startedTokenId, type StartedSale } from "./curated.js";
+import { readListingPlan, readMintedToken } from "../reads/creation.js";
+import { startedTokenId, type StartedSale } from "./curated.js";
 import { assertReady, send, sign, type Sent, type StreamClients } from "./shared.js";
 
+/** Refuses an item that breaks a rule that needs no chain to check, naming the rule, before anything is signed or sent. */
+function assertItem(item: PackageItem): void {
+  const problems = itemProblems(item, { independent: true });
+  if (problems.length > 0) {
+    throw new FlowError("INVALID_INPUT", `The item breaks ${problems.length === 1 ? "a rule" : "rules"}: ${problems.map((problem) => `${problem.message} (${problem.rule})`).join(" ")}`);
+  }
+}
+
 /** A random 32-byte salt for a deployment. */
-export function randomSalt(): Hex {
+function randomSalt(): Hex {
   return bytesToHex(crypto.getRandomValues(new Uint8Array(32)));
 }
 
@@ -120,51 +128,6 @@ export async function deployIndependentEditions(
   return deploy(clients, instance, instance.addresses.independentEditionsDeployer, args.salt ?? randomSalt(), config);
 }
 
-/** What a listing will record, for showing to the artist before they sign. */
-export interface ListingPlan {
-  readonly token: Address;
-  /** `INDEPENDENT_FORM`: 0 a 1/1 contract, 1 an editions contract. */
-  readonly form: number;
-  /** The deployer that recorded the contract. */
-  readonly deployer: Address;
-  /** For an editions contract, its 1/1 contract; otherwise the zero address. */
-  readonly partner: Address;
-  /** The network's share of sales and royalties, out of 100,000: recorded at listing, only ever lowered. */
-  readonly feeShare: number;
-}
-
-/**
- * What listing `token` will record: which template deployed it, its partner, and the network
- * share the listing fixes. Show `feeShare` to the artist: the consent they sign names it.
- *
- * Contract: [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamDeployer.sol),
- * [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamEditions6529.sol),
- * [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/EconomicsResolver.sol).
- */
-export async function readListingPlan(client: Client, instance: StreamInstance, token: Address): Promise<ListingPlan> {
-  await assertInstanceChain(client, instance);
-  const recordedBy = (deployer: Address) =>
-    readContract(client, { address: deployer, abi: independentStreamDeployerAbi, functionName: "deployed", args: [token] });
-  const [is721, isEditions, economics] = await Promise.all([
-    recordedBy(instance.addresses.independent721Deployer),
-    recordedBy(instance.addresses.independentEditionsDeployer),
-    readContract(client, {
-      address: instance.addresses.economics,
-      abi: economicsResolverAbi,
-      functionName: "economics",
-      args: [PRODUCT.INDEPENDENT],
-    }),
-  ]);
-  if (is721 === isEditions) {
-    throw new FlowError("INVALID_INPUT", `${token} was not deployed by this instance's Independent Stream deployers.`);
-  }
-  if (is721) {
-    return { token, form: INDEPENDENT_FORM.ERC721, deployer: instance.addresses.independent721Deployer, partner: zeroAddress, feeShare: economics.feeShare };
-  }
-  const partner = await readContract(client, { address: token, abi: independentStreamEditions6529Abi, functionName: "stream" });
-  return { token, form: INDEPENDENT_FORM.ERC1155, deployer: instance.addresses.independentEditionsDeployer, partner, feeShare: economics.feeShare };
-}
-
 /**
  * Lists an artist's contract in the Independent Stream module, so sales can mint into it. The
  * wallet signs a consent to the listing, then sends `register`. A contract is listed once and
@@ -190,6 +153,12 @@ export async function listIndependentContract(
   instance: StreamInstance,
   args: {
     readonly token: Address;
+    /**
+     * The network's share the artist was shown and agreed to (`readListingPlan(...).feeShare`,
+     * out of 100,000). The consent the wallet signs commits to the share, but shows only a
+     * hash; if the share on chain is no longer this one, nothing is signed.
+     */
+    readonly expectedFeeShare: number;
     readonly profile?: { readonly profileId: Hex; readonly profileDocHash: Hex };
     readonly lifetimeSeconds?: number;
   }
@@ -199,6 +168,9 @@ export async function listIndependentContract(
   const listing = await readContract(clients.public, { ...registry, functionName: "listingOf", args: [args.token] });
   if (listing.status !== LISTING_STATUS.NONE) return null;
   const plan = await readListingPlan(clients.public, instance, args.token);
+  if (plan.feeShare !== args.expectedFeeShare) {
+    throw new FlowError("MISMATCH", `The network's share for a new listing is ${plan.feeShare} of 100,000 now, not the ${args.expectedFeeShare} that was agreed to.`);
+  }
   // The registry creates the account when the address whose number the token's artist ID is
   // has no account with that ID (`_identify`); the registration is that address's signature.
   const accounts = { address: instance.addresses.accounts, abi: accountsAbi } as const;
@@ -256,6 +228,7 @@ export async function approveIndependentItem(
   args: { readonly token: Address; readonly item: PackageItem; readonly royaltyRate: number }
 ): Promise<Sent | null> {
   await assertReady(clients, instance);
+  assertItem(args.item);
   const registry = { address: instance.addresses.independentRegistry, abi: independentStreamRegistryAbi } as const;
   const hash = itemHash(instance.protocol, args.item);
   const current = await readContract(clients.public, { ...registry, functionName: "itemOf", args: [args.token, hash] });
@@ -280,6 +253,17 @@ export async function signIndependentConsent(
   args: { readonly token: Address; readonly item: PackageItem; readonly royaltyRate: number }
 ): Promise<Hex> {
   const account = await assertReady(clients, instance);
+  assertItem(args.item);
+  // The collaborator consents to what the artist approved: the same item at the same rate.
+  const approval = await readContract(clients.public, {
+    address: instance.addresses.independentRegistry,
+    abi: independentStreamRegistryAbi,
+    functionName: "itemOf",
+    args: [args.token, itemHash(instance.protocol, args.item)],
+  });
+  if (!approval.approved || approval.used || approval.royaltyRate !== args.royaltyRate) {
+    throw new FlowError("ITEM_NOT_APPROVED", "The artist has not approved this item at this royalty rate (or it was minted already).");
+  }
   const what = independentConsent(instance.protocol, itemHash(instance.protocol, args.item), args.royaltyRate);
   const signature = await sign(clients, consentTypedData(signingDomains(instance).accounts, { subject: args.token, what }));
   return walletProof(account, signature);

@@ -4,6 +4,7 @@ import { isAddressEqual, parseEventLogs, type Address } from "viem";
 import { CURRENCY_ETH, ZERO_HASH } from "../constants.js";
 import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
 import type { StreamInstance } from "../instance.js";
+import { readRoyaltyVault } from "../reads/vault.js";
 import type { Payee } from "../types.js";
 import { send, type Sent, type StreamClients } from "./shared.js";
 
@@ -24,9 +25,11 @@ function amountOf(sent: Sent, instance: StreamInstance, index: number): bigint {
 }
 
 /**
- * Pays a payee its share of what a work's seller vault holds: sale proceeds and royalties are
- * held in the vault until each payee takes its part. The payee's own wallet sends it, and the
- * money goes to the payee: an artist account's payout address, or the fixed address.
+ * Pays a payee its share of what a vault holds. Sale proceeds are held in a work's seller
+ * vault until each payee takes its part; royalties arrive there through the royalty vault
+ * (`collectRoyalties`). The money goes to the payee: an artist account's payout address, or
+ * the fixed address. For a payee named by artist ID the call must come from that account's
+ * payout address; a payee named by a fixed address can be paid out by anyone.
  *
  * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol)
  * with salt zero, as a work's seller vault is derived. `readSplit` shows what is releasable.
@@ -45,7 +48,7 @@ export async function releaseFromVault(clients: StreamClients, instance: StreamI
 
 /**
  * As `releaseFromVault`, but the payee sends its share to `recipient` instead of its own
- * address.
+ * address. Only the payee itself may: the account's payout address, or the fixed address.
  *
  * Contract: [`SplitLedger.releaseTo`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol).
  */
@@ -61,4 +64,28 @@ export async function releaseFromVaultTo(
     args: [args.payees, ZERO_HASH, args.asset ?? CURRENCY_ETH, BigInt(args.index), args.recipient],
   });
   return { ...sent, amount: amountOf(sent, instance, args.index) };
+}
+
+/**
+ * Moves a work's royalties on from its royalty vault to its seller vault. Royalties from
+ * marketplaces are paid to the royalty vault, which splits them between the network and the
+ * work's seller vault; this pays out the seller vault's part (and the network's with it).
+ * Anyone may call it. The work's payees then take their shares with `releaseFromVault`.
+ *
+ * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol)
+ * on the royalty vault, whose payees are `Splits.royaltyPayees(sellerVault, feeRecipient, feeShare)`.
+ *
+ * @returns the transaction and the amount moved to the seller vault, or null when the work
+ * has no separate royalty vault or nothing waits there.
+ */
+export async function collectRoyalties(
+  clients: StreamClients,
+  instance: StreamInstance,
+  args: { readonly token?: Address; readonly tokenId: bigint; readonly asset?: Address }
+): Promise<(Sent & { amount: bigint }) | null> {
+  const vault = await readRoyaltyVault(clients.public, instance, args);
+  if (!vault.split || !vault.sellerShare) return null;
+  if ((args.asset === undefined || isAddressEqual(args.asset, CURRENCY_ETH)) && vault.sellerShare.releasable === 0n) return null;
+  const payees = vault.split.payees.map((payee) => ({ artistId: payee.artistId, account: payee.account, share: payee.share }));
+  return releaseFromVault(clients, instance, { payees, index: vault.sellerShare.index, ...(args.asset ? { asset: args.asset } : {}) });
 }

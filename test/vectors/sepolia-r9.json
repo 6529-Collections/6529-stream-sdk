@@ -5,7 +5,7 @@
     "instance": "sepolia-r9",
     "instanceSourceCommit": "355a7a71da2dc68b05434bd5c734789eabf4c056",
     "test": "test/sdk/SdkVectors.t.sol",
-    "testSha256": "407e7a0d98203ddea8095042418311a35d92fa14d6071699ea6583be180109b0",
+    "testSha256": "5d10a35d75cf786c8a8e28646af9a51e4dcd4703c99ac1e45c671068ef7a93d2",
     "command": "forge test --match-path test/sdk/SdkVectors.t.sol -vv",
     "note": "Signers are test keys: the private key of a signer label is keccak256 of the label's bytes."
   },

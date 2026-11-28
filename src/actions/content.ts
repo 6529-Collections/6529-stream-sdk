@@ -1,27 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
-import { isAddressEqual, zeroAddress, type Client, type Hex } from "viem";
+import { isAddressEqual, zeroAddress,  type Hex } from "viem";
 import { readContract } from "viem/actions";
 
 import { contentStoreAbi } from "../generated/abis/ContentStore.js";
 import { chunkData, type PreparedFile } from "../hashing/content.js";
-import { assertInstanceChain, type StreamInstance } from "../instance.js";
-import { orOnRevert } from "../reads/chain.js";
+import { type StreamInstance } from "../instance.js";
+import { isFileRegistered } from "../reads/creation.js";
 import { send, type StreamClients } from "./shared.js";
-
-/**
- * Whether a file is registered in the content store.
- *
- * Contract: [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol),
- * which reverts for an unknown file.
- */
-export async function isFileRegistered(client: Client, instance: StreamInstance, fileId: Hex): Promise<boolean> {
-  await assertInstanceChain(client, instance);
-  const info = await orOnRevert(
-    readContract(client, { address: instance.addresses.contentStore, abi: contentStoreAbi, functionName: "fileInfo", args: [fileId] }),
-    null
-  );
-  return info !== null;
-}
 
 /**
  * Stores a file in the content store: writes each chunk that is not there yet, then registers

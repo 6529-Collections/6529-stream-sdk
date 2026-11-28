@@ -44,6 +44,35 @@ export async function readArtistId(client: Client, instance: StreamInstance, wal
   return stored === 0n ? { artistId: newArtistId(wallet), exists: false } : { artistId: stored, exists: true };
 }
 
+/**
+ * The account a wallet acts for, or null. This is the one place the library answers "whose
+ * wallet is this", so that a change in the contracts is a change here only.
+ *
+ * Today the contracts can only say it for a root (`artistIdOf`). For a wallet that acts for an
+ * account through consolidation there is no lookup, so the caller names the accounts it could
+ * be (`candidates`: for example the artist of the work or contract in question) and each is
+ * checked with `isWallet`. Without a candidate that matches, the answer for such a wallet is
+ * null, which does not prove it acts for nobody.
+ *
+ * Contract: [`Accounts.artistIdOf`, `isWallet`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
+ */
+export async function readAccountOf(
+  client: Client,
+  instance: StreamInstance,
+  wallet: Address,
+  options: { readonly candidates?: readonly bigint[] } = {}
+): Promise<{ artistId: bigint; via: "root" | "consolidation" } | null> {
+  await assertInstanceChain(client, instance);
+  const accounts = { address: instance.addresses.accounts, abi: accountsAbi } as const;
+  const asRoot = await readContract(client, { ...accounts, functionName: "artistIdOf", args: [wallet] });
+  // A former root still reads its old account: only a wallet the account accepts now counts.
+  for (const [artistId, via] of [...(asRoot === 0n ? [] : [[asRoot, "root"] as const]), ...(options.candidates ?? []).map((id) => [id, "consolidation"] as const)]) {
+    const acts = await orOnRevert(readContract(client, { ...accounts, functionName: "isWallet", args: [artistId, wallet] }), false);
+    if (acts) return { artistId, via: artistId === asRoot ? "root" : via };
+  }
+  return null;
+}
+
 /** An artist account as the chain records it. */
 export interface Account {
   readonly artistId: bigint;
