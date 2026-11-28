@@ -1,7 +1,9 @@
+// SPDX-License-Identifier: Apache-2.0
 import { encodeAbiParameters, isAddressEqual, keccak256, zeroAddress, type Address, type Hex } from "viem";
 
 import { CC0_SPDX_ID, CURRENCY_ETH, DENOMINATOR, FILE_ROLE, ITEM_KIND, PARTY_ROLE, SALE_KIND, SEED_POLICY, ZERO_HASH } from "./constants.js";
 import { FlowError } from "./errors.js";
+import type { StreamProtocol } from "./instance.js";
 import { mediaHash } from "./hashing/items.js";
 import type { License, MediaFile, PackageItem, Party, Payee } from "./types.js";
 
@@ -46,9 +48,9 @@ export interface BuiltItem {
  * Checked here, as the contracts check them: shares sum to 100,000, every payee is a party,
  * and parties are distinct.
  *
- * Contract: the `PackageItem` struct of [`PackageTypes.sol`](https://github.com/6529-Collections/6529-works/blob/main/src/interfaces/types/PackageTypes.sol).
+ * Contract: the `PackageItem` struct of [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types/PackageTypes.sol).
  */
-export function buildItem(draft: WorkDraft): BuiltItem {
+export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem {
   const media: MediaFile[] = [
     { fileId: draft.primary.fileId, sha256Hash: draft.primary.sha256, role: FILE_ROLE.PRIMARY },
     ...(draft.otherMedia ?? []),
@@ -80,7 +82,7 @@ export function buildItem(draft: WorkDraft): BuiltItem {
     kind: draft.edition ? ITEM_KIND.EDITION_MASTER : ITEM_KIND.ORIGINAL,
     collectionId: draft.collectionId,
     contentHash: draft.primary.sha256,
-    mediaHash: mediaHash(media),
+    mediaHash: mediaHash(protocol, media),
     recordFileId: draft.recordFileId,
     parties,
     payees,
@@ -101,7 +103,7 @@ export function cc0License(cc0TextFileId: Hex): License {
 }
 
 /**
- * Placeholder profile fields for a test account: the values the 6529-works test flows use.
+ * Placeholder profile fields for a test account: the values the 6529-stream test flows use.
  * FOR TEST INSTANCES ONLY. A real account's `profileId` is its 6529 profile ID and
  * `profileDocHash` the hash of its profile document; the first acceptance or listing stores
  * them for good.

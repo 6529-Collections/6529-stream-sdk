@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { BaseError, ContractFunctionRevertedError, type AbiEvent, type Address, type Client, type GetLogsReturnType } from "viem";
 import { getBlock, getBlockNumber, getLogs } from "viem/actions";
 

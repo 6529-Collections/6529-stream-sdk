@@ -1,10 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
 import { keccak256, toBytes, zeroAddress, type Address, type Hex } from "viem";
 
 /**
  * Constants of the 6529 Stream contracts. Each one is checked in the tests against the value
  * the Solidity code produces (`test/vectors/solidity.json`).
  *
- * Source: https://github.com/6529-Collections/6529-works/tree/main/src/interfaces/types
+ * Source: https://github.com/6529-Collections/6529-stream/tree/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types
  */
 
 /** `bytes32(0)`. */
@@ -13,10 +14,6 @@ export const ZERO_HASH: Hex = "0x00000000000000000000000000000000000000000000000
 /** Rates and shares are out of this (`Core.DENOMINATOR`): 100,000 is 100%. */
 export const DENOMINATOR = 100_000;
 
-/** `WorksHashing.PACKAGE_ITEM_DOMAIN`: the label every item hash starts with. */
-export const PACKAGE_ITEM_DOMAIN = keccak256(toBytes("6529WORKS_PACKAGE_ITEM_V1"));
-/** `WorksHashing.MEDIA_DOMAIN`: the label every media-list hash starts with. */
-export const MEDIA_DOMAIN = keccak256(toBytes("6529WORKS_MEDIA_V1"));
 /** `WorksHashing.CC0_LICENSE_KEY`: the key of CC0 1.0. */
 export const CC0_LICENSE_KEY = keccak256(toBytes("cc0-1.0"));
 /** The SPDX identifier of CC0 1.0, in the case the contracts store it. */

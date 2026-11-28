@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * Reads one work from the Sepolia r9 test instance and prints what the chain says about it.
  * Read-only: no wallet, no transaction.

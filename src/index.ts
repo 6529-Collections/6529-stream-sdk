@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /**
  * 6529 Stream SDK: read a work, verify it, and use the contracts.
  *

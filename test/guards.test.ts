@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { readFileSync } from "node:fs";
 
 import { decodeAbiParameters, encodeFunctionData, zeroAddress, type Address, type Hex } from "viem";
@@ -31,8 +32,9 @@ import { mockChain } from "./helpers/mockChain.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
 import { saleStarterAbi } from "../src/generated/abis/SaleStarter.js";
 
-const vectors: any = JSON.parse(readFileSync(new URL("./vectors/solidity.json", import.meta.url), "utf8"));
+const vectors: any = JSON.parse(readFileSync(new URL("./vectors/sepolia-r9.json", import.meta.url), "utf8"));
 const instance: StreamInstance = sepoliaR9;
+const protocol = instance.protocol;
 const artist = vectors.independent.artist as Address;
 const other = vectors.accounts.next.root as Address;
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
@@ -109,48 +111,48 @@ describe("buildItem", () => {
   };
 
   it("builds an original by one artist, with a media hash that commits to its files", () => {
-    const { item, media } = buildItem(draft);
+    const { item, media } = buildItem(protocol, draft);
     expect(item.kind).toBe(ITEM_KIND.ORIGINAL);
     expect(item.contentHash).toBe(draft.primary.sha256);
     expect(media).toEqual([{ fileId: hash("11"), sha256Hash: hash("22"), role: FILE_ROLE.PRIMARY }]);
-    expect(item.mediaHash).toBe(mediaHash(media));
+    expect(item.mediaHash).toBe(mediaHash(protocol, media));
     expect(item.payees).toEqual([{ artistId: newArtistId(artist), account: zeroAddress, share: 100_000 }]);
     expect(item.sale.saleKind).toBe(SALE_KIND.ENGLISH_AUCTION);
     expect(item.edition.saleKind).toBe(hash("00"));
   });
 
   it("builds an edition master with a cap", () => {
-    const { item } = buildItem({ ...draft, edition: { maxCount: 5 } });
+    const { item } = buildItem(protocol, { ...draft, edition: { maxCount: 5 } });
     expect(item.kind).toBe(ITEM_KIND.EDITION_MASTER);
     expect(item.edition).toEqual({ maxCount: 5, currency: zeroAddress, saleKind: SALE_KIND.UNIFORM_AUCTION, params: "0x" });
   });
 
   it("pays an artist ID that is not the wallet's own number when told so", () => {
-    const { item } = buildItem({ ...draft, artistId: newArtistId(other) });
+    const { item } = buildItem(protocol, { ...draft, artistId: newArtistId(other) });
     expect(item.payees[0]?.artistId).toBe(newArtistId(other));
     expect(item.parties[0]?.account).toBe(artist);
   });
 
   it("refuses shares that do not add up, a payee who is not a party, and a party listed twice", () => {
     const half = { artistId: newArtistId(artist), account: zeroAddress, share: 50_000 };
-    expect(() => buildItem({ ...draft, payees: [half] })).toThrow(/100,000/);
-    expect(() => buildItem({ ...draft, payees: [half, { artistId: 0n, account: other, share: 50_000 }] })).toThrow(/not a party/);
-    expect(() => buildItem({ ...draft, payees: [{ artistId: 5n, account: other, share: 100_000 }] })).toThrow(/exactly one/);
-    expect(() => buildItem({ ...draft, collaborators: [artist] })).toThrow(/once/);
-    expect(() => buildItem({ ...draft, otherMedia: [{ fileId: hash("55"), sha256Hash: hash("66"), role: FILE_ROLE.PRIMARY }] })).toThrow(/one primary/);
+    expect(() => buildItem(protocol, { ...draft, payees: [half] })).toThrow(/100,000/);
+    expect(() => buildItem(protocol, { ...draft, payees: [half, { artistId: 0n, account: other, share: 50_000 }] })).toThrow(/not a party/);
+    expect(() => buildItem(protocol, { ...draft, payees: [{ artistId: 5n, account: other, share: 100_000 }] })).toThrow(/exactly one/);
+    expect(() => buildItem(protocol, { ...draft, collaborators: [artist] })).toThrow(/once/);
+    expect(() => buildItem(protocol, { ...draft, otherMedia: [{ fileId: hash("55"), sha256Hash: hash("66"), role: FILE_ROLE.PRIMARY }] })).toThrow(/one primary/);
   });
 
   it("gives another item hash for another collection, record or artist", () => {
-    const base = itemHash(buildItem(draft).item);
-    expect(itemHash(buildItem({ ...draft, collectionId: 3n }).item)).not.toBe(base);
-    expect(itemHash(buildItem({ ...draft, recordFileId: hash("77") }).item)).not.toBe(base);
-    expect(itemHash(buildItem({ ...draft, artist: other, artistId: newArtistId(other) }).item)).not.toBe(base);
+    const base = itemHash(protocol, buildItem(protocol, draft).item);
+    expect(itemHash(protocol, buildItem(protocol, { ...draft, collectionId: 3n }).item)).not.toBe(base);
+    expect(itemHash(protocol, buildItem(protocol, { ...draft, recordFileId: hash("77") }).item)).not.toBe(base);
+    expect(itemHash(protocol, buildItem(protocol, { ...draft, artist: other, artistId: newArtistId(other) }).item)).not.toBe(base);
   });
 });
 
 describe("an item that is minted already", () => {
   const token = instance.addresses.stream;
-  const mine = buildItem({
+  const mine = buildItem(protocol, {
     artist,
     artistId: newArtistId(artist),
     collectionId: 2n,
@@ -169,11 +171,11 @@ describe("an item that is minted already", () => {
   });
 
   it("is the same item: its token is adopted", async () => {
-    expect(await readMintedToken(stream(7n, itemHash(mine)), instance, token, mine)).toBe(7n);
+    expect(await readMintedToken(stream(7n, itemHash(protocol, mine)), instance, token, mine)).toBe(7n);
   });
 
   it("is the same image minted from ANOTHER item: refused, never adopted", async () => {
-    const theirs = itemHash({ ...mine, collectionId: 9n });
+    const theirs = itemHash(protocol, { ...mine, collectionId: 9n });
     await expect(readMintedToken(stream(7n, theirs), instance, token, mine)).rejects.toMatchObject({ code: "CONTENT_ALREADY_MINTED" });
   });
 });
@@ -190,7 +192,7 @@ describe("decodeStartCalldata", () => {
     ]) {
       const decoded = decodeStartCalldata(data);
       expect(decoded?.token).toBe(stream);
-      expect(itemHash(decoded?.item ?? item)).toBe(itemHash(item));
+      expect(itemHash(protocol, decoded?.item ?? item)).toBe(itemHash(protocol, item));
       expect(decoded?.packageRoot).toBe(vectors.curated.root);
       expect(decoded?.proof).toEqual(start.proof);
       expect(decoded?.media).toBeNull();
@@ -208,7 +210,7 @@ describe("decodeStartCalldata", () => {
     const data = encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [v.token, v.start.request] });
     const decoded = decodeStartCalldata(data);
     expect(decoded?.packageRoot).toBeNull();
-    expect(itemHash(decoded?.item ?? item)).toBe(v.start.itemHash);
+    expect(itemHash(protocol, decoded?.item ?? item)).toBe(v.start.itemHash);
     expect(decoded?.media).toHaveLength(1);
   });
 

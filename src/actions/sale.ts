@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { parseEventLogs, zeroAddress, type Address } from "viem";
 import { readContract } from "viem/actions";
 
@@ -23,7 +24,7 @@ function idOf(instance: StreamInstance, ref: WorkRef): bigint {
  *
  * `recipient` receives the work if the bid wins. Default: the bidder.
  *
- * Contract: [`EnglishAuction.bid`, `minimumBid`](https://github.com/6529-Collections/6529-works/blob/main/src/sales/EnglishAuction.sol).
+ * Contract: [`EnglishAuction.bid`, `minimumBid`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
  */
 export async function bid(
   clients: StreamClients,
@@ -49,7 +50,7 @@ export async function bid(
  * work goes to the museum; an unsold Independent Stream work stays in the auction and can be
  * offered again (`restartSale`).
  *
- * Contract: [`EnglishAuction.settle`](https://github.com/6529-Collections/6529-works/blob/main/src/sales/EnglishAuction.sol).
+ * Contract: [`EnglishAuction.settle`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
  */
 export async function settleSale(clients: StreamClients, instance: StreamInstance, ref: WorkRef): Promise<Sent> {
   return send(clients, instance, { ...auctionOf(instance), functionName: "settle", args: [idOf(instance, ref)] });
@@ -59,7 +60,7 @@ export async function settleSale(clients: StreamClients, instance: StreamInstanc
  * Withdraws the ETH credited to the connected wallet on the English auction (outbid bids),
  * to `to` (default: the wallet itself).
  *
- * Contract: [`EnglishAuction.claim`](https://github.com/6529-Collections/6529-works/blob/main/src/sales/EnglishAuction.sol).
+ * Contract: [`EnglishAuction.claim`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
  *
  * @returns the transaction and the amount withdrawn in wei.
  */
@@ -74,7 +75,7 @@ export async function claimAuctionCredit(clients: StreamClients, instance: Strea
  * The winner collects a work whose delivery did not go through at settlement
  * (`readSale(...).pendingDelivery` names who may), to `to` (default: the wallet itself).
  *
- * Contract: [`EnglishAuction.claimDelivery`](https://github.com/6529-Collections/6529-works/blob/main/src/sales/EnglishAuction.sol).
+ * Contract: [`EnglishAuction.claimDelivery`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
  */
 export async function claimDelivery(clients: StreamClients, instance: StreamInstance, args: WorkRef & { readonly to?: Address }): Promise<Sent> {
   return send(clients, instance, {
@@ -89,7 +90,7 @@ export async function claimDelivery(clients: StreamClients, instance: StreamInst
  * may send it, from `restartDelay` seconds after the end. Curated works are never offered
  * again: unsold, they go to the museum.
  *
- * Contract: [`EnglishAuction.restart`](https://github.com/6529-Collections/6529-works/blob/main/src/sales/EnglishAuction.sol).
+ * Contract: [`EnglishAuction.restart`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
  */
 export async function restartSale(clients: StreamClients, instance: StreamInstance, ref: WorkRef & { readonly token: Address }): Promise<Sent> {
   return send(clients, instance, { ...auctionOf(instance), functionName: "restart", args: [idOf(instance, ref)] });
@@ -100,7 +101,7 @@ export async function restartSale(clients: StreamClients, instance: StreamInstan
  * returns the top bid to its bidder as a credit and leaves the work to be offered again.
  * Accepted from `readSale(...).refusableAt`. Anyone may send it.
  *
- * Contract: [`EnglishAuction.settleOrRefund`](https://github.com/6529-Collections/6529-works/blob/main/src/sales/EnglishAuction.sol).
+ * Contract: [`EnglishAuction.settleOrRefund`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
  */
 export async function settleOrRefund(clients: StreamClients, instance: StreamInstance, ref: WorkRef & { readonly token: Address }): Promise<Sent> {
   return send(clients, instance, { ...auctionOf(instance), functionName: "settleOrRefund", args: [idOf(instance, ref)] });
@@ -110,7 +111,7 @@ export async function settleOrRefund(clients: StreamClients, instance: StreamIns
  * The top bidder takes their bid back from a sale the network paused. Not possible in a
  * running sale.
  *
- * Contract: [`EnglishAuction.withdrawBid`](https://github.com/6529-Collections/6529-works/blob/main/src/sales/EnglishAuction.sol).
+ * Contract: [`EnglishAuction.withdrawBid`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol).
  */
 export async function withdrawBid(clients: StreamClients, instance: StreamInstance, ref: WorkRef): Promise<Sent> {
   return send(clients, instance, { ...auctionOf(instance), functionName: "withdrawBid", args: [idOf(instance, ref)] });

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: MIT
+// SPDX-License-Identifier: Apache-2.0
 pragma solidity ^0.8.24;
 
 import { console2 } from "forge-std/console2.sol";
@@ -130,18 +130,19 @@ contract SdkVectorsTest is RecordFlowsBase {
         _h("typehashes.ROYALTY_RATE_CHANGE", rules.ROYALTY_RATE_TYPEHASH());
         _h("typehashes.RENOUNCE_POWERS", rules.RENOUNCE_POWERS_TYPEHASH());
         _h("typehashes.RELEASE_AUTHORIZATION", ledger.RELEASE_TYPEHASH());
-        _s("domains.packageRegistry", Typehashes.PACKAGE_REGISTRY_NAME);
-        _s("domains.curationVerifier", Typehashes.CURATION_VERIFIER_NAME);
-        _s("domains.accounts", Typehashes.ARTIST_REGISTRY_NAME);
-        _s("domains.workRules", rules.NAME());
+        // Each deployed contract's own EIP-712 domain (EIP-5267), not a constant of the source.
+        _domain("domains.packageRegistry", address(registry));
+        _domain("domains.curationVerifier", address(verifier));
+        _domain("domains.accounts", address(accounts));
+        _domain("domains.workRules", address(rules));
         _domain("domains.splitLedger", address(ledger));
         _domain("domains.statementLog", address(statements));
-        _s("domains.version", Typehashes.DOMAIN_VERSION);
     }
 
     function _domain(string memory path, address target) internal view {
-        (, string memory name,,,,,) = IERC5267Like(target).eip712Domain();
-        _s(path, name);
+        (, string memory name, string memory version,,,,) = IERC5267Like(target).eip712Domain();
+        _s(string.concat(path, ".name"), name);
+        _s(string.concat(path, ".version"), version);
     }
 
     // ------------------------------------------------------------------ items
@@ -658,7 +659,7 @@ contract SdkVectorsTest is RecordFlowsBase {
             address(stream),
             42,
             StatementKinds.CURATION_EVIDENCE,
-            keccak256("6529-works/curation-evidence/1"),
+            keccak256("sdk-vectors/statement-schema/1"),
             HashRef(HASH_SHA256, sha256("statement document")),
             "ar://0123456789012345678901234567890123456789012",
             keccak256("file"),

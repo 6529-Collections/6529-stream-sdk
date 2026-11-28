@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { bytesToHex, isAddressEqual, parseEventLogs, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { readContract } from "viem/actions";
 
@@ -44,7 +45,7 @@ async function deploy(clients: StreamClients, instance: StreamInstance, deployer
  * owner marketplaces let edit the collection page; it has no power over works. Default: the
  * connected wallet. The deployment uses a lot of gas (about 23 million on Sepolia).
  *
- * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-works/blob/main/src/independent/IndependentStreamDeployer.sol)
+ * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependent721Config`.
  */
 export async function deployIndependentContract(
@@ -70,7 +71,7 @@ export async function deployIndependentContract(
  * Deploys the editions contract that partners an artist's 1/1 contract `master`. It is needed
  * only to sell editions of the artist's works, and must be listed too.
  *
- * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-works/blob/main/src/independent/IndependentStreamDeployer.sol)
+ * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependentEditionsConfig`.
  */
 export async function deployIndependentEditions(
@@ -108,9 +109,9 @@ export interface ListingPlan {
  * What listing `token` will record: which template deployed it, its partner, and the network
  * share the listing fixes. Show `feeShare` to the artist: the consent they sign names it.
  *
- * Contract: [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-works/blob/main/src/independent/IndependentStreamDeployer.sol),
- * [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-works/blob/main/src/independent/IndependentStreamEditions6529.sol),
- * [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-works/blob/main/src/economics/EconomicsResolver.sol).
+ * Contract: [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamDeployer.sol),
+ * [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamEditions6529.sol),
+ * [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/EconomicsResolver.sol).
  */
 export async function readListingPlan(client: Client, instance: StreamInstance, token: Address): Promise<ListingPlan> {
   await assertInstanceChain(client, instance);
@@ -145,7 +146,7 @@ export async function readListingPlan(client: Client, instance: StreamInstance, 
  * not taken from an RPC. `profile` is needed only when the wallet has no account yet.
  * Signatures expire `lifetimeSeconds` (default 24 hours) after the chain's latest block.
  *
- * Contract: [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-works/blob/main/src/independent/IndependentStreamRegistry.sol);
+ * Contract: [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamRegistry.sol);
  * messages `ArtistRegistration` and `Consent` in the accounts domain.
  *
  * @returns the transaction, or null when the contract was listed already.
@@ -173,7 +174,7 @@ export async function listIndependentContract(
   const domains = signingDomains(instance);
   const registration =
     stored === null ? await sign(clients, artistRegistrationTypedData(domains.accounts, { account, ...profile, deadline })) : "0x";
-  const what = listingSubject({ token: plan.token, form: plan.form, partner: plan.partner, feeShare: plan.feeShare, deadline });
+  const what = listingSubject(instance.protocol, { token: plan.token, form: plan.form, partner: plan.partner, feeShare: plan.feeShare, deadline });
   const consent = await sign(clients, consentTypedData(domains.accounts, { subject: instance.addresses.independentRegistry, what }));
   return send(clients, instance, {
     ...registry,
@@ -198,7 +199,7 @@ export async function listIndependentContract(
  * approval can be changed until the item is minted. Nothing is sent when the item is approved
  * at this rate already.
  *
- * Contract: [`IndependentStreamRegistry.approveItem`, `itemOf`](https://github.com/6529-Collections/6529-works/blob/main/src/independent/IndependentStreamRegistry.sol).
+ * Contract: [`IndependentStreamRegistry.approveItem`, `itemOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentStreamRegistry.sol).
  *
  * @throws FlowError `ITEM_NOT_APPROVED` when the item was minted already.
  */
@@ -209,7 +210,7 @@ export async function approveIndependentItem(
 ): Promise<Sent | null> {
   await assertReady(clients, instance);
   const registry = { address: instance.addresses.independentRegistry, abi: independentStreamRegistryAbi } as const;
-  const hash = itemHash(args.item);
+  const hash = itemHash(instance.protocol, args.item);
   const current = await readContract(clients.public, { ...registry, functionName: "itemOf", args: [args.token, hash] });
   if (current.used) throw new FlowError("ITEM_NOT_APPROVED", "This item was minted already: an item mints once.");
   if (current.approved && current.royaltyRate === args.royaltyRate) return null;
@@ -223,7 +224,7 @@ export async function approveIndependentItem(
  * The item hash and the consent subject are computed here.
  *
  * Contract: message `Consent` with subject `token` and what `independentConsent(itemHash, royaltyRate)`,
- * checked by [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-works/blob/main/src/identity/Accounts.sol)
+ * checked by [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol)
  * when the item is minted.
  */
 export async function signIndependentConsent(
@@ -232,7 +233,7 @@ export async function signIndependentConsent(
   args: { readonly token: Address; readonly item: PackageItem; readonly royaltyRate: number }
 ): Promise<Hex> {
   const account = await assertReady(clients, instance);
-  const what = independentConsent(itemHash(args.item), args.royaltyRate);
+  const what = independentConsent(instance.protocol, itemHash(instance.protocol, args.item), args.royaltyRate);
   const signature = await sign(clients, consentTypedData(signingDomains(instance).accounts, { subject: args.token, what }));
   return walletProof(account, signature);
 }
@@ -245,7 +246,7 @@ export async function signIndependentConsent(
  * If the item is minted already nothing is sent; the check compares item hashes, not only the
  * content (`readMintedToken`). The record is opened afterwards with `openRecord`.
  *
- * Contract: [`EnglishAuction.start`, `startWithBid`](https://github.com/6529-Collections/6529-works/blob/main/src/sales/EnglishAuction.sol)
+ * Contract: [`EnglishAuction.start`, `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol)
  * with `encodeIndependentMint`.
  */
 export async function startIndependentSale(
@@ -261,7 +262,7 @@ export async function startIndependentSale(
   }
 ): Promise<StartedSale> {
   await assertReady(clients, instance);
-  if (mediaHash(args.media) !== args.item.mediaHash) {
+  if (mediaHash(instance.protocol, args.media) !== args.item.mediaHash) {
     throw new FlowError("INVALID_INPUT", "The media list does not hash to the item's mediaHash.");
   }
   const minted = await readMintedToken(clients.public, instance, args.token, args.item);
@@ -280,7 +281,7 @@ export async function startIndependentSale(
  * Opens the edition sale of an Independent Stream edition master, beside its 1/1 sale. Anyone
  * may send it while the 1/1 is open. Nothing is sent when it is open already.
  *
- * Contract: [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-works/blob/main/src/independent/IndependentEditionAuction.sol)
+ * Contract: [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/independent/IndependentEditionAuction.sol)
  * with `encodeIndependentEditionOpen(item)`.
  */
 export async function openIndependentEditionSale(

@@ -1,6 +1,7 @@
+// SPDX-License-Identifier: Apache-2.0
 import { encodeAbiParameters, keccak256, toBytes, type Hex } from "viem";
 
-import { MEDIA_DOMAIN, PACKAGE_ITEM_DOMAIN } from "../constants.js";
+import type { StreamProtocol } from "../instance.js";
 import { MEDIA_FILES_ABI, PACKAGE_ITEM_ABI, type MediaFile, type PackageItem } from "../types.js";
 
 /**
@@ -9,11 +10,12 @@ import { MEDIA_FILES_ABI, PACKAGE_ITEM_ABI, type MediaFile, type PackageItem } f
  * Rule: `keccak256(abi.encode(PACKAGE_ITEM_DOMAIN, item))`. No chain ID and no contract
  * address enter it, so an item has the same hash on every chain.
  *
- * Contract: [`WorksHashing.itemHash`](https://github.com/6529-Collections/6529-works/blob/main/src/interfaces/types/WorksHashing.sol),
+ * Contract: [`WorksHashing.itemHash`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types/WorksHashing.sol),
  * read back from a minted work with `Stream6529.itemHashOf(tokenId)`.
  */
-export function itemHash(item: PackageItem): Hex {
-  return keccak256(encodeAbiParameters([{ type: "bytes32" }, PACKAGE_ITEM_ABI], [PACKAGE_ITEM_DOMAIN, item]));
+export function itemHash(protocol: StreamProtocol, item: PackageItem): Hex {
+  const domain = keccak256(toBytes(protocol.labels.packageItem));
+  return keccak256(encodeAbiParameters([{ type: "bytes32" }, PACKAGE_ITEM_ABI], [domain, item]));
 }
 
 /**
@@ -22,10 +24,11 @@ export function itemHash(item: PackageItem): Hex {
  *
  * Rule: `keccak256(abi.encode(MEDIA_DOMAIN, media))`.
  *
- * Contract: [`WorksHashing.mediaHash`](https://github.com/6529-Collections/6529-works/blob/main/src/interfaces/types/WorksHashing.sol).
+ * Contract: [`WorksHashing.mediaHash`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types/WorksHashing.sol).
  */
-export function mediaHash(media: readonly MediaFile[]): Hex {
-  return keccak256(encodeAbiParameters([{ type: "bytes32" }, MEDIA_FILES_ABI], [MEDIA_DOMAIN, media]));
+export function mediaHash(protocol: StreamProtocol, media: readonly MediaFile[]): Hex {
+  const domain = keccak256(toBytes(protocol.labels.media));
+  return keccak256(encodeAbiParameters([{ type: "bytes32" }, MEDIA_FILES_ABI], [domain, media]));
 }
 
 /**
@@ -33,7 +36,7 @@ export function mediaHash(media: readonly MediaFile[]): Hex {
  * lowercased. Only those 26 bytes change, exactly as the contract does it, so this is not
  * `toLowerCase()`.
  *
- * Contract: [`WorksHashing.licenseKey`](https://github.com/6529-Collections/6529-works/blob/main/src/interfaces/types/WorksHashing.sol).
+ * Contract: [`WorksHashing.licenseKey`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/interfaces/types/WorksHashing.sol).
  */
 export function licenseKey(spdxId: string): Hex {
   const bytes = toBytes(spdxId);

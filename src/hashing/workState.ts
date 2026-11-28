@@ -1,8 +1,8 @@
+// SPDX-License-Identifier: Apache-2.0
 import { encodeAbiParameters, keccak256, toBytes, type Address, type Hex } from "viem";
 
+import type { StreamProtocol } from "../instance.js";
 import { licenseKey } from "./items.js";
-
-const STATE_DOMAIN = keccak256(toBytes("6529WORKS_WORK_STATE_V2"));
 
 /** The changeable state of a work that a relicense, royalty or renounce signature binds. */
 export interface WorkState {
@@ -31,9 +31,9 @@ export interface WorkState {
  * Rule: `keccak256(abi.encode(STATE_DOMAIN, rules, token, tokenId, version, recordFileId,
  * licenseKey(licenseId), licenseTextFileId, royaltyRate, renderer))`.
  *
- * Contract: [`WorkRules.workStateHash`](https://github.com/6529-Collections/6529-works/blob/main/src/records/WorkRules.sol).
+ * Contract: [`WorkRules.workStateHash`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/records/WorkRules.sol).
  */
-export function workStateHash(state: WorkState): Hex {
+export function workStateHash(protocol: StreamProtocol, state: WorkState): Hex {
   return keccak256(
     encodeAbiParameters(
       [
@@ -49,7 +49,7 @@ export function workStateHash(state: WorkState): Hex {
         { type: "address" },
       ],
       [
-        STATE_DOMAIN,
+        keccak256(toBytes(protocol.labels.workState)),
         state.rules,
         state.token,
         state.tokenId,

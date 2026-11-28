@@ -2,7 +2,7 @@
   "name": "@6529-collections/stream-sdk",
   "version": "0.1.0",
   "description": "Reference TypeScript library for 6529 Stream: read a work, verify it, and use the contracts. Pre-audit; Sepolia only.",
-  "license": "MIT",
+  "license": "Apache-2.0",
   "private": true,
   "type": "module",
   "sideEffects": false,
@@ -36,7 +36,7 @@
     "test:live": "vitest run --config vitest.live.config.ts",
     "example:read-work": "tsx examples/read-work.ts",
     "generate": "node scripts/generate.mjs",
-    "vectors": "node scripts/collect-vectors.mjs",
+    "vectors": "node scripts/make-vectors.mjs",
     "test:fork": "vitest run --config vitest.fork.config.ts"
   },
   "peerDependencies": {

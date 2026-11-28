@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { getAbiItem, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { getTransaction, readContract } from "viem/actions";
 
@@ -100,9 +101,9 @@ function tokenOf(instance: StreamInstance, ref: WorkRef): Address {
  * A work's permanent facts: its item hash, artist, collection, kind, seed, royalty, how its
  * first sale ended, its record, license and files.
  *
- * Contract: [`Stream6529.workOf`, `ownerOf`, `collectionOf`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamBase.sol),
- * [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamWorkFacts6529.sol),
- * [`Accounts.artist`](https://github.com/6529-Collections/6529-works/blob/main/src/identity/Accounts.sol).
+ * Contract: [`Stream6529.workOf`, `ownerOf`, `collectionOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamBase.sol),
+ * [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamWorkFacts6529.sol),
+ * [`Accounts.artist`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
  * An artist's own contract answers the same functions.
  *
  * @throws if the token was never minted (the contract reverts).
@@ -199,7 +200,7 @@ export interface WorkMint {
  * Checked before it is returned: the event's item hash is the token's `itemHashOf`, and the
  * token contract maps the content hash back to this token (`tokenOfContent`).
  *
- * Contract: the `WorkMinted` event of [`Stream6529`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamBase.sol).
+ * Contract: the `WorkMinted` event of [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamBase.sol).
  */
 export async function readWorkMint(
   client: Client,
@@ -255,11 +256,11 @@ export interface WorkItem {
  * item's hash; the item itself is in the `RecordOpened` event once the record is open, and
  * before that in the calldata of the transaction that started the first sale.
  *
- * Nothing is returned unverified: `itemHash(item)` must equal `Stream6529.itemHashOf(tokenId)`,
+ * Nothing is returned unverified: `itemHash(instance.protocol, item)` must equal `Stream6529.itemHashOf(tokenId)`,
  * and a media list must hash to the item's `mediaHash`. Returns null if the item cannot be
  * found in the range scanned.
  *
- * Contract: the `RecordOpened` event of [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamWorkFacts6529.sol);
+ * Contract: the `RecordOpened` event of [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamWorkFacts6529.sol);
  * `EnglishAuction.start`, `startWithBid` and `SaleStarter.start` calldata.
  */
 export async function readWorkItem(
@@ -277,7 +278,7 @@ export async function readWorkItem(
     args: [ref.tokenId],
   });
   const verified = (item: PackageItem, media: readonly MediaFile[] | null): boolean =>
-    itemHash(item) === expected && (media === null || mediaHash(media) === item.mediaHash);
+    itemHash(instance.protocol, item) === expected && (media === null || mediaHash(instance.protocol, media) === item.mediaHash);
 
   const opened = await scanEvents(
     client,
@@ -330,9 +331,9 @@ export interface WorkFile {
  * The files of a work with their hashes, sizes, types and where copies can be fetched.
  * The record must be open (`readWork(...).record.opened`), or the list is empty.
  *
- * Contract: [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamWorkFacts6529.sol),
- * [`ContentStore.fileInfo`, `isComplete`](https://github.com/6529-Collections/6529-works/blob/main/src/content/ContentStore.sol),
- * [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-works/blob/main/src/content/WorkDelivery.sol).
+ * Contract: [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamWorkFacts6529.sol),
+ * [`ContentStore.fileInfo`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol),
+ * [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/WorkDelivery.sol).
  */
 export async function readWorkFiles(client: Client, instance: StreamInstance, ref: WorkRef): Promise<WorkFile[]> {
   await assertInstanceChain(client, instance);
@@ -381,7 +382,7 @@ export interface RoyaltyQuote {
 /**
  * The ERC-2981 royalty for a sale of `salePrice`.
  *
- * Contract: [`Stream6529.royaltyInfo`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamBase.sol).
+ * Contract: [`Stream6529.royaltyInfo`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamBase.sol).
  */
 export async function readRoyalty(client: Client, instance: StreamInstance, ref: WorkRef, salePrice: bigint): Promise<RoyaltyQuote> {
   await assertInstanceChain(client, instance);
@@ -422,7 +423,7 @@ export interface Split {
  * The seller vault of a work's payees: its address, and what each payee has released and can
  * release now, in ETH. `payees` is the item's payee list (`readWorkItem(...).item.payees`).
  *
- * Contract: [`SplitLedger.walletFor`, `releasable`, `released`](https://github.com/6529-Collections/6529-works/blob/main/src/economics/SplitLedger.sol),
+ * Contract: [`SplitLedger.walletFor`, `releasable`, `released`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol),
  * with salt zero, as the terms module derives a work's seller vault.
  */
 export async function readSplit(client: Client, instance: StreamInstance, payees: readonly Payee[]): Promise<Split> {
@@ -461,7 +462,7 @@ export interface Collection {
  * The collections of a token contract, newest first, at most `limit` (default 100).
  * Collection names are free text from the chain: clean them before display.
  *
- * Contract: [`Stream6529.collectionCount`, `collectionOf`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamBase.sol).
+ * Contract: [`Stream6529.collectionCount`, `collectionOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamBase.sol).
  */
 export async function readCollections(
   client: Client,
@@ -488,7 +489,7 @@ export async function readCollections(
  * The file ID of the CC0 1.0 legal text this instance stores: the `textFileId` of a CC0
  * license (`cc0License`).
  *
- * Contract: [`StreamWorkFacts6529.cc0TextFileId`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamWorkFacts6529.sol).
+ * Contract: [`StreamWorkFacts6529.cc0TextFileId`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamWorkFacts6529.sol).
  */
 export async function readCc0TextFileId(client: Client, instance: StreamInstance): Promise<Hex> {
   await assertInstanceChain(client, instance);

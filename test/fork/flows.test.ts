@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { spawn, type ChildProcess } from "node:child_process";
 
 import {
@@ -76,6 +77,7 @@ import {
  *   SEPOLIA_RPC_URL=...      the RPC to fork from (default: a public one)
  */
 const instance: StreamInstance = sepoliaR9;
+const protocol = instance.protocol;
 const PORT = 8_599;
 const url = `http://127.0.0.1:${PORT}`;
 const forkFrom = process.env["SEPOLIA_RPC_URL"] ?? "https://ethereum-sepolia-rpc.publicnode.com";
@@ -157,7 +159,7 @@ describe("the curated flow through the open gate", () => {
       await storeFile(artist, instance, draft.json);
       expect((await storeFile(artist, instance, draft.json)).transactions).toEqual([]);
       built.push(
-        buildItem({
+        buildItem(protocol, {
           artist: artist.address,
           artistId,
           collectionId,
@@ -170,10 +172,10 @@ describe("the curated flow through the open gate", () => {
     }
     const [master, plain] = built;
     if (!master || !plain) throw new Error("two items were built");
-    const tree = packageTree(built.map((each) => itemHash(each.item)));
-    const proof = tree.proofOf(itemHash(master.item));
+    const tree = packageTree(built.map((each) => itemHash(protocol, each.item)));
+    const proof = tree.proofOf(itemHash(protocol, master.item));
     expect(proof).toHaveLength(1);
-    expect(isPackageItem(proof, tree.root, itemHash(master.item))).toBe(true);
+    expect(isPackageItem(proof, tree.root, itemHash(protocol, master.item))).toBe(true);
 
     // Register through the gate, accept, start.
     expect(await readPackageStatus(publicClient, instance, tree.root)).toBe("none");
@@ -210,7 +212,7 @@ describe("the curated flow through the open gate", () => {
 
     // What the chain now says, each part verified by the reads.
     const work = await readWork(publicClient, instance, ref);
-    expect(work.itemHash).toBe(itemHash(master.item));
+    expect(work.itemHash).toBe(itemHash(protocol, master.item));
     expect(work.artistId).toBe(artistId);
     expect(work.collection.name).toBe("SDK Fork Test");
     expect(work.license?.spdxId).toBe("CC0-1.0");
@@ -307,7 +309,7 @@ describe("the Independent flow", () => {
       const json = prepareFile(record(name), "application/json");
       await storeFile(artist, instance, media);
       await storeFile(artist, instance, json);
-      return buildItem({
+      return buildItem(protocol, {
         artist: artist.address,
         artistId,
         collectionId: 1n,

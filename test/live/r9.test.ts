@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { createPublicClient, hashTypedData, http, keccak256, toBytes, zeroAddress, type Address, type Hex } from "viem";
 import { sepolia } from "viem/chains";
 import { describe, expect, it } from "vitest";
@@ -52,6 +53,7 @@ import {
  *   npm run test:live
  */
 const instance = sepoliaR9;
+const protocol = instance.protocol;
 const client = createPublicClient({
   chain: sepolia,
   transport: http(process.env["SEPOLIA_RPC_URL"] ?? "https://ethereum-sepolia-rpc.publicnode.com"),
@@ -167,7 +169,7 @@ describe("digests against r9's own view functions", () => {
 
   it("the pure helpers: listingSubject, manifestId, saleIdOf on both auctions", async () => {
     const terms = { token: other, form: INDEPENDENT_FORM.ERC1155, partner: wallet, feeShare: 10_000, deadline: 1_900_000_000n };
-    expect(listingSubject(terms)).toBe(
+    expect(listingSubject(protocol, terms)).toBe(
       await client.readContract({
         address: a.independentRegistry,
         abi: independentStreamRegistryAbi,
@@ -195,7 +197,7 @@ describe("digests against r9's own view functions", () => {
   it("the gate's oneItemPackage and mediaHashOf agree with the local hashes", async () => {
     const gate = instance.openGate;
     if (!gate) throw new Error("r9 has a gate");
-    const { item, media } = buildItem({
+    const { item, media } = buildItem(protocol, {
       artist: wallet,
       artistId: BigInt(wallet),
       collectionId: 2n,
@@ -206,9 +208,9 @@ describe("digests against r9's own view functions", () => {
       edition: { maxCount: 5 },
     });
     const [gateItemHash, gateRoot] = await client.readContract({ address: gate, abi: sepoliaOpenGateAbi, functionName: "oneItemPackage", args: [item] });
-    expect(itemHash(item)).toBe(gateItemHash);
-    expect(itemLeaf(itemHash(item))).toBe(gateRoot);
-    expect(mediaHash(media)).toBe(await client.readContract({ address: gate, abi: sepoliaOpenGateAbi, functionName: "mediaHashOf", args: [media] }));
+    expect(itemHash(protocol, item)).toBe(gateItemHash);
+    expect(itemLeaf(itemHash(protocol, item))).toBe(gateRoot);
+    expect(mediaHash(protocol, media)).toBe(await client.readContract({ address: gate, abi: sepoliaOpenGateAbi, functionName: "mediaHashOf", args: [media] }));
   });
 });
 
@@ -219,7 +221,7 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     const [work, found] = await Promise.all([readWork(client, instance, ref), readWorkItem(client, instance, ref)]);
     expect(found).not.toBeNull();
     if (!found) return;
-    expect(itemHash(found.item)).toBe(work.itemHash);
+    expect(itemHash(protocol, found.item)).toBe(work.itemHash);
     expect(found.media?.[0]?.sha256Hash).toBe(found.item.contentHash);
     expect(await client.readContract({ address: a.stream, abi: stream6529Abi, functionName: "tokenOfContent", args: [found.item.contentHash] })).toBe(2n);
   });
@@ -232,7 +234,7 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
       client.readContract({ address: a.workRules, abi: workRulesAbi, functionName: "workStateHash", args: [a.stream, 2n] }),
     ]);
     expect(
-      workStateHash({
+      workStateHash(protocol, {
         rules: a.workRules,
         token: a.stream,
         tokenId: 2n,

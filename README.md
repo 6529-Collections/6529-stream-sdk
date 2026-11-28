@@ -12,7 +12,7 @@ website code in it.
 ## What this is for
 
 The 6529 Stream contracts live in
-[6529-Collections/6529-works](https://github.com/6529-Collections/6529-works). A contract is only
+[6529-Collections/6529-stream](https://github.com/6529-Collections/6529-stream). A contract is only
 as useful as how easily others can show and use its works correctly, so the code that does that
 is published here, on its own. The 6529.io pages are one consumer of this library, the same as a
 marketplace, a wallet or your own site would be.
@@ -57,11 +57,17 @@ const art = await fetchWorkFile(client, sepoliaR9, { tokenId: 2n }); // bytes ve
 and never typed by hand.
 
 - **Addresses, chain ID and start block** come from an instance's deployment record in
-  6529-works. The first instance is Sepolia r9
-  ([`deployments/11155111/core-1795840548.json`](https://github.com/6529-Collections/6529-works/blob/main/deployments/11155111/core-1795840548.json)),
+  6529-stream. The first instance is Sepolia r9
+  ([`deployments/11155111/core-1795840548.json`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/deployments/11155111/core-1795840548.json)),
   exported as `sepoliaR9`.
 - **ABIs** are the ones of the commit the instance was deployed from (the record's
   `sourceCommit`), each checked against the SHA-256 in that commit's `abi/manifest.json`.
+- **The protocol's own strings** (`instance.protocol`): the EIP-712 domain names and the
+  labels that start each hash. They are read out of the Solidity source at the instance's
+  `sourceCommit`, found by identifier, so they belong to an instance and the library
+  hard-codes none of them. If a later instance is built from source that spells them
+  differently, generating it picks that up, and the tests check each string against what the
+  deployed contracts report.
 - **The chain guard.** Every read and every action first checks that the client is on the
   instance's chain (`assertInstanceChain`). A wallet is asked every time, because a browser
   wallet can switch network between two steps. An instance that is not on a test network is
@@ -71,19 +77,23 @@ r9 has a test-only **open gate** (`sepoliaR9.openGate`, the `SepoliaOpenGate` co
 the gate open nothing is curated: every package anyone submits is approved. It exists so that
 anyone can try the curated flow on Sepolia. It is not part of the protocol.
 
-To generate again, from a 6529-works checkout that has been built with `forge build`:
+To generate again, from a 6529-stream checkout that has been built with `forge build`:
 
 ```sh
-npm run generate -- --works ../6529-works --name sepolia-r9 \
+npm run generate -- --contracts ../6529-stream --name sepolia-r9 \
   --record deployments/11155111/core-1795840548.json \
   --flows deployments/11155111/flows/r9.json
 ```
 
-Add `--check` to compare without writing.
+Add `--check` to compare without writing. A new instance is the same command with its own
+`--name`, `--record` and `--flows`; nothing else in the library names an instance.
 
 ### 2. Hashing and signing
 
-One implementation of every hash and every signed message the contracts check.
+One implementation of every hash and every signed message the contracts check. The functions
+whose result depends on the protocol's strings take them as their first argument
+(`itemHash(instance.protocol, item)`), and signatures take their domain from
+`signingDomains(instance)`.
 
 | Function | What it is | Contract |
 | --- | --- | --- |
@@ -104,13 +114,14 @@ One implementation of every hash and every signed message the contracts check.
 Each `...TypedData` function returns typed data for viem's `signTypedData` or `hashTypedData`.
 
 **How they are proven.** [`vectors/SdkVectors.t.sol`](vectors/SdkVectors.t.sol) is a Foundry
-test that runs inside 6529-works on the fully deployed test stack. It prints every hash, digest
+test that runs inside 6529-stream on the fully deployed test stack. It prints every hash, digest
 and encoding the Solidity code produces. A signed message becomes a vector only after the real
 contract accepted the signature, or its digest came from the contract's own view function. The
-result is [`test/vectors/solidity.json`](test/vectors/solidity.json), which records the commit
-of 6529-works it came from. [`test/solidity-vectors.test.ts`](test/solidity-vectors.test.ts)
+result is [`test/vectors/sepolia-r9.json`](test/vectors/sepolia-r9.json), which records the commit
+of 6529-stream it came from. [`test/solidity-vectors.test.ts`](test/solidity-vectors.test.ts)
 checks the TypeScript against every value: digests must be equal, and signatures made with the
-vectors' test keys must be equal byte for byte. See [`vectors/README.md`](vectors/README.md).
+vectors' test keys must be equal byte for byte. Producing the file again is one command
+(`npm run vectors`); see [`vectors/README.md`](vectors/README.md).
 
 Two rules the library keeps, and asks of its users:
 
@@ -176,7 +187,7 @@ await storeFile(clients, sepoliaR9, media);
 await storeFile(clients, sepoliaR9, record);
 
 const { artistId } = await readArtistId(publicClient, sepoliaR9, artist);
-const { item, media: mediaList } = buildItem({
+const { item, media: mediaList } = buildItem(sepoliaR9.protocol, {
   artist,
   artistId,
   collectionId,
@@ -185,13 +196,14 @@ const { item, media: mediaList } = buildItem({
   license: cc0License(await readCc0TextFileId(publicClient, sepoliaR9)),
 });
 
-const tree = packageTree([itemHash(item)]);
+const hash = itemHash(sepoliaR9.protocol, item);
+const tree = packageTree([hash]);
 await registerPackageThroughGate(clients, sepoliaR9, tree.root);
 await acceptPackage(clients, sepoliaR9, { packageRoot: tree.root, profile: testProfile(artist) });
 const { tokenId } = await startCuratedSale(clients, sepoliaR9, {
   packageRoot: tree.root,
   item,
-  proof: tree.proofOf(itemHash(item)),
+  proof: tree.proofOf(hash),
   media: mediaList,
 });
 ```
@@ -220,7 +232,8 @@ are run by hand.
 
 - No npm package: use the repository.
 - No example app with a wallet. The example script only reads.
-- Test networks only, and only the r9 instance. Earlier instances can be generated the same way.
+- Test networks only, and only the r9 instance so far. Another instance is one run of the
+  generator and one run of the vectors command.
 - The curated flow goes through the test gate. On an instance without one, a curation signer
   signs the approval (`packageApprovalTypedData` is here; the signer's tooling is not).
 - No actions for the network's own calls (relicense, royalty change, statements, identity
@@ -236,4 +249,4 @@ Ordinary bugs: open an issue. Anything that could be exploited: do not open a pu
 
 ## License
 
-[MIT](LICENSE).
+[Apache License 2.0](LICENSE). See [NOTICE](NOTICE).

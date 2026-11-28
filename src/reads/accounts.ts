@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import type { Address, Client } from "viem";
 import { readContract } from "viem/actions";
 
@@ -24,7 +25,7 @@ export interface ArtistIdRead {
  * Never assume the ID from the address. A wallet consolidated into another account, or an
  * account whose root was replaced, has an ID that is some other wallet's number.
  *
- * Contract: [`Accounts.artistIdOf`](https://github.com/6529-Collections/6529-works/blob/main/src/identity/Accounts.sol).
+ * Contract: [`Accounts.artistIdOf`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
  */
 export async function readArtistId(client: Client, instance: StreamInstance, wallet: Address): Promise<ArtistIdRead> {
   await assertInstanceChain(client, instance);
@@ -55,7 +56,7 @@ export interface Account {
 /**
  * An account's identity, authority and payout address, or null when no account has this ID.
  *
- * Contract: [`Accounts.artist`, `activeAuthorityOf`, `payoutAddress`, `changeNonce`](https://github.com/6529-Collections/6529-works/blob/main/src/identity/Accounts.sol).
+ * Contract: [`Accounts.artist`, `activeAuthorityOf`, `payoutAddress`, `changeNonce`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
  */
 export async function readAccount(client: Client, instance: StreamInstance, artistId: bigint): Promise<Account | null> {
   await assertInstanceChain(client, instance);
@@ -73,7 +74,7 @@ export async function readAccount(client: Client, instance: StreamInstance, arti
 /**
  * Whether `wallet` acts for the account `artistId` (its root, or a wallet consolidated with it).
  *
- * Contract: [`Accounts.isWallet`](https://github.com/6529-Collections/6529-works/blob/main/src/identity/Accounts.sol).
+ * Contract: [`Accounts.isWallet`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/identity/Accounts.sol).
  */
 export async function readIsWallet(client: Client, instance: StreamInstance, artistId: bigint, wallet: Address): Promise<boolean> {
   await assertInstanceChain(client, instance);
@@ -99,8 +100,8 @@ export interface Claimable {
  * The ETH credited to `account` on the three auction contracts: outbid 1/1 bids and edition
  * refunds are credited, never pushed, and wait to be withdrawn.
  *
- * Contract: [`EnglishAuction.claimable`](https://github.com/6529-Collections/6529-works/blob/main/src/sales/EnglishAuction.sol),
- * [`UniformEditionAuction.claimable`](https://github.com/6529-Collections/6529-works/blob/main/src/sales/UniformEditionAuction.sol).
+ * Contract: [`EnglishAuction.claimable`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/EnglishAuction.sol),
+ * [`UniformEditionAuction.claimable`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/sales/UniformEditionAuction.sol).
  */
 export async function readClaimable(client: Client, instance: StreamInstance, account: Address): Promise<Claimable> {
   await assertInstanceChain(client, instance);

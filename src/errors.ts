@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 /** Base class of every error this library throws itself. `code` is stable; the message is for people. */
 export class StreamSdkError extends Error {
   readonly code: string;

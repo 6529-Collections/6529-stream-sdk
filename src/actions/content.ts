@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { isAddressEqual, zeroAddress, type Client, type Hex } from "viem";
 import { readContract } from "viem/actions";
 
@@ -10,7 +11,7 @@ import { send, type StreamClients } from "./shared.js";
 /**
  * Whether a file is registered in the content store.
  *
- * Contract: [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-works/blob/main/src/content/ContentStore.sol),
+ * Contract: [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol),
  * which reverts for an unknown file.
  */
 export async function isFileRegistered(client: Client, instance: StreamInstance, fileId: Hex): Promise<boolean> {
@@ -30,7 +31,7 @@ export async function isFileRegistered(client: Client, instance: StreamInstance,
  *
  * Every work needs its own primary bytes: a token contract mints a content hash once.
  *
- * Contract: [`ContentStore.writeChunk`, `registerManifest`](https://github.com/6529-Collections/6529-works/blob/main/src/content/ContentStore.sol).
+ * Contract: [`ContentStore.writeChunk`, `registerManifest`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol).
  *
  * @returns the file ID (computed locally by `prepareFile`) and the transactions sent.
  */

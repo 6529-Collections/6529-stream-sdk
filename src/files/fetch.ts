@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { hexToBytes, type Client, type Hex } from "viem";
 import { readContract } from "viem/actions";
 
@@ -59,7 +60,7 @@ const IPFS_URI = /^ipfs:\/\/(baf(?:krei|ybei)[a-z2-7]{52})$/;
  * hashes, length, encoding, MIME type and SHA-256 must hash to `fileId`. An RPC cannot make
  * up a manifest that passes, so everything `fetchFile` checks rests on the file ID alone.
  *
- * Contract: [`ContentStore.fileInfo`, `chunkHash`](https://github.com/6529-Collections/6529-works/blob/main/src/content/ContentStore.sol).
+ * Contract: [`ContentStore.fileInfo`, `chunkHash`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol).
  */
 export async function readManifest(client: Client, instance: StreamInstance, fileId: Hex): Promise<ChainManifest> {
   await assertInstanceChain(client, instance);
@@ -150,8 +151,8 @@ function reason(error: unknown): string {
  * Sources are tried in order until one passes. If none does, a `FileVerificationError` lists
  * what was tried. Unverified bytes are never returned.
  *
- * Contract: [`ContentStore.readChunk`, `isComplete`](https://github.com/6529-Collections/6529-works/blob/main/src/content/ContentStore.sol);
- * locators from [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-works/blob/main/src/content/WorkDelivery.sol).
+ * Contract: [`ContentStore.readChunk`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/ContentStore.sol);
+ * locators from [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/content/WorkDelivery.sol).
  */
 export async function fetchFile(client: Client, instance: StreamInstance, fileId: Hex, options: FetchFileOptions = {}): Promise<VerifiedFile> {
   const manifest = await readManifest(client, instance, fileId);
@@ -217,7 +218,7 @@ export async function fetchWorkFile(
  * verified like any file, then parsed. The fields are whatever the artist wrote: treat them
  * as untrusted text.
  *
- * Contract: `factsOf(token, tokenId).recordFileId` in [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamWorkFacts6529.sol).
+ * Contract: `factsOf(token, tokenId).recordFileId` in [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/core/StreamWorkFacts6529.sol).
  */
 export async function fetchRecord(client: Client, instance: StreamInstance, recordFileId: Hex, options: FetchFileOptions = {}): Promise<unknown> {
   const file = await fetchFile(client, instance, recordFileId, { maxBytes: 1024 * 1024, ...options });

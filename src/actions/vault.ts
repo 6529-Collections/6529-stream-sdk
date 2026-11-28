@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { isAddressEqual, parseEventLogs, type Address } from "viem";
 
 import { CURRENCY_ETH, ZERO_HASH } from "../constants.js";
@@ -27,7 +28,7 @@ function amountOf(sent: Sent, instance: StreamInstance, index: number): bigint {
  * held in the vault until each payee takes its part. The payee's own wallet sends it, and the
  * money goes to the payee: an artist account's payout address, or the fixed address.
  *
- * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-works/blob/main/src/economics/SplitLedger.sol)
+ * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol)
  * with salt zero, as a work's seller vault is derived. `readSplit` shows what is releasable.
  *
  * @returns the transaction and the amount paid, in the asset's smallest unit.
@@ -46,7 +47,7 @@ export async function releaseFromVault(clients: StreamClients, instance: StreamI
  * As `releaseFromVault`, but the payee sends its share to `recipient` instead of its own
  * address.
  *
- * Contract: [`SplitLedger.releaseTo`](https://github.com/6529-Collections/6529-works/blob/main/src/economics/SplitLedger.sol).
+ * Contract: [`SplitLedger.releaseTo`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol).
  */
 export async function releaseFromVaultTo(
   clients: StreamClients,

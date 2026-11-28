@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { gzipSync } from "node:zlib";
 
 import { bytesToHex, keccak256, sha256, toBytes, type Hex } from "viem";

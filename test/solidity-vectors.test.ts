@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: Apache-2.0
 import { readFileSync } from "node:fs";
 
 import { SimpleMerkleTree } from "@openzeppelin/merkle-tree";
@@ -23,13 +24,9 @@ import {
   CHUNK_SIZE,
   CURRENCY_DEFAULT,
   CURRENCY_ETH,
-  DOMAIN_NAME,
-  DOMAIN_VERSION,
   INDEPENDENT_FORM,
-  MEDIA_DOMAIN,
   MEDIA_FILES_ABI,
   PACKAGE_ITEM_ABI,
-  PACKAGE_ITEM_DOMAIN,
   PRODUCT,
   SALE_KIND,
   SLOT_RENDERER,
@@ -61,6 +58,7 @@ import {
   replacementAcceptanceTypedData,
   royaltyRateChangeTypedData,
   saleId,
+  sepoliaR9,
   statementAuthorizationTypedData,
   statementSubjectKey,
   walletProof,
@@ -70,15 +68,24 @@ import {
 
 /**
  * Every hash, typed message and byte encoding of the library, checked against values the
- * Solidity code produced (test/vectors/solidity.json; see vectors/README.md for how the file
+ * Solidity code produced (test/vectors/sepolia-r9.json; see vectors/README.md for how the file
  * is made). A signed message is a vector only after the real contract accepted the signature,
  * or its digest came from the contract's own view function.
  */
 
-const vectors: any = JSON.parse(readFileSync(new URL("./vectors/solidity.json", import.meta.url), "utf8"));
+const vectors: any = JSON.parse(readFileSync(new URL("./vectors/sepolia-r9.json", import.meta.url), "utf8"));
 
+/** The instance whose contracts the vectors were produced from: its protocol strings are under test too. */
+const instance = sepoliaR9;
+const protocol = instance.protocol;
 const chainId = Number(vectors.env.chainId);
-const at = (verifyingContract: Address): SigningDomain => ({ chainId, verifyingContract });
+type SigningContract = keyof typeof protocol.domainNames;
+const at = (contract: SigningContract, verifyingContract: Address): SigningDomain => ({
+  name: protocol.domainNames[contract],
+  version: protocol.domainVersion,
+  chainId,
+  verifyingContract,
+});
 
 /** A vector signer's test key: keccak256 of its label, as forge's `makeAddrAndKey` derives it. */
 function signer(label: string) {
@@ -102,6 +109,8 @@ const decodeMedia = (encoded: Hex) => decodeAbiParameters([MEDIA_FILES_ABI], enc
 describe("the vectors file", () => {
   it("names the commit and the test it came from", () => {
     expect(vectors.source.commit).toMatch(/^[0-9a-f]{40}$/);
+    expect(vectors.source.instance).toBe(instance.name);
+    expect(vectors.source.instanceSourceCommit).toBe(instance.sourceCommit);
     expect(vectors.source.testSha256).toMatch(/^[0-9a-f]{64}$/);
     const test = readFileSync(new URL("../vectors/SdkVectors.t.sol", import.meta.url), "utf8").replace(/\r\n/g, "\n");
     expect(sha256(toBytes(test)).slice(2)).toBe(vectors.source.testSha256);
@@ -111,8 +120,8 @@ describe("the vectors file", () => {
 describe("constants", () => {
   it("match WorksHashing, SaleKind and EconomicsTypes", () => {
     const c = vectors.constants;
-    expect(PACKAGE_ITEM_DOMAIN).toBe(c.PACKAGE_ITEM_DOMAIN);
-    expect(MEDIA_DOMAIN).toBe(c.MEDIA_DOMAIN);
+    expect(keccak256(toBytes(protocol.labels.packageItem))).toBe(c.PACKAGE_ITEM_DOMAIN);
+    expect(keccak256(toBytes(protocol.labels.media))).toBe(c.MEDIA_DOMAIN);
     expect(CC0_LICENSE_KEY).toBe(c.CC0_LICENSE_KEY);
     expect(SALE_KIND.ENGLISH_AUCTION).toBe(c.SALE_KIND_ENGLISH_AUCTION);
     expect(SALE_KIND.UNIFORM_AUCTION).toBe(c.SALE_KIND_UNIFORM_AUCTION);
@@ -125,16 +134,12 @@ describe("constants", () => {
     expect(CHUNK_SIZE).toBe(Number(vectors.content.chunkSize));
   });
 
-  it("use the domain names and version the contracts were deployed with", () => {
-    expect(DOMAIN_NAME).toEqual({
-      packageRegistry: vectors.domains.packageRegistry,
-      curationVerifier: vectors.domains.curationVerifier,
-      accounts: vectors.domains.accounts,
-      workRules: vectors.domains.workRules,
-      splitLedger: vectors.domains.splitLedger,
-      statementLog: vectors.domains.statementLog,
-    });
-    expect(DOMAIN_VERSION).toBe(vectors.domains.version);
+  it("the generated domain names and version are the ones each deployed contract reports (EIP-5267)", () => {
+    for (const contract of Object.keys(protocol.domainNames) as SigningContract[]) {
+      expect(protocol.domainNames[contract], contract).toBe(vectors.domains[contract].name);
+      expect(protocol.domainVersion, contract).toBe(vectors.domains[contract].version);
+    }
+    expect(Object.keys(vectors.domains).sort()).toEqual(Object.keys(protocol.domainNames).sort());
   });
 });
 
@@ -142,20 +147,20 @@ describe("item hashing", () => {
   it.each(rows(vectors.items))("item %i: itemHash and leaf", (_i, v: any) => {
     const item = decodeItem(v.encoded);
     expect(encodeAbiParameters([PACKAGE_ITEM_ABI], [item])).toBe(v.encoded);
-    expect(itemHash(item)).toBe(v.itemHash);
-    expect(itemLeaf(itemHash(item))).toBe(v.leaf);
+    expect(itemHash(protocol, item)).toBe(v.itemHash);
+    expect(itemLeaf(itemHash(protocol, item))).toBe(v.leaf);
   });
 
   it("changes when any field of the item changes", () => {
     const item = decodeItem(vectors.items[0].encoded);
-    const base = itemHash(item);
-    expect(itemHash({ ...item, collectionId: item.collectionId + 1n })).not.toBe(base);
-    expect(itemHash({ ...item, license: { ...item.license, spdxId: "cc0-1.0" } })).not.toBe(base);
-    expect(itemHash({ ...item, sale: { ...item.sale, params: "0x00" } })).not.toBe(base);
+    const base = itemHash(protocol, item);
+    expect(itemHash(protocol, { ...item, collectionId: item.collectionId + 1n })).not.toBe(base);
+    expect(itemHash(protocol, { ...item, license: { ...item.license, spdxId: "cc0-1.0" } })).not.toBe(base);
+    expect(itemHash(protocol, { ...item, sale: { ...item.sale, params: "0x00" } })).not.toBe(base);
   });
 
   it.each(rows(vectors.media))("media list %i: mediaHash", (_i, v: any) => {
-    expect(mediaHash(decodeMedia(v.encoded))).toBe(v.mediaHash);
+    expect(mediaHash(protocol, decodeMedia(v.encoded))).toBe(v.mediaHash);
   });
 
   it.each(rows(vectors.licenseKeys, (v) => v.spdxId))("licenseKey(%s)", (_spdxId, v: any) => {
@@ -256,15 +261,15 @@ describe("identifiers", () => {
 
   it("listingSubject for a 1/1 contract and for an editions contract", () => {
     expect(
-      listingSubject({ token: ids.token, form: INDEPENDENT_FORM.ERC721, partner: zeroAddress, feeShare: 10_000, deadline: 1_900_000_000n })
+      listingSubject(protocol, { token: ids.token, form: INDEPENDENT_FORM.ERC721, partner: zeroAddress, feeShare: 10_000, deadline: 1_900_000_000n })
     ).toBe(ids.listingSubject721);
     expect(
-      listingSubject({ token: ids.token, form: INDEPENDENT_FORM.ERC1155, partner: ids.partner, feeShare: 7_500, deadline: 1_900_000_001n })
+      listingSubject(protocol, { token: ids.token, form: INDEPENDENT_FORM.ERC1155, partner: ids.partner, feeShare: 7_500, deadline: 1_900_000_001n })
     ).toBe(ids.listingSubject1155);
   });
 
   it("independentConsent", () => {
-    expect(independentConsent(ids.independentConsentItem, 5_000)).toBe(ids.independentConsent);
+    expect(independentConsent(protocol, ids.independentConsentItem, 5_000)).toBe(ids.independentConsent);
   });
 
   it("newArtistId is the address as a number", () => {
@@ -274,10 +279,10 @@ describe("identifiers", () => {
 
 describe("the curated path (signatures the PackageRegistry accepted)", () => {
   const c = vectors.curated;
-  const registry = at(c.packageRegistry);
+  const registry = at("packageRegistry", c.packageRegistry);
 
   it("the package root is the tree of the three started items", () => {
-    const hashes = c.starts.map((s: any) => itemHash(decodeItem(s.item)));
+    const hashes = c.starts.map((s: any) => itemHash(protocol, decodeItem(s.item)));
     const tree = packageTree(hashes);
     expect(tree.root).toBe(c.root);
     c.starts.forEach((s: any, i: number) => {
@@ -286,7 +291,7 @@ describe("the curated path (signatures the PackageRegistry accepted)", () => {
   });
 
   it("PackageApproval: the curation signer's approval", async () => {
-    const typedData = packageApprovalTypedData(at(c.curationVerifier), {
+    const typedData = packageApprovalTypedData(at("curationVerifier", c.curationVerifier), {
       packageRoot: c.root,
       evidenceHash: c.approval.evidenceHash,
       signerEpoch: BigInt(c.approval.signerEpoch),
@@ -311,7 +316,7 @@ describe("the curated path (signatures the PackageRegistry accepted)", () => {
 
   it.each(rows(c.starts))("MoveToStream and the start request of item %i", async (_i, v: any) => {
     const item = decodeItem(v.item);
-    const move = { packageRoot: c.root, itemHash: itemHash(item), nonce: BigInt(v.nonce), deadline: BigInt(v.deadline) };
+    const move = { packageRoot: c.root, itemHash: itemHash(protocol, item), nonce: BigInt(v.nonce), deadline: BigInt(v.deadline) };
     await expectSigned(moveToStreamTypedData(registry, move), "sdk vector artist", v.digest, v.signature);
     const artist = signer("sdk vector artist").address;
     expect(
@@ -323,14 +328,14 @@ describe("the curated path (signatures the PackageRegistry accepted)", () => {
       })
     ).toBe(v.request);
     expect(saleId(c.stream, BigInt(v.tokenId))).toBe(hexToBigInt(v.saleId));
-    expect(item.mediaHash).toBe(mediaHash(decodeMedia(v.media)));
+    expect(item.mediaHash).toBe(mediaHash(protocol, decodeMedia(v.media)));
   });
 
   it("a signature for one chain or contract is not valid for another", () => {
     const v = c.starts[0];
-    const move = { packageRoot: c.root, itemHash: itemHash(decodeItem(v.item)), nonce: BigInt(v.nonce), deadline: BigInt(v.deadline) };
+    const move = { packageRoot: c.root, itemHash: itemHash(protocol, decodeItem(v.item)), nonce: BigInt(v.nonce), deadline: BigInt(v.deadline) };
     expect(hashTypedData(moveToStreamTypedData({ ...registry, chainId: 1 }, move))).not.toBe(v.digest);
-    expect(hashTypedData(moveToStreamTypedData(at(c.stream), move))).not.toBe(v.digest);
+    expect(hashTypedData(moveToStreamTypedData(at("packageRegistry", c.stream), move))).not.toBe(v.digest);
     expect(hashTypedData(moveToStreamTypedData(registry, { ...move, nonce: move.nonce + 1n }))).not.toBe(v.digest);
   });
 
@@ -343,7 +348,7 @@ describe("the curated path (signatures the PackageRegistry accepted)", () => {
 
 describe("Independent Stream (signatures the registry and the token accepted)", () => {
   const v = vectors.independent;
-  const accounts = at(v.accounts);
+  const accounts = at("accounts", v.accounts);
 
   it("the deploy configuration of a 1/1 contract", () => {
     expect(
@@ -370,7 +375,7 @@ describe("Independent Stream (signatures the registry and the token accepted)", 
   });
 
   it("Consent to the listing, with the subject computed here", async () => {
-    const what = listingSubject({
+    const what = listingSubject(protocol, {
       token: v.token,
       form: INDEPENDENT_FORM.ERC721,
       partner: zeroAddress,
@@ -386,8 +391,8 @@ describe("Independent Stream (signatures the registry and the token accepted)", 
 
   it("a collaborator's Consent to an item, and the start request", async () => {
     const item = decodeItem(v.start.item);
-    expect(itemHash(item)).toBe(v.start.itemHash);
-    const what = independentConsent(v.start.itemHash, Number(v.start.royaltyRate));
+    expect(itemHash(protocol, item)).toBe(v.start.itemHash);
+    const what = independentConsent(protocol, v.start.itemHash, Number(v.start.royaltyRate));
     expect(what).toBe(v.start.consentWhat);
     const typedData = consentTypedData(accounts, { subject: v.token, what });
     expect(hashTypedData(typedData)).toBe(v.start.consentDigest);
@@ -401,7 +406,7 @@ describe("Independent Stream (signatures the registry and the token accepted)", 
 
 describe("accounts (digests from Accounts' own view functions)", () => {
   const v = vectors.accounts;
-  const accounts = at(v.verifyingContract);
+  const accounts = at("accounts", v.verifyingContract);
   const next = v.next;
 
   it("IdentityChange", async () => {
@@ -455,7 +460,7 @@ describe("vault release (digest from SplitLedger.releaseDigest)", () => {
       ],
       v.authorization
     );
-    const typedData = releaseAuthorizationTypedData(at(v.verifyingContract), {
+    const typedData = releaseAuthorizationTypedData(at("splitLedger", v.verifyingContract), {
       wallet,
       asset,
       payee,
@@ -497,7 +502,7 @@ describe("statements (digest from StatementLog.authorizationDigest)", () => {
       ],
       v.statement
     );
-    const typedData = statementAuthorizationTypedData(at(v.verifyingContract), {
+    const typedData = statementAuthorizationTypedData(at("statementLog", v.verifyingContract), {
       role: Number(v.role),
       signer: signer(v.signer).address,
       nonce: BigInt(v.nonce),
@@ -510,10 +515,10 @@ describe("statements (digest from StatementLog.authorizationDigest)", () => {
 
 describe("work rules (signatures WorkRules accepted)", () => {
   const v = vectors.rules;
-  const rules = at(v.verifyingContract);
+  const rules = at("workRules", v.verifyingContract);
 
   const stateOf = (s: any) =>
-    workStateHash({
+    workStateHash(protocol, {
       rules: s.rules,
       token: s.token,
       tokenId: BigInt(s.tokenId),
