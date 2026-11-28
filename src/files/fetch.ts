@@ -1,0 +1,229 @@
+import { hexToBytes, type Client, type Hex } from "viem";
+import { readContract } from "viem/actions";
+
+import { FILE_ROLE, LOCATOR_KIND } from "../constants.js";
+import { FileVerificationError, StreamSdkError } from "../errors.js";
+import { contentStoreAbi } from "../generated/abis/ContentStore.js";
+import { assertInstanceChain, type StreamInstance } from "../instance.js";
+import { readWorkFiles, type WorkRef } from "../reads/work.js";
+import { chainManifestId, concatBytes, verifyFetched, verifyStored, type ChainManifest } from "./verify.js";
+
+/** Where a verified file came from. */
+export type FileSource = "onchain" | "arweave" | "ipfs";
+
+/** A file whose bytes were checked against what the chain commits to. */
+export interface VerifiedFile {
+  readonly fileId: Hex;
+  /** The decoded media. */
+  readonly bytes: Uint8Array;
+  readonly mimeType: string;
+  /** SHA-256 of `bytes`, equal to the manifest's. */
+  readonly sha256: Hex;
+  readonly source: FileSource;
+  /** The locator the bytes were fetched from, for an off-chain source. */
+  readonly locator: string | null;
+}
+
+/** A registered copy of a file: `ar://<txid>` (kind 1) or `ipfs://<CIDv1>` (kind 2). */
+export interface FileLocator {
+  readonly kind: number;
+  readonly uri: string;
+}
+
+export interface FetchFileOptions {
+  /** Copies outside the chain, as `readWorkFiles` lists them. Without any, only the chain is tried. */
+  readonly locators?: readonly FileLocator[];
+  /** Which sources to try, in order. Default: the chain, then Arweave, then IPFS. */
+  readonly sources?: readonly FileSource[];
+  /** Gateways to fetch off-chain copies through, in order. Their answers are verified, so they need no trust. */
+  readonly gateways?: { readonly arweave?: readonly string[]; readonly ipfs?: readonly string[] };
+  /** The largest file accepted, stored or decoded, in bytes. Default: 64 MB. */
+  readonly maxBytes?: number;
+  /** How long one gateway request may take, in milliseconds. Default: 30 seconds. */
+  readonly timeoutMs?: number;
+  /** A `fetch` to use instead of the global one. */
+  readonly fetch?: typeof fetch;
+}
+
+const DEFAULT_GATEWAYS = {
+  arweave: ["https://arweave.net"],
+  ipfs: ["https://ipfs.io", "https://dweb.link"],
+} as const;
+
+/** The contracts accept exactly these two shapes: nothing may follow the content address. */
+const ARWEAVE_URI = /^ar:\/\/([A-Za-z0-9_-]{43})$/;
+const IPFS_URI = /^ipfs:\/\/(baf(?:krei|ybei)[a-z2-7]{52})$/;
+
+/**
+ * A file's manifest, read from the content store and proven against the file ID: the chunk
+ * hashes, length, encoding, MIME type and SHA-256 must hash to `fileId`. An RPC cannot make
+ * up a manifest that passes, so everything `fetchFile` checks rests on the file ID alone.
+ *
+ * Contract: [`ContentStore.fileInfo`, `chunkHash`](https://github.com/6529-Collections/6529-works/blob/main/src/content/ContentStore.sol).
+ */
+export async function readManifest(client: Client, instance: StreamInstance, fileId: Hex): Promise<ChainManifest> {
+  await assertInstanceChain(client, instance);
+  const store = { address: instance.addresses.contentStore, abi: contentStoreAbi } as const;
+  const info = await readContract(client, { ...store, functionName: "fileInfo", args: [fileId] });
+  const chunkHashes = await Promise.all(
+    Array.from({ length: Number(info.chunkCount) }, (_, index) =>
+      readContract(client, { ...store, functionName: "chunkHash", args: [fileId, BigInt(index)] })
+    )
+  );
+  const manifest: ChainManifest = {
+    chunkHashes,
+    length: info.length,
+    encoding: info.encoding,
+    mimeType: info.mimeType,
+    sha256: info.sha256Hash,
+    digestKind: info.digestKind,
+  };
+  if (chainManifestId(manifest) !== fileId.toLowerCase()) {
+    throw new StreamSdkError("MISMATCH", `The manifest the RPC answered for ${fileId} does not hash to that file ID.`);
+  }
+  return manifest;
+}
+
+async function fromChain(client: Client, instance: StreamInstance, fileId: Hex, manifest: ChainManifest, maxBytes: number): Promise<Uint8Array> {
+  const store = { address: instance.addresses.contentStore, abi: contentStoreAbi } as const;
+  if (!(await readContract(client, { ...store, functionName: "isComplete", args: [fileId] }))) {
+    throw new FileVerificationError("the content store does not hold every chunk");
+  }
+  if (manifest.length > BigInt(maxBytes)) throw new FileVerificationError(`the file is larger than ${maxBytes} bytes`);
+  const chunks = await Promise.all(
+    manifest.chunkHashes.map((_, index) => readContract(client, { ...store, functionName: "readChunk", args: [fileId, BigInt(index)] }))
+  );
+  return verifyStored(manifest, concatBytes(chunks.map((chunk) => hexToBytes(chunk))), maxBytes);
+}
+
+async function download(url: string, options: FetchFileOptions, maxBytes: number): Promise<Uint8Array> {
+  const response = await (options.fetch ?? fetch)(url, {
+    redirect: "follow",
+    signal: AbortSignal.timeout(options.timeoutMs ?? 30_000),
+  });
+  if (!response.ok) throw new FileVerificationError(`HTTP ${response.status}`);
+  const declared = Number(response.headers.get("content-length") ?? 0);
+  if (declared > maxBytes) throw new FileVerificationError(`the answer is larger than ${maxBytes} bytes`);
+  const reader = response.body?.getReader();
+  if (!reader) return new Uint8Array(await response.arrayBuffer());
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.length;
+    if (total > maxBytes) {
+      await reader.cancel();
+      throw new FileVerificationError(`the answer is larger than ${maxBytes} bytes`);
+    }
+    parts.push(value);
+  }
+  return concatBytes(parts);
+}
+
+function gatewayUrls(source: FileSource, locator: FileLocator, options: FetchFileOptions): string[] {
+  const join = (gateway: string, path: string) => `${gateway.replace(/\/+$/, "")}/${path}`;
+  if (source === "arweave" && locator.kind === LOCATOR_KIND.ARWEAVE) {
+    const id = ARWEAVE_URI.exec(locator.uri)?.[1];
+    return id ? (options.gateways?.arweave ?? DEFAULT_GATEWAYS.arweave).map((gateway) => join(gateway, id)) : [];
+  }
+  if (source === "ipfs" && locator.kind === LOCATOR_KIND.IPFS) {
+    const cid = IPFS_URI.exec(locator.uri)?.[1];
+    return cid ? (options.gateways?.ipfs ?? DEFAULT_GATEWAYS.ipfs).map((gateway) => join(gateway, `ipfs/${cid}`)) : [];
+  }
+  return [];
+}
+
+function reason(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
+/**
+ * Fetches a file and returns it only after its bytes were verified.
+ *
+ * 1. The manifest is read from the content store and proven against `fileId` (`readManifest`).
+ * 2. From the chain: every chunk must match its keccak256 in the manifest, and the decoded
+ *    media its SHA-256.
+ * 3. From Arweave or IPFS: the bytes a gateway answers must have the manifest's SHA-256 (or
+ *    be the stored form, checked as in 2). A gateway that answers anything else is skipped.
+ *
+ * Sources are tried in order until one passes. If none does, a `FileVerificationError` lists
+ * what was tried. Unverified bytes are never returned.
+ *
+ * Contract: [`ContentStore.readChunk`, `isComplete`](https://github.com/6529-Collections/6529-works/blob/main/src/content/ContentStore.sol);
+ * locators from [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-works/blob/main/src/content/WorkDelivery.sol).
+ */
+export async function fetchFile(client: Client, instance: StreamInstance, fileId: Hex, options: FetchFileOptions = {}): Promise<VerifiedFile> {
+  const manifest = await readManifest(client, instance, fileId);
+  const maxBytes = options.maxBytes ?? 64 * 1024 * 1024;
+  const attempts: string[] = [];
+  const done = (bytes: Uint8Array, source: FileSource, locator: string | null): VerifiedFile => ({
+    fileId,
+    bytes,
+    mimeType: manifest.mimeType,
+    sha256: manifest.sha256,
+    source,
+    locator,
+  });
+  for (const source of options.sources ?? (["onchain", "arweave", "ipfs"] as const)) {
+    if (source === "onchain") {
+      try {
+        return done(await fromChain(client, instance, fileId, manifest, maxBytes), "onchain", null);
+      } catch (error) {
+        attempts.push(`chain: ${reason(error)}`);
+      }
+      continue;
+    }
+    for (const locator of options.locators ?? []) {
+      for (const url of gatewayUrls(source, locator, options)) {
+        try {
+          return done(await verifyFetched(manifest, await download(url, options, maxBytes), maxBytes), source, locator.uri);
+        } catch (error) {
+          attempts.push(`${url}: ${reason(error)}`);
+        }
+      }
+    }
+  }
+  throw new FileVerificationError(`No source served file ${fileId} with the bytes its manifest declares.`, attempts);
+}
+
+/**
+ * Fetches one file of a work, verified: the primary file by default, or the file with
+ * `fileId`, which must be one of the work's files. The work's registered Arweave and IPFS
+ * copies are used when the chain does not hold the file.
+ *
+ * Contract: as `readWorkFiles` and `fetchFile`.
+ */
+export async function fetchWorkFile(
+  client: Client,
+  instance: StreamInstance,
+  ref: WorkRef,
+  options: FetchFileOptions & { readonly fileId?: Hex } = {}
+): Promise<VerifiedFile> {
+  const files = await readWorkFiles(client, instance, ref);
+  const file = options.fileId
+    ? files.find((candidate) => candidate.fileId.toLowerCase() === options.fileId?.toLowerCase())
+    : files.find((candidate) => candidate.role === FILE_ROLE.PRIMARY);
+  if (!file) {
+    throw new FileVerificationError(
+      options.fileId ? `File ${options.fileId} is not one of this work's files.` : "The work's record is not open, so its files are not listed yet."
+    );
+  }
+  return fetchFile(client, instance, file.fileId, { ...options, locators: options.locators ?? file.locators });
+}
+
+/**
+ * A work's descriptive record (JSON: name, description, artists and more), fetched and
+ * verified like any file, then parsed. The fields are whatever the artist wrote: treat them
+ * as untrusted text.
+ *
+ * Contract: `factsOf(token, tokenId).recordFileId` in [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-works/blob/main/src/core/StreamWorkFacts6529.sol).
+ */
+export async function fetchRecord(client: Client, instance: StreamInstance, recordFileId: Hex, options: FetchFileOptions = {}): Promise<unknown> {
+  const file = await fetchFile(client, instance, recordFileId, { maxBytes: 1024 * 1024, ...options });
+  try {
+    return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(file.bytes)) as unknown;
+  } catch {
+    throw new FileVerificationError(`Record ${recordFileId} is not JSON.`);
+  }
+}

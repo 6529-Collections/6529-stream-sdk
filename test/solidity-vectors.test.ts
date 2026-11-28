@@ -75,7 +75,6 @@ import {
  * or its digest came from the contract's own view function.
  */
 
-/* eslint-disable @typescript-eslint/no-explicit-any, @typescript-eslint/no-unsafe-member-access, @typescript-eslint/no-unsafe-argument, @typescript-eslint/no-unsafe-assignment */
 const vectors: any = JSON.parse(readFileSync(new URL("./vectors/solidity.json", import.meta.url), "utf8"));
 
 const chainId = Number(vectors.env.chainId);
@@ -573,8 +572,9 @@ describe("work rules (signatures WorkRules accepted)", () => {
 
 describe("walletProof", () => {
   it("is the wallet's 20 bytes followed by the signature", () => {
-    const proof = walletProof("0x1277118A0Bb4c35E0FaE7d739DF6248A10f0Bd7c", `0x${"ab".repeat(65)}`);
+    const wallet = vectors.independent.artist as Address;
+    const proof = walletProof(wallet, `0x${"ab".repeat(65)}`);
     expect(hexToBytes(proof)).toHaveLength(85);
-    expect(proof.slice(0, 42)).toBe("0x1277118a0bb4c35e0fae7d739df6248a10f0bd7c");
+    expect(proof.slice(0, 42)).toBe(wallet.toLowerCase());
   });
 });

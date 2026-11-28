@@ -1,0 +1,220 @@
+import { readFileSync } from "node:fs";
+
+import { decodeAbiParameters, encodeFunctionData, zeroAddress, type Address, type Hex } from "viem";
+import { describe, expect, it } from "vitest";
+
+import {
+  FILE_ROLE,
+  FlowError,
+  ITEM_KIND,
+  PACKAGE_ITEM_ABI,
+  SALE_KIND,
+  UnsupportedChainError,
+  WrongChainError,
+  accountsAbiForTests,
+  artistIdAddress,
+  assertInstanceChain,
+  buildItem,
+  cc0License,
+  chainDeadline,
+  decodeStartCalldata,
+  itemHash,
+  mediaHash,
+  newArtistId,
+  readArtistId,
+  readMintedToken,
+  sepoliaR9,
+  streamAbiForTests,
+  type StreamInstance,
+} from "./helpers/exports.js";
+import { mockChain } from "./helpers/mockChain.js";
+import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
+import { saleStarterAbi } from "../src/generated/abis/SaleStarter.js";
+
+const vectors: any = JSON.parse(readFileSync(new URL("./vectors/solidity.json", import.meta.url), "utf8"));
+const instance: StreamInstance = sepoliaR9;
+const artist = vectors.independent.artist as Address;
+const other = vectors.accounts.next.root as Address;
+const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
+
+describe("the generated instance", () => {
+  it("is Sepolia r9, from its deployment record", () => {
+    expect(instance.name).toBe("sepolia-r9");
+    expect(instance.chainId).toBe(11_155_111);
+    expect(instance.record).toBe("deployments/11155111/core-1795840548.json");
+    expect(instance.sourceCommit).toMatch(/^[0-9a-f]{40}$/);
+    expect(instance.openGate).not.toBeNull();
+    const addresses = Object.values(instance.addresses);
+    expect(new Set(addresses.map((address) => address.toLowerCase())).size).toBe(addresses.length);
+  });
+});
+
+describe("the chain guard", () => {
+  it("passes on the instance's chain and refuses another", async () => {
+    await expect(assertInstanceChain(mockChain({ chainId: 11_155_111, contracts: {} }), instance)).resolves.toBeUndefined();
+    await expect(assertInstanceChain(mockChain({ chainId: 1, contracts: {} }), instance)).rejects.toBeInstanceOf(WrongChainError);
+    await expect(assertInstanceChain(mockChain({ chainId: 8453, contracts: {} }), instance)).rejects.toBeInstanceOf(WrongChainError);
+  });
+
+  it("refuses an instance that claims to be on mainnet, whatever the client says", async () => {
+    const mainnet = { ...instance, chainId: 1 };
+    await expect(assertInstanceChain(mockChain({ chainId: 1, contracts: {} }), mainnet)).rejects.toBeInstanceOf(UnsupportedChainError);
+  });
+
+  it("stops a read before it reaches a contract on the wrong chain", async () => {
+    const wrong = mockChain({ chainId: 1, contracts: {} });
+    await expect(readArtistId(wrong, instance, artist)).rejects.toBeInstanceOf(WrongChainError);
+  });
+});
+
+describe("deadlines", () => {
+  it("come from the latest block, not from the computer's clock", async () => {
+    const client = mockChain({ chainId: instance.chainId, timestamp: 1_234_567n, contracts: {} });
+    expect(await chainDeadline(client, 3_600)).toBe(1_234_567n + 3_600n);
+    await expect(chainDeadline(client, 0)).rejects.toThrow(RangeError);
+    await expect(chainDeadline(client, 1.5)).rejects.toThrow(RangeError);
+  });
+});
+
+describe("artist IDs", () => {
+  const accounts = (stored: bigint) =>
+    mockChain({
+      chainId: instance.chainId,
+      contracts: { [instance.addresses.accounts]: { abi: accountsAbiForTests, functions: { artistIdOf: () => stored } } },
+    });
+
+  it("a wallet without an account gets its own number", async () => {
+    expect(await readArtistId(accounts(0n), instance, artist)).toEqual({ artistId: newArtistId(artist), exists: false });
+  });
+
+  it("a wallet of an existing account has that account's ID, which can be another wallet's number", async () => {
+    expect(await readArtistId(accounts(newArtistId(other)), instance, artist)).toEqual({ artistId: newArtistId(other), exists: true });
+  });
+
+  it("artistIdAddress turns an ID back into the address whose number it is", () => {
+    expect(artistIdAddress(newArtistId(artist))).toBe(artist);
+    expect(() => artistIdAddress(0n)).toThrow(FlowError);
+    expect(() => artistIdAddress(1n << 160n)).toThrow(FlowError);
+  });
+});
+
+describe("buildItem", () => {
+  const draft = {
+    artist,
+    artistId: newArtistId(artist),
+    collectionId: 2n,
+    primary: { fileId: hash("11"), sha256: hash("22") },
+    recordFileId: hash("33"),
+    license: cc0License(hash("44")),
+  };
+
+  it("builds an original by one artist, with a media hash that commits to its files", () => {
+    const { item, media } = buildItem(draft);
+    expect(item.kind).toBe(ITEM_KIND.ORIGINAL);
+    expect(item.contentHash).toBe(draft.primary.sha256);
+    expect(media).toEqual([{ fileId: hash("11"), sha256Hash: hash("22"), role: FILE_ROLE.PRIMARY }]);
+    expect(item.mediaHash).toBe(mediaHash(media));
+    expect(item.payees).toEqual([{ artistId: newArtistId(artist), account: zeroAddress, share: 100_000 }]);
+    expect(item.sale.saleKind).toBe(SALE_KIND.ENGLISH_AUCTION);
+    expect(item.edition.saleKind).toBe(hash("00"));
+  });
+
+  it("builds an edition master with a cap", () => {
+    const { item } = buildItem({ ...draft, edition: { maxCount: 5 } });
+    expect(item.kind).toBe(ITEM_KIND.EDITION_MASTER);
+    expect(item.edition).toEqual({ maxCount: 5, currency: zeroAddress, saleKind: SALE_KIND.UNIFORM_AUCTION, params: "0x" });
+  });
+
+  it("pays an artist ID that is not the wallet's own number when told so", () => {
+    const { item } = buildItem({ ...draft, artistId: newArtistId(other) });
+    expect(item.payees[0]?.artistId).toBe(newArtistId(other));
+    expect(item.parties[0]?.account).toBe(artist);
+  });
+
+  it("refuses shares that do not add up, a payee who is not a party, and a party listed twice", () => {
+    const half = { artistId: newArtistId(artist), account: zeroAddress, share: 50_000 };
+    expect(() => buildItem({ ...draft, payees: [half] })).toThrow(/100,000/);
+    expect(() => buildItem({ ...draft, payees: [half, { artistId: 0n, account: other, share: 50_000 }] })).toThrow(/not a party/);
+    expect(() => buildItem({ ...draft, payees: [{ artistId: 5n, account: other, share: 100_000 }] })).toThrow(/exactly one/);
+    expect(() => buildItem({ ...draft, collaborators: [artist] })).toThrow(/once/);
+    expect(() => buildItem({ ...draft, otherMedia: [{ fileId: hash("55"), sha256Hash: hash("66"), role: FILE_ROLE.PRIMARY }] })).toThrow(/one primary/);
+  });
+
+  it("gives another item hash for another collection, record or artist", () => {
+    const base = itemHash(buildItem(draft).item);
+    expect(itemHash(buildItem({ ...draft, collectionId: 3n }).item)).not.toBe(base);
+    expect(itemHash(buildItem({ ...draft, recordFileId: hash("77") }).item)).not.toBe(base);
+    expect(itemHash(buildItem({ ...draft, artist: other, artistId: newArtistId(other) }).item)).not.toBe(base);
+  });
+});
+
+describe("an item that is minted already", () => {
+  const token = instance.addresses.stream;
+  const mine = buildItem({
+    artist,
+    artistId: newArtistId(artist),
+    collectionId: 2n,
+    primary: { fileId: hash("11"), sha256: hash("22") },
+    recordFileId: hash("33"),
+    license: cc0License(hash("44")),
+  }).item;
+  const stream = (tokenOfContent: bigint, itemHashOf: Hex) =>
+    mockChain({
+      chainId: instance.chainId,
+      contracts: { [token]: { abi: streamAbiForTests, functions: { tokenOfContent: () => tokenOfContent, itemHashOf: () => itemHashOf } } },
+    });
+
+  it("is not minted: null", async () => {
+    expect(await readMintedToken(stream(0n, hash("00")), instance, token, mine)).toBeNull();
+  });
+
+  it("is the same item: its token is adopted", async () => {
+    expect(await readMintedToken(stream(7n, itemHash(mine)), instance, token, mine)).toBe(7n);
+  });
+
+  it("is the same image minted from ANOTHER item: refused, never adopted", async () => {
+    const theirs = itemHash({ ...mine, collectionId: 9n });
+    await expect(readMintedToken(stream(7n, theirs), instance, token, mine)).rejects.toMatchObject({ code: "CONTENT_ALREADY_MINTED" });
+  });
+});
+
+describe("decodeStartCalldata", () => {
+  const start = vectors.curated.starts[0];
+  const stream = vectors.curated.stream as Address;
+  const item = decodeAbiParameters([PACKAGE_ITEM_ABI], start.item)[0];
+
+  it("reads the item, root and proof out of EnglishAuction.start and startWithBid", () => {
+    for (const data of [
+      encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [stream, start.request] }),
+      encodeFunctionData({ abi: englishAuctionAbi, functionName: "startWithBid", args: [stream, start.request, zeroAddress] }),
+    ]) {
+      const decoded = decodeStartCalldata(data);
+      expect(decoded?.token).toBe(stream);
+      expect(itemHash(decoded?.item ?? item)).toBe(itemHash(item));
+      expect(decoded?.packageRoot).toBe(vectors.curated.root);
+      expect(decoded?.proof).toEqual(start.proof);
+      expect(decoded?.media).toBeNull();
+    }
+  });
+
+  it("reads the media too out of SaleStarter.start", () => {
+    const media = [{ fileId: hash("11"), sha256Hash: hash("22"), role: 0 }];
+    const data = encodeFunctionData({ abi: saleStarterAbi, functionName: "start", args: [zeroAddress, stream, start.request, media] });
+    expect(decodeStartCalldata(data)?.media).toEqual(media);
+  });
+
+  it("reads an Independent Stream request, which has no package root", () => {
+    const v = vectors.independent;
+    const data = encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [v.token, v.start.request] });
+    const decoded = decodeStartCalldata(data);
+    expect(decoded?.packageRoot).toBeNull();
+    expect(itemHash(decoded?.item ?? item)).toBe(v.start.itemHash);
+    expect(decoded?.media).toHaveLength(1);
+  });
+
+  it("answers null for any other call", () => {
+    expect(decodeStartCalldata("0x")).toBeNull();
+    expect(decodeStartCalldata(encodeFunctionData({ abi: englishAuctionAbi, functionName: "settle", args: [1n] }))).toBeNull();
+    expect(decodeStartCalldata(encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [stream, "0x1234"] }))).toBeNull();
+  });
+});
