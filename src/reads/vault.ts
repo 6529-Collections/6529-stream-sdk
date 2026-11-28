@@ -82,7 +82,7 @@ export async function readRoyaltyVault(client: Client, instance: StreamInstance,
   let sellerShare: Split["payees"][number] | null = null;
   if (split?.payees.length === 2 && split.payees.every((payee) => payee.artistId === 0n)) {
     for (const payee of split.payees) {
-      const isVault = await readContract(client, { address: instance.addresses.splitLedger, abi: splitLedgerAbi, functionName: "isWallet", args: [payee.account] });
+      const isVault = await readContract(client, { address: instance.addresses.splitLedger, abi: splitLedgerAbi, functionName: "isWallet", args: [payee.listed.account] });
       if (isVault) sellerShare = payee;
     }
   }

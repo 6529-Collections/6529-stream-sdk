@@ -258,6 +258,10 @@ export interface WorkItem {
   readonly proof: readonly Hex[] | null;
   /** Where the item was found: the record's `RecordOpened` event, or the first sale's start transaction. */
   readonly source: "record" | "startTransaction";
+  /** The transaction the item was read from: the one that emitted the event, or the start transaction itself. */
+  readonly transactionHash: Hex;
+  /** For `"startTransaction"`: the contract the transaction called (the sale contract or the sale starter). Null for `"record"`. */
+  readonly calledContract: Address | null;
 }
 
 /**
@@ -295,7 +299,7 @@ export async function readWorkItem(
   );
   for (const log of opened) {
     if (verified(log.args.item, log.args.media)) {
-      return { item: log.args.item, media: log.args.media, packageRoot: null, proof: null, source: "record" };
+      return { item: log.args.item, media: log.args.media, packageRoot: null, proof: null, source: "record", transactionHash: log.transactionHash, calledContract: null };
     }
   }
 
@@ -310,6 +314,8 @@ export async function readWorkItem(
     packageRoot: started.packageRoot,
     proof: started.proof,
     source: "startTransaction",
+    transactionHash: mint.transactionHash,
+    calledContract: transaction.to,
   };
 }
 
@@ -405,18 +411,36 @@ export async function readRoyalty(client: Client, instance: StreamInstance, ref:
 /** One payee of a split wallet, with what it can take out now. */
 export interface SplitPayee {
   readonly index: number;
-  /** Paid through an artist account (its payout address) when nonzero. */
+  /**
+   * How the payee is named: `"artist"` by an artist ID (paid at that account's payout
+   * address, which the artist can change), `"address"` by one fixed address.
+   */
+  readonly kind: "artist" | "address";
+  /** The artist ID for an `"artist"` payee; zero for an `"address"` payee. */
   readonly artistId: bigint;
-  /** Paid at this fixed address when `artistId` is zero. */
-  readonly account: Address;
+  /**
+   * The fixed address of an `"address"` payee. NULL for an `"artist"` payee: such a payee
+   * names no address (the item holds the zero address there). To show who is paid, use
+   * `paidTo`; to show who the payee is, use `artistId`.
+   */
+  readonly account: Address | null;
+  /**
+   * The payee exactly as the item lists it, zero address included. For building the payee
+   * list a release or a vault address needs (`split.payees.map((payee) => payee.listed)`),
+   * never for display.
+   */
+  readonly listed: Payee;
   /** Out of 100,000. */
   readonly share: number;
   /** `share` as a percentage, for display. */
   readonly percent: number;
   /**
-   * Where this payee's money goes: the account's payout address for a payee named by artist
-   * ID (null if the account does not exist yet), or the fixed address.
+   * Where this payee's money goes now: the account's payout address for an `"artist"` payee
+   * (null if the account does not exist yet), or the fixed address. This is the address to
+   * show as the one being paid.
    */
+  readonly paidTo: Address | null;
+  /** The same as `paidTo`, under its earlier name. */
   readonly payoutAddress: Address | null;
   /**
    * Who can send `release` for this payee. `"payoutAddress"`: only the payout address itself
@@ -429,6 +453,21 @@ export interface SplitPayee {
   readonly releasable: bigint;
   /** ETH this payee has released so far. */
   readonly released: bigint;
+}
+
+/**
+ * Whether `viewer` can send the plain release (`releaseFromVault`) for this payee: the "take
+ * out" button. For an `"artist"` payee only the wallet that IS the payout address can (the
+ * artist's other wallets cannot; they need `signReleaseAuthorization` and `releaseSigned`).
+ * For an `"address"` payee any connected wallet can, and the money still goes only to
+ * `paidTo`. False with no viewer, and for an artist account that does not exist yet.
+ *
+ * Contract: the caller rule of [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/034b31312eea83222b65489d0dad5913bedafb50/src/economics/SplitLedger.sol);
+ * nothing is read here.
+ */
+export function canRelease(payee: Pick<SplitPayee, "releasableBy" | "paidTo">, viewer: Address | null | undefined): boolean {
+  if (!viewer || !payee.paidTo) return false;
+  return payee.releasableBy === "anyone" || isAddressEqual(viewer, payee.paidTo);
 }
 
 /** The split wallet (vault) of a payee list. */
@@ -472,9 +511,12 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
       return {
         index,
         artistId: payee.artistId,
-        account: payee.account,
+        kind: byArtist ? "artist" : "address",
+        account: byArtist ? null : payee.account,
+        listed: { artistId: payee.artistId, account: payee.account, share: payee.share },
         share: payee.share,
         percent: payee.share / (DENOMINATOR / 100),
+        paidTo: payout,
         payoutAddress: payout,
         releasableBy: byArtist ? "payoutAddress" : "anyone",
         releasable,

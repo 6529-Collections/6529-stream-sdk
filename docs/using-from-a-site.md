@@ -37,12 +37,12 @@ const page = await readWorkPage(client, sepoliaR9, { tokenId }, { fetchFiles: "p
 | `license` | `spdxId`, `textFileId`, `key`, `locked`, `canChange`, `atMint` | Use `canChange` for "can this still change": it is false for CC0 and for a locked license |
 | `royalty` | `receiver`, `rate` (of 100,000), `percent`, `locked` | |
 | `royaltyVault` | The second vault royalties are paid to, and the seller vault's part waiting there | `collectRoyalties` moves that part on; anyone may |
-| `split` | The seller vault, and per payee: share, `payoutAddress`, `releasableBy`, `releasable`, `released` | Offer "take out" only to the wallet that equals `payoutAddress` when `releasableBy` is `"payoutAddress"`; a payee at a fixed address can be paid out by anyone |
+| `split` | The seller vault, and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released` | Below, "Payees" |
 | `sale`, `saleHistory` | The 1/1 auction now, and its bids and settlement | `sale.bid` is 0 and `bidder` null when nobody holds a bid. `minimumBid` is null when the sale takes no bids |
 | `editionSale`, `edition` | An edition master's edition sale, and the edition (copies minted, `cap`, sealed) | Null for an original. Use `editionSale.biddingOpen`, not the clock. "3 of 5, sealed at 3" is `minted`, `cap`, `supplySealed` |
 | `checks` | What was checked | Below |
 | `filesFetched` | `{ verified, total }`, the record included | |
-| `sources` | For each part, the contract, its address and the function or event it came from | `contractAt(instance, address)` or `instance.contracts[name]` gives the Solidity source URL |
+| `sources` | For each part, where it came from: `kind: "contract"` (a contract, its address, the functions or events read) or `kind: "transaction"` (decoded from a transaction's input: its `transactionHash` and the contract it called) | `contractAt(instance, address)` or `instance.contracts[name]` gives the Solidity source URL. The item is the part that can come from a transaction: link the transaction |
 
 ### `checks`
 
@@ -60,6 +60,22 @@ Every field is `true`, `false` or `null`.
 | `filesMatchItem` | The files the record lists are the media list the item commits to |
 | `splitMatchesMint` | The seller vault derived from the item's payees is the one the mint recorded |
 | `filesVerified` | Every listed file and the record were fetched and verified. Null when some were not fetched: with the default `fetchFiles: "primary"` and a work of several files it stays null |
+
+### Payees
+
+A payee is named in one of two ways, and `kind` says which:
+
+- `"artist"`: by an artist ID. It names no address: `account` is null (the item holds the zero
+  address there, and showing a profile for that address is a bug). Show the artist by
+  `artistId`, and `paidTo` as the address being paid: the account's payout address, which the
+  artist can change, or null while the account does not exist.
+- `"address"`: by one fixed address, in `account` and `paidTo` alike.
+
+Show the "take out" button when `canRelease(payee, connectedWallet)` is true: for an artist
+payee that is only the wallet that equals `paidTo` (the artist's other wallets need
+`signReleaseAuthorization` and `releaseSigned`); for an address payee any connected wallet
+can send it and the money goes to `paidTo`. To call `releaseFromVault`, pass
+`split.payees.map((payee) => payee.listed)` as the payee list.
 
 ### Options
 
@@ -127,6 +143,11 @@ If your adapter was written against the first version:
 - New top-level `royaltyVault`, `metadata`, `edition`; new `record.parsed`; `files[].display`;
   `split.payees[].payoutAddress` and `releasableBy`; `edition.cap`.
 - `sale.bid` is 0 when nobody holds a bid.
+- `split.payees[].account` is null for a payee named by artist ID (it was the zero address);
+  `kind`, `paidTo` (the same value as `payoutAddress`) and `listed` are new, and so is
+  `canRelease(payee, viewer)`. `sources.*` have a `kind`, and `sources.item` is
+  `kind: "transaction"` with a `transactionHash` when the item was decoded from the start
+  transaction; its `contract` is now the contract that transaction called.
 - Elsewhere: `bid` is `placeBid`; `createCollection` is `createCollectionThroughGate`;
   `testProfile`, `send` and `sign` are in `@6529-collections/stream-sdk/testing`;
   `listIndependentContract` needs `expectedFeeShare`; `settleEditionSale` returns

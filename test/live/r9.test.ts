@@ -275,7 +275,12 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     expect(page.metadata?.json).toMatchObject({ name: "Meridian" });
     // The creator capped the edition at 5; the sale sold 3 and sealed it there.
     expect(page.edition).toMatchObject({ exists: true, cap: 5, minted: 3, maxSupply: 3, supplySealed: true });
-    expect(page.split?.payees[0]).toMatchObject({ releasableBy: "payoutAddress", payoutAddress: page.work.artist?.payout });
+    // A payee named by artist ID names no address of its own: who is paid is `paidTo`.
+    expect(page.split?.payees[0]).toMatchObject({ kind: "artist", account: null, releasableBy: "payoutAddress", paidTo: page.work.artist?.payout, payoutAddress: page.work.artist?.payout });
+    expect(page.split?.payees[0]?.listed).toEqual(page.item?.payees[0]);
+    // The item of a work whose record is not open comes from a transaction, and the source says which.
+    const source = page.sources.item;
+    expect(source.kind === "transaction" ? source.transactionHash : source.kind).toBe(page.item && page.work.record.opened ? "contract" : (page.mint?.transactionHash ?? "contract"));
     expect(page.royaltyVault?.receiver).toBe(page.work.royalty.receiver);
   });
 
@@ -297,7 +302,7 @@ describe("a real work on r9 (Stream6529 token 2)", () => {
     expect(vault.split?.payees.map((payee) => payee.share).sort()).toEqual([25_000, 75_000]);
     const economics = (await readNetwork(client, instance)).economics.find((entry) => entry.product === "stream");
     expect(royaltyPayees(seller, economics?.feeRecipient ?? seller, economics?.feeShare ?? 0)).toEqual(
-      vault.split?.payees.map((payee) => ({ artistId: payee.artistId, account: payee.account, share: payee.share }))
+      vault.split?.payees.map((payee) => payee.listed)
     );
   });
 

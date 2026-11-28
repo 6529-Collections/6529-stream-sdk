@@ -66,7 +66,7 @@ async function main(): Promise<void> {
     const split = await readSplit(client, instance, found.item.payees);
     console.log(`\nThe seller vault ${split.wallet}`);
     for (const payee of split.payees) {
-      const who = payee.artistId === 0n ? payee.account : `artist ${payee.artistId}`;
+      const who = payee.kind === "address" ? payee.paidTo : `artist ${payee.artistId} (paid at ${payee.paidTo ?? "an account not created yet"})`;
       console.log(`  ${percent(payee.share).padEnd(6)} ${who}: released ${formatEther(payee.released)} ETH, can release ${formatEther(payee.releasable)} ETH`);
     }
   } else {
