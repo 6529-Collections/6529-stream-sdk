@@ -5,7 +5,7 @@ import { CC0_LICENSE_KEY, FILE_ROLE, ITEM_KIND } from "../constants.js";
 import { displayAdvice, type DisplayAdvice } from "../display.js";
 import { fetchFile, type FetchFileOptions, type FileSource } from "../files/fetch.js";
 import { mediaHash } from "../hashing/items.js";
-import { assertInstanceChain, type StreamInstance } from "../instance.js";
+import { assertInstanceChain, contractAt, type StreamInstance } from "../instance.js";
 import type { PackageItem } from "../types.js";
 import type { LogScanOptions } from "./chain.js";
 import { readEditionSale, type EditionSale } from "./editionSale.js";
@@ -32,12 +32,20 @@ export interface WorkPageFile extends WorkFile {
   readonly display: DisplayAdvice;
 }
 
-/** Where a fact on the page comes from: the contract, its address on this instance, and the function or event. */
-export interface FactSource {
-  readonly contract: string;
-  readonly address: Address;
-  readonly reads: string;
-}
+/**
+ * Where a fact on the page comes from.
+ *
+ * - `"contract"`: read from a contract of the instance: its name, its address, and the
+ *   functions or events read.
+ * - `"transaction"`: decoded from the input of one transaction (the item, from the
+ *   transaction that started the first sale). `transactionHash` is that transaction;
+ *   `contract` and `address` are the contract it called.
+ *
+ * Every kind has `contract`, `address` and `reads`, so code that shows only those keeps working.
+ */
+export type FactSource =
+  | { readonly kind: "contract"; readonly contract: string; readonly address: Address; readonly reads: string }
+  | { readonly kind: "transaction"; readonly transactionHash: Hex; readonly contract: string; readonly address: Address; readonly reads: string };
 
 /**
  * What a page about one work shows, each part read from the chain and checked against the
@@ -279,28 +287,33 @@ export async function readWorkPage(
     },
     filesFetched: { verified: checksOfFiles.filter((status) => status === "verified").length, total: files.length + (work.record.opened ? 1 : 0) },
     sources: {
-      work: { contract: tokenContract, address: token, reads: "workOf, ownerOf, collectionOf" },
-      record: { contract: "StreamWorkFacts6529", address: a.workFacts, reads: "factsOf" },
-      artist: { contract: "Accounts", address: a.accounts, reads: "artist" },
-      item: {
-        contract: found?.source === "startTransaction" ? "EnglishAuction" : "StreamWorkFacts6529",
-        address: found?.source === "startTransaction" ? a.englishAuction : a.workFacts,
-        reads: found?.source === "startTransaction" ? "calldata of the start transaction, checked against workOf().itemHash" : "event RecordOpened, checked against workOf().itemHash",
-      },
-      mint: { contract: tokenContract, address: token, reads: "event WorkMinted, tokenOfContent" },
-      files: { contract: "ContentStore", address: a.contentStore, reads: "fileInfo, chunkHash, isComplete, readChunk" },
-      locators: { contract: "WorkDelivery", address: a.workDelivery, reads: "locators" },
-      metadata: { contract: tokenContract, address: token, reads: "tokenURI (answered by the Renderer)" },
-      split: { contract: "SplitLedger", address: a.splitLedger, reads: "walletFor, releasable, released" },
-      royaltyVault: { contract: "SplitLedger", address: a.splitLedger, reads: "event WalletCreated, walletFor, releasable, released, isWallet" },
-      sale: { contract: "EnglishAuction", address: a.englishAuction, reads: "auction, auctionClock, minimumBid, pendingDelivery, refusableAt, config, paused" },
-      saleHistory: { contract: "EnglishAuction", address: a.englishAuction, reads: "events SaleStarted, BidPlaced, SaleSettled" },
-      editionSale: {
+      work: { kind: "contract", contract: tokenContract, address: token, reads: "workOf, ownerOf, collectionOf" },
+      record: { kind: "contract", contract: "StreamWorkFacts6529", address: a.workFacts, reads: "factsOf" },
+      artist: { kind: "contract", contract: "Accounts", address: a.accounts, reads: "artist" },
+      item:
+        found?.source === "startTransaction"
+          ? {
+              kind: "transaction",
+              transactionHash: found.transactionHash,
+              contract: (found.calledContract && contractAt(instance, found.calledContract)?.name) ?? "a contract outside the instance",
+              address: found.calledContract ?? a.englishAuction,
+              reads: "calldata of the start transaction, checked against workOf().itemHash",
+            }
+          : { kind: "contract", contract: "StreamWorkFacts6529", address: a.workFacts, reads: "event RecordOpened, checked against workOf().itemHash" },
+      mint: { kind: "contract", contract: tokenContract, address: token, reads: "event WorkMinted, tokenOfContent" },
+      files: { kind: "contract", contract: "ContentStore", address: a.contentStore, reads: "fileInfo, chunkHash, isComplete, readChunk" },
+      locators: { kind: "contract", contract: "WorkDelivery", address: a.workDelivery, reads: "locators" },
+      metadata: { kind: "contract", contract: tokenContract, address: token, reads: "tokenURI (answered by the Renderer)" },
+      split: { kind: "contract", contract: "SplitLedger", address: a.splitLedger, reads: "walletFor, releasable, released" },
+      royaltyVault: { kind: "contract", contract: "SplitLedger", address: a.splitLedger, reads: "event WalletCreated, walletFor, releasable, released, isWallet" },
+      sale: { kind: "contract", contract: "EnglishAuction", address: a.englishAuction, reads: "auction, auctionClock, minimumBid, pendingDelivery, refusableAt, config, paused" },
+      saleHistory: { kind: "contract", contract: "EnglishAuction", address: a.englishAuction, reads: "events SaleStarted, BidPlaced, SaleSettled" },
+      editionSale: { kind: "contract",
         contract: work.curated ? "UniformEditionAuction" : "IndependentEditionAuction",
         address: editionSale?.auction ?? (work.curated ? a.editionAuction : a.independentEditionAuction),
         reads: "auction, endTimes, clearing, ladder, stepTotals, abandonable, paused",
       },
-      edition: {
+      edition: { kind: "contract",
         contract: work.curated ? "StreamEditions6529" : "IndependentStreamEditions6529",
         address: editionSale?.editions ?? a.streamEditions,
         reads: "editionOf, uri, balanceOf",

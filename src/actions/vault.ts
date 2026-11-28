@@ -115,6 +115,6 @@ export async function collectRoyalties(
   const vault = await readRoyaltyVault(clients.public, instance, args);
   if (!vault.split || !vault.sellerShare) return null;
   if ((args.asset === undefined || isAddressEqual(args.asset, CURRENCY_ETH)) && vault.sellerShare.releasable === 0n) return null;
-  const payees = vault.split.payees.map((payee) => ({ artistId: payee.artistId, account: payee.account, share: payee.share }));
+  const payees = vault.split.payees.map((payee) => payee.listed);
   return releaseFromVault(clients, instance, { payees, index: vault.sellerShare.index, ...(args.asset ? { asset: args.asset } : {}) });
 }

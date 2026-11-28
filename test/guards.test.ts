@@ -16,6 +16,7 @@ import {
   artistIdAddress,
   assertInstanceChain,
   buildItem,
+  canRelease,
   canonicalPayees,
   cc0License,
   chainDeadline,
@@ -381,5 +382,26 @@ describe("display advice, records and vault payees", () => {
     for (const bad of ["Image/PNG", "image", "image/", "image/png; charset=utf-8", "a/b/c", `x/${"y".repeat(70)}`]) {
       expect(() => prepareFile(bytes, bad), bad).toThrow(/MIME/);
     }
+  });
+});
+
+describe("who can take a payee's share out", () => {
+  const payout = "0x00000000000000000000000000000000000000A1" as const;
+  const other = "0x00000000000000000000000000000000000000B2" as const;
+
+  it("an artist payee: only the wallet that is the payout address", () => {
+    const payee = { releasableBy: "payoutAddress", paidTo: payout } as const;
+    expect(canRelease(payee, payout)).toBe(true);
+    expect(canRelease(payee, payout.toLowerCase() as Address)).toBe(true);
+    expect(canRelease(payee, other)).toBe(false);
+    expect(canRelease(payee, null)).toBe(false);
+    // An account that does not exist yet has no payout address, so nobody can.
+    expect(canRelease({ releasableBy: "payoutAddress", paidTo: null }, other)).toBe(false);
+  });
+
+  it("a payee at a fixed address: any connected wallet, none when not connected", () => {
+    const payee = { releasableBy: "anyone", paidTo: payout } as const;
+    expect(canRelease(payee, other)).toBe(true);
+    expect(canRelease(payee, undefined)).toBe(false);
   });
 });

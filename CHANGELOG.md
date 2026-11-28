@@ -22,5 +22,8 @@ The first release, for the Sepolia r9 instance of 6529 Stream.
 - Ready to be published to npm, not yet published: prebuilt ES modules and types, no install
   script, one module per contract ABI (`/abis/<Contract>`), and a publish workflow that only a
   maintainer can start and that holds no token.
+- A vault payee says how it is named (`kind`), where its money goes (`paidTo`) and, through
+  `canRelease(payee, viewer)`, who can take it out; `account` is null for a payee named by
+  artist ID. A work page's `sources` say when a part was decoded from a transaction, and which.
 - `instances`, `latestInstance` and `instanceFromRecord`, so a new instance needs no change
   in a consumer beyond its name.

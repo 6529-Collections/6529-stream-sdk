@@ -316,7 +316,7 @@ What the actions are careful about:
 - **"Take out" is offered to the right wallet.** A payee named by artist ID is paid at its
   account's payout address, and only that address can send the release; the artist's other
   wallets cannot. `readSplit` says for each payee where the money goes and who can send
-  (`payoutAddress`, `releasableBy`), `releaseFromVault` refuses another caller with the reason,
+  (`paidTo`, `canRelease`), `releaseFromVault` refuses another caller with the reason,
   and from another wallet the payout address signs (`signReleaseAuthorization`) and anyone
   sends (`releaseSigned`).
 - **ETH is sent only to the instance's own contracts.** The edition actions refuse an auction
