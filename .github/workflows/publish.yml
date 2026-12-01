@@ -30,6 +30,9 @@ jobs:
     name: Check, build and publish
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    # The repository's npm-publish environment accepts only main; npm's trusted publisher
+    # entry names this environment too.
+    environment: npm-publish
     timeout-minutes: 20
     permissions:
       contents: read
