@@ -18,7 +18,7 @@
 import { readFile } from "node:fs/promises";
 import { extname } from "node:path";
 
-import { createPublicClient, createWalletClient, formatEther, http, keccak256, parseEther, toBytes, type Hex } from "viem";
+import { createPublicClient, createWalletClient, formatEther, keccak256, parseEther, toBytes, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { sepolia } from "viem/chains";
 
@@ -48,6 +48,7 @@ import {
   type StreamClients,
 } from "../src/index.js";
 import { testProfile } from "../src/testing.js";
+import { sepoliaTransport } from "./rpc.js";
 
 const instance = sepoliaR10;
 const MIME: Record<string, string> = { ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".webp": "image/webp", ".gif": "image/gif" };
@@ -66,7 +67,7 @@ function fail(message: string): never {
 const key = process.env["STREAM_TEST_KEY"];
 if (!key || !/^0x[0-9a-fA-F]{64}$/.test(key)) fail("Set STREAM_TEST_KEY to a throwaway Sepolia test key (0x and 64 hex characters).");
 const account = privateKeyToAccount(key as Hex);
-const transport = http(process.env["SEPOLIA_RPC_URL"] ?? "https://ethereum-sepolia-rpc.publicnode.com");
+const transport = sepoliaTransport();
 const publicClient = createPublicClient({ chain: sepolia, transport });
 const clients: StreamClients = { public: publicClient, wallet: createWalletClient({ account, chain: sepolia, transport }) };
 

@@ -16,6 +16,11 @@ Every function takes a viem client and an instance (`sepoliaR10`).
 - Errors the library throws are `StreamSdkError` with a stable `code` (`StreamErrorCode`). A
   contract's own refusal comes through as viem's error; `isContractRevert(error, "Name")`
   tells which.
+- **The RPC provider must keep old logs.** `readWorkPage` and the other reads that scan events
+  need logs back to `instance.startBlock`. A provider that has pruned them makes those reads
+  throw `HistoryUnavailableError` (`code: "HISTORY_UNAVAILABLE"`): show "the data provider
+  cannot serve this work's history", not "work not found". See "The RPC provider you need" in
+  the README.
 
 ## The work page: `readWorkPage`
 

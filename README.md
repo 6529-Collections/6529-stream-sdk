@@ -42,10 +42,11 @@ import { createPublicClient, http } from "viem";
 import { sepolia } from "viem/chains";
 import { readWorkPage, sepoliaR10 } from "@6529-collections/stream-sdk";
 
-// Name an RPC you trust (see "What verified means"), and let viem batch the reads.
+// Name an RPC you trust (see "What verified means") that keeps the chain's old logs (see
+// "The RPC provider you need"), and let viem batch the reads.
 const client = createPublicClient({
   chain: sepolia,
-  transport: http("https://ethereum-sepolia-rpc.publicnode.com"),
+  transport: http("https://sepolia.gateway.tenderly.co"),
   batch: { multicall: true },
 });
 
@@ -85,6 +86,31 @@ npm run example:wallet -- status
 
 Building pages on it? [`docs/using-from-a-site.md`](docs/using-from-a-site.md) has the shape of
 `readWorkPage`, the rules for showing files, and what to show a signer.
+
+## The RPC provider you need
+
+Most reads of a work look up events: the transaction that minted it, the item it was minted
+from, the edition's original cap, the bids and the settlement, the payees of a vault. The
+library scans those events from the instance's start block (`instance.startBlock`) to the
+latest block, so **the RPC provider must serve logs back to that block**.
+
+Not every provider does. Some prune old history (EIP-4444) and answer a request for older
+logs with error 4444, "pruned history unavailable". A public endpoint can be a mix of nodes,
+so that the same request works one time and fails the next.
+
+- The library asks again a few times, which is enough when only some of the provider's nodes
+  have pruned. If the provider still refuses, the read throws a `HistoryUnavailableError`
+  (`code: "HISTORY_UNAVAILABLE"`, with the block range refused), not a bare RPC error.
+- Use a provider that keeps full log history: an archive node, or a full node that has not
+  pruned logs. With viem's `fallback` transport you can name a second one.
+- Reads of current state use no logs and work on any provider: `readWork`, `readSale`,
+  `readEditionSale`, `readSplit`, `readWorkFiles`, the account reads and the file fetches.
+- These scan events and need the history: `readWorkPage`, `readWorkItem`, `readWorkMint`,
+  `readSaleHistory`, `readEditionBids`, `readEdition` (for the original cap), `readWorks`,
+  `readStatements`, `readVault`, `readRoyaltyVault` and `readNetwork` (for scheduled calls).
+
+The examples and the live tests use the list in `examples/rpc.ts`, or the URL (or URLs,
+separated by commas) in `SEPOLIA_RPC_URL`.
 
 ## What verified means
 
