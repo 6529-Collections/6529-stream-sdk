@@ -5,14 +5,15 @@
  *   npm run example:network
  *   SEPOLIA_RPC_URL=https://... npm run example:network
  */
-import { createPublicClient, http } from "viem";
+import { createPublicClient } from "viem";
 import { sepolia } from "viem/chains";
 
 import { readNetwork, sepoliaR10 } from "../src/index.js";
+import { sepoliaTransport } from "./rpc.js";
 
 const client = createPublicClient({
   chain: sepolia,
-  transport: http(process.env["SEPOLIA_RPC_URL"] ?? "https://ethereum-sepolia-rpc.publicnode.com"),
+  transport: sepoliaTransport(),
   batch: { multicall: true },
 });
 

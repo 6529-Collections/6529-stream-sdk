@@ -6,15 +6,16 @@
  *   npm run example:work-page -- 5
  *   SEPOLIA_RPC_URL=https://... npm run example:work-page
  */
-import { createPublicClient, http } from "viem";
+import { createPublicClient } from "viem";
 import { sepolia } from "viem/chains";
 
 import { readWorkPage, sepoliaR10 } from "../src/index.js";
+import { sepoliaTransport } from "./rpc.js";
 import { SAMPLE_TOKEN_ID } from "./sample.js";
 
 const client = createPublicClient({
   chain: sepolia,
-  transport: http(process.env["SEPOLIA_RPC_URL"] ?? "https://ethereum-sepolia-rpc.publicnode.com"),
+  transport: sepoliaTransport(),
   batch: { multicall: true },
 });
 

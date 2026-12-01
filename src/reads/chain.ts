@@ -2,7 +2,7 @@
 import { BaseError, ContractFunctionRevertedError, type AbiEvent, type Address, type Client, type GetLogsReturnType } from "viem";
 import { getBlock, getBlockNumber, getLogs } from "viem/actions";
 
-import { StreamSdkError } from "../errors.js";
+import { HistoryUnavailableError, StreamSdkError } from "../errors.js";
 import type { StreamInstance } from "../instance.js";
 
 /**
@@ -75,18 +75,35 @@ export async function orOnRevert<T, F>(read: Promise<T>, fallback: F): Promise<T
   }
 }
 
+/** Whether a provider's error says the range is past its head: one of its nodes is a block behind another. */
+function isPastHead(error: unknown): boolean {
+  return error instanceof BaseError && /beyond current head|block range is in the future/i.test(`${error.details} ${error.message}`);
+}
+
+/** Whether a provider's error says it has pruned the history asked for (EIP-4444: code 4444). */
+function isPrunedHistory(error: unknown): boolean {
+  if (!(error instanceof BaseError)) return false;
+  if (error.walk((cause) => (cause as { code?: unknown } | null)?.code === 4444) !== null) return true;
+  return /pruned history|history (is )?(unavailable|pruned)/i.test(`${error.details} ${error.message}`);
+}
+
 /**
- * Runs a log request, and again (up to three more times, a little later each time) when the
- * node answers that the range is beyond its head. A public RPC is many nodes: the one asked
- * for the logs can be a block behind the one that gave the block number.
+ * Runs one log request, and again (up to three more times, a little later each time) when
+ * the answer is one that another node of the same provider may not give. A public RPC is many
+ * nodes: the one asked for the logs can be a block behind the one that gave the block number,
+ * and some keep less history than others. A provider that still says it has pruned the range
+ * gets a `HistoryUnavailableError`.
  */
-async function pastHeadRetried<T>(request: () => Promise<T>): Promise<T> {
+async function logsRetried<T>(fromBlock: bigint, toBlock: bigint, request: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
     try {
       return await request();
     } catch (error) {
-      const text = error instanceof BaseError ? `${error.details} ${error.message}` : "";
-      if (attempt === 3 || !/beyond current head|block range is in the future/i.test(text)) throw error;
+      const pruned = isPrunedHistory(error);
+      if (attempt === 3 || !(pruned || isPastHead(error))) {
+        if (pruned) throw new HistoryUnavailableError(fromBlock, toBlock, { cause: error });
+        throw error;
+      }
       await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
     }
   }
@@ -105,6 +122,9 @@ export interface LogScanOptions {
 /**
  * One event's logs from one contract, since the instance was deployed, fetched in block
  * windows so that public RPCs accept the requests. `args` filters by indexed arguments.
+ *
+ * The provider must serve logs back to the first block scanned. One that has pruned them
+ * (EIP-4444, error 4444) gets a `HistoryUnavailableError` (`HISTORY_UNAVAILABLE`).
  */
 export async function scanEvents<const TEvent extends AbiEvent>(
   client: Client,
@@ -119,7 +139,7 @@ export async function scanEvents<const TEvent extends AbiEvent>(
   const logs: GetLogsReturnType<TEvent, [TEvent], true> = [];
   for (let from = options.fromBlock ?? instance.startBlock; from <= last; from += window) {
     const to = from + window - 1n > last ? last : from + window - 1n;
-    const page = await pastHeadRetried(() =>
+    const page = await logsRetried(from, to, () =>
       getLogs(client, {
         address: query.address,
         event: query.event,

@@ -44,6 +44,29 @@ export class FileVerificationError extends StreamSdkError {
   }
 }
 
+/**
+ * The RPC provider does not keep the old blocks a read needs. Some providers prune history
+ * (EIP-4444) and answer a request for older logs with error 4444. Reads that scan events need
+ * logs back to the instance's start block: use a provider that serves them.
+ */
+export class HistoryUnavailableError extends StreamSdkError {
+  /** The first block of the range the provider refused. */
+  readonly fromBlock: bigint;
+  /** The last block of the range the provider refused. */
+  readonly toBlock: bigint;
+  constructor(fromBlock: bigint, toBlock: bigint, options?: ErrorOptions) {
+    super(
+      "HISTORY_UNAVAILABLE",
+      `The RPC provider does not serve logs for blocks ${fromBlock} to ${toBlock}: it has pruned that history. ` +
+        "This read scans events from the instance's start block. Use an RPC provider that keeps full log history.",
+      options
+    );
+    this.name = "HistoryUnavailableError";
+    this.fromBlock = fromBlock;
+    this.toBlock = toBlock;
+  }
+}
+
 /** A step cannot run in the state the chain is in. `code` says which. */
 export class FlowError extends StreamSdkError {
   constructor(code: FlowErrorCode, message: string) {
@@ -61,6 +84,8 @@ export type StreamErrorCode =
   | "UNSUPPORTED_CHAIN"
   /** The wallet client has no account. */
   | "NO_ACCOUNT"
+  /** The RPC provider has pruned the old logs a read needs. */
+  | "HISTORY_UNAVAILABLE"
   /** A file's bytes did not match, or no source served it. */
   | "FILE_NOT_VERIFIED"
   /** The token was never minted, or the address is not a Stream token contract. */

@@ -38,5 +38,9 @@ r9; r10 is the same contracts under their final names, and replaces it here.)
   settled edition master whose art is on chain.
 - An event scan asks again, a few times, when a public RPC answers that the block range is
   beyond its head (one of its nodes being a block behind another).
+- A provider that has pruned the old logs a read needs (EIP-4444, error 4444) gets a
+  `HistoryUnavailableError` (`HISTORY_UNAVAILABLE`) that says so, after a few more tries. The
+  README says which provider the reads need; the examples and live tests read through a list
+  of two (`examples/rpc.ts`).
 - `instances`, `latestInstance` and `instanceFromRecord`, so a new instance needs no change
   in a consumer beyond its name.
