@@ -10,9 +10,10 @@
  * Every hash printed with "verified" was recomputed here from the data and compared with the
  * value the contracts store.
  */
-import { createPublicClient, formatEther, http } from "viem";
+import { createPublicClient, formatEther } from "viem";
 import { sepolia } from "viem/chains";
 
+import { sepoliaTransport } from "./rpc.js";
 import { SAMPLE_TOKEN_ID } from "./sample.js";
 import {
   DENOMINATOR,
@@ -33,9 +34,8 @@ import {
 
 const instance: StreamInstance = sepoliaR10;
 const tokenId = process.argv[2] ? BigInt(process.argv[2]) : SAMPLE_TOKEN_ID;
-const rpcUrl = process.env["SEPOLIA_RPC_URL"] ?? "https://ethereum-sepolia-rpc.publicnode.com";
 
-const client = createPublicClient({ chain: sepolia, transport: http(rpcUrl), batch: { multicall: true } });
+const client = createPublicClient({ chain: sepolia, transport: sepoliaTransport(), batch: { multicall: true } });
 
 const percent = (share: number) => `${(share / DENOMINATOR) * 100}%`;
 const time = (seconds: bigint) => (seconds === 0n ? "-" : new Date(Number(seconds) * 1000).toISOString());

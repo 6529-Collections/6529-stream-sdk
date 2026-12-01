@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { createPublicClient, hashTypedData, http, keccak256, parseEther, toBytes, zeroAddress, type Address, type Hex } from "viem";
+import { createPublicClient, hashTypedData, keccak256, parseEther, toBytes, zeroAddress, type Address, type Hex } from "viem";
 import { sepolia } from "viem/chains";
 import { describe, expect, it } from "vitest";
 
@@ -53,6 +53,7 @@ import {
   statementSubjectKey,
   workStateHash,
 } from "../../src/index.js";
+import { sepoliaTransport } from "../../examples/rpc.js";
 import { SAMPLE_TOKEN_ID } from "../../examples/sample.js";
 
 /**
@@ -66,7 +67,7 @@ const instance = sepoliaR10;
 const protocol = instance.protocol;
 const client = createPublicClient({
   chain: sepolia,
-  transport: http(process.env["SEPOLIA_RPC_URL"] ?? "https://ethereum-sepolia-rpc.publicnode.com"),
+  transport: sepoliaTransport(),
   batch: { multicall: true },
 });
 const domains = signingDomains(instance);
