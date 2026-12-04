@@ -55,7 +55,7 @@ export { chainManifestId, decodeStored, verifyFetched, verifyStored, type ChainM
 export * from "./files/fetch.js";
 
 // Actions
-export type { Sent, StreamClients } from "./actions/shared.js";
+export { txRequest, type Sent, type StreamClients, type StreamSignRequest, type StreamTxRequest } from "./actions/shared.js";
 export * from "./actions/content.js";
 export * from "./actions/curated.js";
 export * from "./actions/independent.js";

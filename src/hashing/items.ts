@@ -46,3 +46,15 @@ export function licenseKey(spdxId: string): Hex {
   }
   return keccak256(bytes);
 }
+
+/**
+ * Whether a media list is the one an item commits to: it hashes to the item's `mediaHash`.
+ * For a media list that came from outside the chain (a file, a request someone sent).
+ *
+ * Contract: the same comparison as `StreamWorkFacts6529.open` makes with
+ * [`StreamHashing.mediaHash`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/libraries/StreamHashing.sol);
+ * nothing is read here.
+ */
+export function mediaMatchesItem(protocol: StreamProtocol, item: Pick<PackageItem, "mediaHash">, media: readonly MediaFile[]): boolean {
+  return mediaHash(protocol, media) === item.mediaHash;
+}

@@ -160,6 +160,43 @@ export function encodeIndependentEditionsConfig(config: IndependentEditionsConfi
   );
 }
 
+/**
+ * Reads a curated start request back out of its bytes: the reverse of
+ * `encodeStreamMintRequest`, with the move's nonce, deadline and signature. Returns null for
+ * bytes that are not one.
+ *
+ * What comes back is whatever the bytes hold. Before use, check the item's hash against the
+ * chain or the package (`itemHash`, `isPackageItem`).
+ *
+ * Contract: decoded the same way by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
+ */
+export function decodeStreamMintRequest(request: Hex): StreamMintRequest | null {
+  try {
+    const [mint] = decodeAbiParameters(STREAM_MINT_REQUEST, request);
+    return { packageRoot: mint.packageRoot, item: mint.item, proof: mint.proof, move: { nonce: mint.move.nonce, deadline: mint.move.deadline, signature: mint.move.signature } };
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Reads an Independent Stream start request back out of its bytes: the reverse of
+ * `encodeIndependentMint`. Returns null for bytes that are not one.
+ *
+ * What comes back is whatever the bytes hold. Before use, check the item's hash and that the
+ * media list hashes to the item's `mediaHash` (`mediaMatchesItem`).
+ *
+ * Contract: decoded the same way by [`IndependentStreamRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol).
+ */
+export function decodeIndependentMint(request: Hex): IndependentMint | null {
+  try {
+    const [mint] = decodeAbiParameters(INDEPENDENT_MINT, request);
+    return { item: mint.item, media: mint.media, consents: mint.consents };
+  } catch {
+    return null;
+  }
+}
+
 /** How a work was minted, as the transaction that started its first sale carried it. */
 export interface StartRequest {
   /** The token contract the sale was started for. */
@@ -170,21 +207,19 @@ export interface StartRequest {
   /** Curated only: the package root and the item's proof. */
   readonly packageRoot: Hex | null;
   readonly proof: readonly Hex[] | null;
+  /** Curated only: the lead artist's move as the request carried it (nonce, deadline, wallet proof). */
+  readonly move: StreamMintRequest["move"] | null;
+  /** Independent only: the collaborators' consents as the request carried them. */
+  readonly consents: readonly Hex[] | null;
 }
 
 function decodeRequest(token: Address, request: Hex, media: readonly MediaFile[] | null): StartRequest | null {
-  try {
-    const [mint] = decodeAbiParameters(STREAM_MINT_REQUEST, request);
-    return { token, item: mint.item, media, packageRoot: mint.packageRoot, proof: mint.proof };
-  } catch {
-    // Not a curated request.
-  }
-  try {
-    const [mint] = decodeAbiParameters(INDEPENDENT_MINT, request);
-    return { token, item: mint.item, media: mint.media, packageRoot: null, proof: null };
-  } catch {
-    return null;
-  }
+  // The curated form is tried first, whatever the token: the two layouts do not decode as each other.
+  const curated = decodeStreamMintRequest(request);
+  if (curated) return { token, item: curated.item, media, packageRoot: curated.packageRoot, proof: curated.proof, move: curated.move, consents: null };
+  const independent = decodeIndependentMint(request);
+  if (independent) return { token, item: independent.item, media: independent.media, packageRoot: null, proof: null, move: null, consents: independent.consents };
+  return null;
 }
 
 /**
