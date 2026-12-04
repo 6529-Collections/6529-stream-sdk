@@ -94,8 +94,8 @@ const lines = [
   "",
   "Each row is one exported function: what it does, and the contract function, event or rule it",
   "rests on, with a link to the source of the contracts at the commit this release was written",
-  "against. The text comes from the doc comment above the function, so this page and the code",
-  "cannot say different things; CI fails if they do.",
+  "against. The text comes from the doc comment above each function, and CI fails when the two",
+  "differ.",
   "",
 ];
 let count = 0;
