@@ -358,6 +358,21 @@ What the actions are careful about:
 
 Errors thrown by the library are `StreamSdkError`s with a stable `code` (`StreamErrorCode`).
 A revert of a contract comes through as viem's error, with the contract's own error name.
+`describeError(error)` gives one answer for anything thrown: the library's `code`, the
+contract's error name (`contractError`, also set on a library error that stands for a
+contract's refusal) and whether the wallet's user refused. `isStreamSdkError(error, code)`
+recognises a library error without `instanceof`, for a site that may load two copies.
+
+**Signatures.** A plain wallet's signature is accepted in two forms only: 65 bytes with `v`
+27 or 28 and a low `s`, or the 64-byte ERC-2098 compact form. `ecdsaSignatureProblem` says
+why a signature would be refused, and `isSignedBy` checks a stored signature against the
+wallet expected, before it is used. A contract wallet's signature can only be checked on
+chain.
+
+**Content that was minted before.** A token contract mints a content hash once. After a burn
+the content mints again only when the network has released it, for the artist the release
+names, and never from the burned item. `readContentState` reads that rule; `readMintedToken`
+only says whether this item is minted now.
 
 ### 6. The network
 

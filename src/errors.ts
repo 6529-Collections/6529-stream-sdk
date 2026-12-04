@@ -1,12 +1,96 @@
 // SPDX-License-Identifier: Apache-2.0
+import { BaseError, ContractFunctionRevertedError, UserRejectedRequestError } from "viem";
+
+/** What an error of this library can be given besides its message. */
+export interface StreamErrorOptions extends ErrorOptions {
+  /** The name of the contract's own error behind this one. Default: read from `cause`. */
+  readonly contractError?: string | null;
+}
+
 /** Base class of every error this library throws itself. `code` is stable; the message is for people. */
 export class StreamSdkError extends Error {
   readonly code: StreamErrorCode;
-  constructor(code: StreamErrorCode, message: string, options?: ErrorOptions) {
-    super(message, options);
+  /**
+   * The name of the contract's own error this one stands for (`ContentUsed`, `InvalidItem`,
+   * ...), or null when no contract refused anything. The names are the `error` entries of the
+   * ABIs.
+   */
+  readonly contractError: string | null;
+  constructor(code: StreamErrorCode, message: string, options?: StreamErrorOptions) {
+    super(message, options?.cause === undefined ? undefined : { cause: options.cause });
     this.name = "StreamSdkError";
     this.code = code;
+    this.contractError = options?.contractError ?? revertName(options?.cause);
   }
+}
+
+/** The name of the custom error a contract reverted with, or null when it is not a named revert. */
+export function revertName(error: unknown): string | null {
+  if (error instanceof StreamSdkError) return error.contractError;
+  if (!(error instanceof BaseError)) return null;
+  const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
+  return revert instanceof ContractFunctionRevertedError ? (revert.data?.errorName ?? null) : null;
+}
+
+const OWN_ERROR_NAMES: ReadonlySet<string> = new Set([
+  "StreamSdkError",
+  "WrongChainError",
+  "UnsupportedChainError",
+  "NoAccountError",
+  "FileVerificationError",
+  "HistoryUnavailableError",
+  "FlowError",
+]);
+
+/**
+ * Whether `error` is an error of this library, optionally one with `code`. Use it instead of
+ * `instanceof` where two copies of the package may be loaded (a site and one of its
+ * dependencies): it looks at the error's name and code, not at its class.
+ */
+export function isStreamSdkError(error: unknown, code?: StreamErrorCode): error is StreamSdkError {
+  if (!(error instanceof Error) || !OWN_ERROR_NAMES.has(error.name)) return false;
+  const own = (error as { code?: unknown }).code;
+  return typeof own === "string" && (code === undefined || own === code);
+}
+
+/**
+ * The contract errors that mean the same as one of this library's codes. A site that names
+ * failures by `code` can treat a revert with one of these names like that code.
+ */
+export const CONTRACT_ERROR_CODES: Readonly<Record<string, StreamErrorCode>> = {
+  ContentAlreadyMinted: "CONTENT_ALREADY_MINTED",
+  ContentUsed: "CONTENT_ALREADY_MINTED",
+  ContentReserved: "CONTENT_ALREADY_MINTED",
+  ItemNotApproved: "ITEM_NOT_APPROVED",
+};
+
+/** What `describeError` says about a thrown value. */
+export interface ErrorInfo {
+  /** This library's code: the error's own, or the one a contract error maps to (`CONTRACT_ERROR_CODES`). Null otherwise. */
+  readonly code: StreamErrorCode | null;
+  /** The contract's own error name, when a contract refused. */
+  readonly contractError: string | null;
+  /** The arguments the contract's error carried, when viem decoded them. */
+  readonly contractArgs: readonly unknown[] | null;
+  /** True when the wallet's user refused to sign or send. */
+  readonly userRejected: boolean;
+}
+
+/**
+ * One description of anything a read or an action can throw: this library's code, the
+ * contract's own error name, and whether the user refused. For a site that maps failures to
+ * its own sentences: switch on `code` first, then on `contractError`.
+ */
+export function describeError(error: unknown): ErrorInfo {
+  let contractArgs: readonly unknown[] | null = null;
+  let userRejected = false;
+  for (let at: unknown = error, depth = 0; at instanceof Error && depth < 12; at = at.cause, depth++) {
+    if (at instanceof ContractFunctionRevertedError) contractArgs ??= at.data?.args ?? null;
+    if (at instanceof UserRejectedRequestError || (at as { code?: unknown }).code === 4001) userRejected = true;
+  }
+  const contractError = revertName(error);
+  const own = isStreamSdkError(error) ? error.code : null;
+  return { code: own ?? (contractError === null ? null : (CONTRACT_ERROR_CODES[contractError] ?? null)), contractError, contractArgs, userRejected };
 }
 
 /** The client is connected to another chain than the instance lives on. */
@@ -50,15 +134,23 @@ export class FileVerificationError extends StreamSdkError {
  * logs back to the instance's start block: use a provider that serves them.
  */
 export class HistoryUnavailableError extends StreamSdkError {
-  /** The first block of the range the provider refused. */
-  readonly fromBlock: bigint;
-  /** The last block of the range the provider refused. */
-  readonly toBlock: bigint;
-  constructor(fromBlock: bigint, toBlock: bigint, options?: ErrorOptions) {
+  /** The first block of the range the provider refused; null when what is missing is not a block range (a transaction, say). */
+  readonly fromBlock: bigint | null;
+  /** The last block of the range the provider refused, or null. */
+  readonly toBlock: bigint | null;
+  /**
+   * @param fromBlock,toBlock the block range refused, or null for both when what the provider
+   * lacks is not a range.
+   * @param options `what` names the missing thing in the message ("transaction 0x...").
+   */
+  constructor(fromBlock: bigint | null, toBlock: bigint | null, options?: ErrorOptions & { readonly what?: string }) {
     super(
       "HISTORY_UNAVAILABLE",
-      `The RPC provider does not serve logs for blocks ${fromBlock} to ${toBlock}: it has pruned that history. ` +
-        "This read scans events from the instance's start block. Use an RPC provider that keeps full log history.",
+      fromBlock !== null && toBlock !== null
+        ? `The RPC provider does not serve logs for blocks ${fromBlock} to ${toBlock}: it has pruned that history. ` +
+            "This read scans events from the instance's start block. Use an RPC provider that keeps full log history."
+        : `The RPC provider does not serve ${options?.what ?? "the old data this read needs"}: it has pruned that history. ` +
+            "Use an RPC provider that keeps full history.",
       options
     );
     this.name = "HistoryUnavailableError";
@@ -69,8 +161,8 @@ export class HistoryUnavailableError extends StreamSdkError {
 
 /** A step cannot run in the state the chain is in. `code` says which. */
 export class FlowError extends StreamSdkError {
-  constructor(code: FlowErrorCode, message: string) {
-    super(code, message);
+  constructor(code: FlowErrorCode, message: string, options?: StreamErrorOptions) {
+    super(code, message, options);
     this.name = "FlowError";
   }
 }

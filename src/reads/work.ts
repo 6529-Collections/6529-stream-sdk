@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { BaseError, ContractFunctionZeroDataError, getAbiItem, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
+import { BaseError, ContractFunctionZeroDataError, TransactionNotFoundError, getAbiItem, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { getTransaction, readContract } from "viem/actions";
 
 import { DENOMINATOR, OUTCOME, ZERO_HASH } from "../constants.js";
 import { decodeStartCalldata } from "../encoding.js";
-import { StreamSdkError } from "../errors.js";
+import { HistoryUnavailableError, StreamSdkError } from "../errors.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
 import { contentStoreAbi } from "../generated/abis/ContentStore.js";
 import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
@@ -305,7 +305,13 @@ export async function readWorkItem(
 
   const mint = await readWorkMint(client, instance, ref, options);
   if (!mint) return null;
-  const transaction = await getTransaction(client, { hash: mint.transactionHash });
+  // The hash comes from a mined event, so a provider that does not know the transaction has pruned it.
+  const transaction = await getTransaction(client, { hash: mint.transactionHash }).catch((error: unknown) => {
+    if (error instanceof TransactionNotFoundError) {
+      throw new HistoryUnavailableError(null, null, { what: `transaction ${mint.transactionHash}`, cause: error });
+    }
+    throw error;
+  });
   const started = decodeStartCalldata(transaction.input);
   if (!started || !isAddressEqual(started.token, token) || !verified(started.item, started.media)) return null;
   return {

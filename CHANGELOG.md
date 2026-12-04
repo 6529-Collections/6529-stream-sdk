@@ -3,7 +3,29 @@
 All notable changes to this library. It is pre-audit and for test networks only; until a 1.0
 release, any version may change the API.
 
-## 0.1.0 (unreleased)
+## 0.2.0 (unreleased)
+
+Asked for by the first site that switched to the library. Checked against the contracts at
+the same commit as 0.1.0; no protocol value changed.
+
+- `HistoryUnavailableError` takes no block range when what the provider lacks is not one
+  (`fromBlock` and `toBlock` are then null, and `what` names it). `readWorkItem` throws it for
+  a start transaction the provider has pruned, where it threw viem's "not found" before.
+- Every library error has `contractError`: the contract's own error name it stands for, or
+  null. `describeError` describes anything thrown (code, contract error and its arguments,
+  user refusal), `isStreamSdkError` recognises a library error without `instanceof`, and
+  `revertName` and `orOnRevert` are exported.
+- `readContentState` says whether a content can be minted on a token contract: unused, live,
+  or burned, and for a burned one whom the network released it to and whether the item is
+  barred. `readMintedToken` is unchanged.
+- `ecdsaSignatureProblem`, `isEcdsaSignature`, `recoverTypedDataSigner` and `isSignedBy` check
+  a plain wallet's signature the way the contracts do: 65 bytes with `v` 27 or 28, or 64 bytes
+  (ERC-2098), low `s` in both.
+- A raw call the node reports as "execution reverted" counts as a revert in `orOnRevert` and
+  `isContractRevert`, so a setting whose getter reverts reads as unknown in `readNetwork`
+  where it threw before.
+
+## 0.1.0 (2 December 2026)
 
 The first release, for the Sepolia r10 instance of 6529 Stream. (It was developed against
 r9; r10 is the same contracts under their final names, and replaces it here.)

@@ -20,11 +20,12 @@ export * from "./hashing/ids.js";
 export * from "./hashing/workState.js";
 export * from "./hashing/vault.js";
 export * from "./signing/messages.js";
+export * from "./signing/signatures.js";
 export * from "./encoding.js";
 export * from "./items.js";
 
 // Reads
-export { chainDeadline, chainTime, isContractRevert, scanEvents, type LogScanOptions } from "./reads/chain.js";
+export { chainDeadline, chainTime, isContractRevert, orOnRevert, scanEvents, type LogScanOptions } from "./reads/chain.js";
 export * from "./reads/workPage.js";
 export * from "./reads/creation.js";
 export * from "./reads/work.js";
