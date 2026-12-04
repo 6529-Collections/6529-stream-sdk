@@ -25,7 +25,20 @@ export * from "./encoding.js";
 export * from "./items.js";
 
 // Reads
-export { chainDeadline, chainTime, isContractRevert, orOnRevert, scanEvents, type LogScanOptions } from "./reads/chain.js";
+export {
+  chainDeadline,
+  chainTime,
+  createLogCache,
+  isContractRevert,
+  orOnRevert,
+  scanEvents,
+  type EventLogs,
+  type LogCache,
+  type LogQuery,
+  type LogScanOptions,
+  type LogSource,
+  type ScannedLogs,
+} from "./reads/chain.js";
 export * from "./reads/workPage.js";
 export * from "./reads/creation.js";
 export * from "./reads/work.js";

@@ -19,6 +19,12 @@ Every function takes a viem client and an instance (`sepoliaR10`).
 - To turn any failure into your own sentence, use `describeError(error)`: switch on `code`,
   then on `contractError` (the contract's own error name). `CONTRACT_ERROR_CODES` lists the
   contract errors that mean the same as a library code.
+- **Do not rescan the chain on every read.** Make one `createLogCache()` per page session and
+  pass it as `logSource` to every read; pass a history-keeping RPC as `logClient` if your main
+  RPC prunes. A site with its own log store can write a `LogSource` in a few lines.
+- **Another deployment** (an older test instance, a private one): `defineInstance(sepoliaR10,
+  { name, chainId, startBlock, network, addresses, protocol })` instead of a copy of the
+  instance table. Give `protocol` the names that deployment's contracts were compiled with.
 - **The RPC provider must keep old logs.** `readWorkPage` and the other reads that scan events
   need logs back to `instance.startBlock`. A provider that has pruned them makes those reads
   throw `HistoryUnavailableError` (`code: "HISTORY_UNAVAILABLE"`): show "the data provider

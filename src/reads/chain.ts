@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
-import { BaseError, ContractFunctionRevertedError, ExecutionRevertedError, type AbiEvent, type Address, type Client, type GetLogsReturnType } from "viem";
+import { BaseError, ContractFunctionRevertedError, ExecutionRevertedError, toEventSelector, type AbiEvent, type Address, type Client, type GetLogsReturnType } from "viem";
 import { getBlock, getBlockNumber, getLogs } from "viem/actions";
 
 import { HistoryUnavailableError, StreamSdkError, revertName } from "../errors.js";
 
 export { revertName };
-import type { StreamInstance } from "../instance.js";
+import { assertInstanceChain, type StreamInstance } from "../instance.js";
 
 /**
  * The chain's clock: the timestamp of the latest block, in Unix seconds.
@@ -108,7 +108,43 @@ async function logsRetried<T>(fromBlock: bigint, toBlock: bigint, request: () =>
   }
 }
 
-/** How event scans are cut into block ranges. */
+/** The logs of one event, as viem decodes them (`strict`: every argument present). */
+export type EventLogs<TEvent extends AbiEvent = AbiEvent> = GetLogsReturnType<TEvent, [TEvent], true>;
+
+/** One event query of a read, as a log source receives it. */
+export interface LogQuery<TEvent extends AbiEvent = AbiEvent> {
+  readonly chainId: number;
+  readonly address: Address;
+  readonly event: TEvent;
+  /** The indexed arguments the logs must have, by name; undefined for every log of the event. */
+  readonly args: Record<string, unknown> | undefined;
+  /** The first block the read wants. */
+  readonly fromBlock: bigint;
+  /** The last block the read wants; null for "up to the latest block", which is what every read of this library asks unless the caller fixed `toBlock`. */
+  readonly toBlock: bigint | null;
+}
+
+/** What a scan of the chain answers: the logs, and the last block it covered. */
+export interface ScannedLogs<TEvent extends AbiEvent = AbiEvent> {
+  readonly logs: EventLogs<TEvent>;
+  readonly toBlock: bigint;
+}
+
+/**
+ * Answers the event queries of a read in place of a fresh scan of the chain: a cache, an
+ * indexer, or logs the page holds already. `scan` fetches from the chain, the whole query or
+ * the block range given, with the same windows, retries and errors as a read without a
+ * source; a source that has part of the answer asks `scan` only for the rest.
+ *
+ * What a source returns is trusted like the RPC's own answer. It must be every matching log
+ * of the range in chain order, decoded as viem's `getLogs` decodes them.
+ */
+export type LogSource = <TEvent extends AbiEvent>(
+  query: LogQuery<TEvent>,
+  scan: (range?: { readonly fromBlock?: bigint; readonly toBlock?: bigint }) => Promise<ScannedLogs<TEvent>>
+) => Promise<EventLogs<TEvent>>;
+
+/** How event scans are cut into block ranges, and where the logs come from. */
 export interface LogScanOptions {
   /** The first block to scan. Default: the instance's start block. */
   readonly fromBlock?: bigint;
@@ -116,11 +152,25 @@ export interface LogScanOptions {
   readonly toBlock?: bigint;
   /** The most blocks per request. Public RPCs refuse wide ranges. Default: 40,000. */
   readonly blockWindow?: bigint;
+  /**
+   * A second client for the log requests (`eth_getLogs` and the block number they scan up
+   * to): an RPC that keeps the full log history, while the read's own client serves the
+   * current state. It must be on the instance's chain. Default: the read's client.
+   */
+  readonly logClient?: Client;
+  /**
+   * Answers the read's event queries in place of a scan from the instance's start block on
+   * every call: `createLogCache()`, or a source of your own.
+   */
+  readonly logSource?: LogSource;
 }
 
 /**
  * One event's logs from one contract, since the instance was deployed, fetched in block
  * windows so that public RPCs accept the requests. `args` filters by indexed arguments.
+ *
+ * With `options.logSource` the source answers, and scans only what it asks for; with
+ * `options.logClient` the log requests go to that client.
  *
  * The provider must serve logs back to the first block scanned. One that has pruned them
  * (EIP-4444, error 4444) gets a `HistoryUnavailableError` (`HISTORY_UNAVAILABLE`).
@@ -130,25 +180,86 @@ export async function scanEvents<const TEvent extends AbiEvent>(
   instance: StreamInstance,
   query: { readonly address: Address; readonly event: TEvent; readonly args?: Record<string, unknown> },
   options: LogScanOptions = {}
-): Promise<GetLogsReturnType<TEvent, [TEvent], true>> {
+): Promise<EventLogs<TEvent>> {
+  const logClient = options.logClient ?? client;
+  if (options.logClient) await assertInstanceChain(options.logClient, instance);
   const window = options.blockWindow ?? 40_000n;
-  // Asked fresh: viem remembers the block number for a few seconds, and a scan right after a
-  // transaction must see that transaction's block.
-  const last = options.toBlock ?? (await getBlockNumber(client, { cacheTime: 0 }));
-  const logs: GetLogsReturnType<TEvent, [TEvent], true> = [];
-  for (let from = options.fromBlock ?? instance.startBlock; from <= last; from += window) {
-    const to = from + window - 1n > last ? last : from + window - 1n;
-    const page = await logsRetried(from, to, () =>
-      getLogs(client, {
-        address: query.address,
-        event: query.event,
-        args: query.args as never,
-        fromBlock: from,
-        toBlock: to,
-        strict: true,
-      })
-    );
-    logs.push(...(page as unknown as GetLogsReturnType<TEvent, [TEvent], true>));
-  }
-  return logs;
+  const first = options.fromBlock ?? instance.startBlock;
+  const scan = async (range: { readonly fromBlock?: bigint; readonly toBlock?: bigint } = {}): Promise<ScannedLogs<TEvent>> => {
+    // Asked fresh: viem remembers the block number for a few seconds, and a scan right after a
+    // transaction must see that transaction's block.
+    const last = range.toBlock ?? options.toBlock ?? (await getBlockNumber(logClient, { cacheTime: 0 }));
+    const logs: EventLogs<TEvent> = [];
+    for (let from = range.fromBlock ?? first; from <= last; from += window) {
+      const to = from + window - 1n > last ? last : from + window - 1n;
+      const page = await logsRetried(from, to, () =>
+        getLogs(logClient, {
+          address: query.address,
+          event: query.event,
+          args: query.args as never,
+          fromBlock: from,
+          toBlock: to,
+          strict: true,
+        })
+      );
+      logs.push(...(page as unknown as EventLogs<TEvent>));
+    }
+    return { logs, toBlock: last };
+  };
+  if (!options.logSource) return (await scan()).logs;
+  return options.logSource({ chainId: instance.chainId, address: query.address, event: query.event, args: query.args, fromBlock: first, toBlock: options.toBlock ?? null }, scan);
+}
+
+/** A log source that remembers what it scanned. */
+export type LogCache = LogSource & {
+  /** Forgets everything. */
+  readonly clear: () => void;
+};
+
+/**
+ * A log source that keeps each event query's logs in memory and, the next time, scans only
+ * the blocks since: a page that reads many works, or the same work again, asks the RPC for
+ * the new blocks and not for the whole history. Pass one cache as `logSource` to every read.
+ *
+ * - The last `recheckBlocks` blocks (default 12) are scanned again each time, so a log from
+ *   a block that was replaced is dropped. Raise it for a chain with deeper reorganisations.
+ * - A query with a fixed `toBlock` is not cached.
+ * - Nothing is evicted and nothing is stored outside memory: one cache per page session, or
+ *   call `clear()`.
+ */
+export function createLogCache(settings: { readonly recheckBlocks?: number } = {}): LogCache {
+  const recheck = BigInt(settings.recheckBlocks ?? 12);
+  const entries = new Map<string, Promise<{ readonly logs: EventLogs; readonly through: bigint }>>();
+  const source = async <TEvent extends AbiEvent>(
+    query: LogQuery<TEvent>,
+    scan: (range?: { readonly fromBlock?: bigint; readonly toBlock?: bigint }) => Promise<ScannedLogs<TEvent>>
+  ): Promise<EventLogs<TEvent>> => {
+    if (query.toBlock !== null) return (await scan()).logs;
+    const key = [
+      query.chainId,
+      query.address.toLowerCase(),
+      toEventSelector(query.event),
+      JSON.stringify(query.args ?? {}, (_, value: unknown) => (typeof value === "bigint" ? `${value}n` : value)),
+      query.fromBlock,
+    ].join(":");
+    const before = entries.get(key);
+    const next = (async () => {
+      // A scan that failed last time is not remembered: start over.
+      const kept = before ? await before.catch(() => null) : null;
+      if (!kept) {
+        const scanned = await scan();
+        return { logs: scanned.logs as unknown as EventLogs, through: scanned.toBlock };
+      }
+      const from = kept.through - recheck + 1n > query.fromBlock ? kept.through - recheck + 1n : query.fromBlock;
+      const scanned = await scan({ fromBlock: from });
+      return { logs: [...kept.logs.filter((log) => log.blockNumber < from), ...(scanned.logs as unknown as EventLogs)], through: scanned.toBlock };
+    })();
+    entries.set(key, next);
+    return (await next).logs as unknown as EventLogs<TEvent>;
+  };
+  return Object.assign(source, {
+    clear: () => {
+      entries.clear();
+    },
+  });
 }

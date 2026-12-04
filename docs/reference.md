@@ -15,6 +15,7 @@ Which deployment, and the check that a client is on its chain.
 | --- | --- | --- |
 | [`contractAt`](../src/instance.ts) | The deployed contract at `address`, with its record name, or null. For a page that shows an address and wants to say what it is and link its source. | none: a local helper |
 | [`instanceFromRecord`](../src/instance.ts) | An instance for another deployment of THE SAME CODE as `base`: a local development chain, or a fresh test deployment from the same commit. Addresses, blocks and code hashes come from the deployment record (the JSON the contracts repository writes under `deployments/`); the ABIs, the protocol's strings and the governance table are `base`'s, which is why the record must name the same source commit. The record does not hold the network account, a test gate or who held each role at launch (those are in the deployment's genesis file), so they are given; `holdersAtGenesis` is empty unless given. | none: a local helper |
+| [`defineInstance`](../src/instance.ts) | An instance for a deployment the library has no generated instance for, defined by hand: its addresses, its start block and, where they differ, the names its contracts were compiled with. For a site that also shows an older or a private test deployment and should not have to copy the library's instance table. | none: a local helper |
 | [`assertInstanceChain`](../src/instance.ts) | Checks that `client` is connected to the chain `instance` lives on, and that the chain is a test network. Every read and action in this library calls it first, so a wallet that is on another network gets an error instead of a transaction to an address that means something else there. The answer is remembered only for a client without an account: such a client reads through a fixed RPC. A client with an account may be a browser wallet, which can switch network at any moment, so it is asked every time. | none: a local helper |
 
 ## Hashing
@@ -199,6 +200,7 @@ Time, deadlines and event scans.
 | [`isContractRevert`](../src/reads/chain.ts) | Whether `error` is a revert of the contract itself (not a network failure), optionally one named `errorName`. A raw call that the node reports as "execution reverted" (viem's `ExecutionRevertedError`, which carries no decoded name) counts when no name is asked for. | none: a local helper |
 | [`orOnRevert`](../src/reads/chain.ts) | Runs a read and answers `fallback` when the contract reverts. Any other failure is thrown. | none: a local helper |
 | [`scanEvents`](../src/reads/chain.ts) | One event's logs from one contract, since the instance was deployed, fetched in block windows so that public RPCs accept the requests. `args` filters by indexed arguments. | none: a local helper |
+| [`createLogCache`](../src/reads/chain.ts) | A log source that keeps each event query's logs in memory and, the next time, scans only the blocks since: a page that reads many works, or the same work again, asks the RPC for the new blocks and not for the whole history. Pass one cache as `logSource` to every read. | none: a local helper |
 
 ## Files
 
