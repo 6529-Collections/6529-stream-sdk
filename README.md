@@ -25,15 +25,16 @@ contract function it rests on, with a link to the source;
 
 ## Show a work in five minutes
 
-Install the library and viem (Node 22 or later). Until it is on npm, install it from GitHub;
-the install builds it.
+Install the library and viem (Node 22 or later):
 
 ```sh
-npm install github:6529-Collections/6529-stream-sdk viem
+npm install @6529-collections/stream-sdk viem
 ```
 
-Once it is published, it is `npm install @6529-collections/stream-sdk viem`: prebuilt ES
-modules with type declarations, and no install script.
+It is prebuilt ES modules with type declarations, and has no install script. viem is a peer
+dependency (`^2.21.0`); the types are checked against viem 2.52 and the latest. To use the
+code of this repository before a release, install it from GitHub instead
+(`npm install github:6529-Collections/6529-stream-sdk viem`; that install builds it).
 
 Save this as `work.mjs` and run `node work.mjs`:
 

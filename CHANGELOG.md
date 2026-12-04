@@ -32,6 +32,11 @@ the same commit as 0.1.0; no protocol value changed.
   was the zero address in that case, which was wrong.
 - `readNetwork` also finds the accounts granted a role after launch, from the access
   manager's `RoleGranted` events (`readRoleGrants`), and still asks `hasRole` for each.
+- CI type-checks the built types in a project that has viem 2.52.2 and one that has 2.21.0
+  (the lower end of the peer range), besides the latest. With 2.52.2 and the latest there is
+  no error. With 2.21.0 the library's types have none; one error is inside a dependency of
+  that viem itself under today's TypeScript, so a project on a viem that old needs
+  `skipLibCheck`.
 - `HistoryUnavailableError` takes no block range when what the provider lacks is not one
   (`fromBlock` and `toBlock` are then null, and `what` names it). `readWorkItem` throws it for
   a start transaction the provider has pruned, where it threw viem's "not found" before.

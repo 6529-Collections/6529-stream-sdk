@@ -63,6 +63,35 @@ jobs:
       - run: npm run build
       - run: npm test
 
+  older-viem-types:
+    name: The built types with viem ${{ matrix.viem }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        # The lower end of the peer range, and a version sites are known to be on. The main job
+        # checks the latest. The types are built against the lockfile's viem; a consumer on an
+        # older one must still type-check them, without skipLibCheck.
+        viem: ["2.21.0", "2.52.2"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - name: The packed library type-checks in a project that has this viem
+        run: npm run pack:test
+        env:
+          VIEM_VERSION: ${{ matrix.viem }}
+          # viem 2.21's own dependency does not type-check under today's TypeScript; errors
+          # outside this library's types are reported and allowed for that version only.
+          VIEM_OWN_TYPE_ERRORS_ALLOWED: ${{ matrix.viem == '2.21.0' && '1' || '0' }}
+
   generated:
     name: src/generated matches the contracts repository
     runs-on: ubuntu-latest
