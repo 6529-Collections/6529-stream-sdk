@@ -157,11 +157,19 @@ export interface StreamAddresses {
   /** The access manager (an OpenZeppelin `AccessManager`): who may call each governed function, and after what wait. */
   readonly accessManager: Address;
   readonly accounts: Address;
+  /** `AssetAllowlist`: the currencies sales accept, with each one's opening bid and least raise. */
+  readonly assetAllowlist: Address;
   readonly contentStore: Address;
   readonly curationVerifier: Address;
+  /** `DependencyRegistry`: the on-chain libraries a work's record may name. */
+  readonly dependencyRegistry: Address;
   readonly economics: Address;
   /** The English auction: the first sale of every 1/1. */
   readonly englishAuction: Address;
+  /** `EntropyModule`: delivers the seed of a work minted with a VRF seed. */
+  readonly entropyModule: Address;
+  /** `GovernanceConfigurator`: the contract that set the roles up at genesis. */
+  readonly governanceConfigurator: Address;
   /** The edition auction of 6529 Stream Editions. */
   readonly editionAuction: Address;
   /** The edition auction of Independent Stream editions. */

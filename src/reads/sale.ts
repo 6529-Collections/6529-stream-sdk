@@ -2,8 +2,10 @@
 import { getAbiItem, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { readContract } from "viem/actions";
 
-import { AUCTION_STATE } from "../constants.js";
+import { AUCTION_STATE, CURRENCY_ETH } from "../constants.js";
+import { assetAllowlistAbi } from "../generated/abis/AssetAllowlist.js";
 import { englishAuctionAbi } from "../generated/abis/EnglishAuction.js";
+import { uniformEditionAuctionAbi } from "../generated/abis/UniformEditionAuction.js";
 import { saleId as saleIdOf } from "../hashing/ids.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import { orOnRevert, scanEvents, type LogScanOptions } from "./chain.js";
@@ -138,6 +140,76 @@ export async function readSale(client: Client, instance: StreamInstance, ref: Wo
     config: settings,
     restartDelay: Number(restartDelay),
     contractPaused,
+  };
+}
+
+/** The terms every new sale runs under now, before any sale exists: what a page shows next to "start a sale". */
+export interface SaleTerms {
+  /** The asset allowlist the English auction reads (its `allowlist()`). */
+  readonly allowlist: Address;
+  /** Whether ETH is accepted for new sales. */
+  readonly ethActive: boolean;
+  /** The opening bid the network set for ETH, in wei. May be 0. */
+  readonly openingBid: bigint;
+  /**
+   * The least a first bid must pay on a sale started without a bid, in wei: the opening
+   * bid, and at least 1 wei. A sale started with a first bid then asks more (`readSale(...).minimumBid`).
+   */
+  readonly firstBidMinimum: bigint;
+  /** The least a raise must add in ETH, in wei, whatever the share below gives. */
+  readonly incrementFloor: bigint;
+  /** The least a raise must add, as a share of the top bid, out of 100,000. */
+  readonly incrementShare: number;
+  /** How long a sale runs, in seconds. */
+  readonly duration: number;
+  /** A bid in the last `extensionWindow` seconds moves the end to that long after the bid. */
+  readonly extensionWindow: number;
+  /** Seconds after the end before an unsold Independent Stream work can be offered again. */
+  readonly restartDelay: number;
+  /** Seconds after the 1/1's end at which its edition sale closes, on the curated and on the Independent edition auction. */
+  readonly editionCloseOffset: { readonly curated: number; readonly independent: number };
+}
+
+/**
+ * The terms a new sale would run under now: the opening bid and the least raise for ETH, the
+ * sale's length and its anti-snipe window, and when an edition sale closes. For a page that
+ * shows them before a sale is started; for a sale that exists, `readSale` gives what its next
+ * bid must pay.
+ *
+ * The least raise on a sale with a bid is the larger of `incrementShare` of the top bid
+ * (rounded up) and `incrementFloor`.
+ *
+ * Contract: [`EnglishAuction.allowlist`, `config`, `RESTART_DELAY`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol)
+ * (its `_minimumBid`); [`AssetAllowlist.openingBid`, `incrementFloor`, `isActive`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/AssetAllowlist.sol);
+ * `CLOSE_OFFSET` of the two edition auctions.
+ */
+export async function readSaleTerms(client: Client, instance: StreamInstance): Promise<SaleTerms> {
+  await assertInstanceChain(client, instance);
+  const a = instance.addresses;
+  const auction = { address: a.englishAuction, abi: englishAuctionAbi } as const;
+  // The auction's own allowlist, not the record's: it is what the auction asks.
+  const allowlist = await readContract(client, { ...auction, functionName: "allowlist" });
+  const assets = { address: allowlist, abi: assetAllowlistAbi } as const;
+  const [openingBid, incrementFloor, ethActive, config, restartDelay, curatedClose, independentClose] = await Promise.all([
+    readContract(client, { ...assets, functionName: "openingBid", args: [CURRENCY_ETH] }),
+    readContract(client, { ...assets, functionName: "incrementFloor", args: [CURRENCY_ETH] }),
+    readContract(client, { ...assets, functionName: "isActive", args: [CURRENCY_ETH] }),
+    readContract(client, { ...auction, functionName: "config" }),
+    readContract(client, { ...auction, functionName: "RESTART_DELAY" }),
+    readContract(client, { address: a.editionAuction, abi: uniformEditionAuctionAbi, functionName: "CLOSE_OFFSET" }),
+    readContract(client, { address: a.independentEditionAuction, abi: uniformEditionAuctionAbi, functionName: "CLOSE_OFFSET" }),
+  ]);
+  return {
+    allowlist,
+    ethActive,
+    openingBid,
+    firstBidMinimum: openingBid > 1n ? openingBid : 1n,
+    incrementFloor,
+    incrementShare: config.incrementShare,
+    duration: config.duration,
+    extensionWindow: config.extensionWindow,
+    restartDelay: Number(restartDelay),
+    editionCloseOffset: { curated: curatedClose, independent: independentClose },
   };
 }
 

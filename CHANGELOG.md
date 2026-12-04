@@ -22,6 +22,16 @@ the same commit as 0.1.0; no protocol value changed.
 - `decodeStreamMintRequest` and `decodeIndependentMint` read stored request bytes;
   `decodeStartCalldata` also returns the curated move (nonce, deadline, signature) and the
   Independent consents. `mediaMatchesItem` checks a media list against its item.
+- `readSaleTerms` reads what a new sale would run under: the opening bid and least raise for
+  ETH from the auction's own asset allowlist, the sale's length and anti-snipe window, and
+  when an edition sale closes. The `AssetAllowlist` ABI is shipped
+  (`/abis/AssetAllowlist`), and `addresses` gains `assetAllowlist`, `dependencyRegistry`,
+  `entropyModule` and `governanceConfigurator`.
+- A vault payee whose account is frozen, or has a pending change that moves its payout, has
+  `paidTo: null` with `paused` (`"frozen"` or `"changing"`) and `heldFor`. Before, `paidTo`
+  was the zero address in that case, which was wrong.
+- `readNetwork` also finds the accounts granted a role after launch, from the access
+  manager's `RoleGranted` events (`readRoleGrants`), and still asks `hasRole` for each.
 - `HistoryUnavailableError` takes no block range when what the provider lacks is not one
   (`fromBlock` and `toBlock` are then null, and `what` names it). `readWorkItem` throws it for
   a start transaction the provider has pruned, where it threw viem's "not found" before.

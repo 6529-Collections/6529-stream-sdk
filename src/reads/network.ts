@@ -105,6 +105,31 @@ export interface NetworkState {
 }
 
 const OPERATION_SCHEDULED = /*#__PURE__*/ getAbiItem({ abi: accessManagerAbi, name: "OperationScheduled" });
+const ROLE_GRANTED = /*#__PURE__*/ getAbiItem({ abi: accessManagerAbi, name: "RoleGranted" });
+
+/** One `RoleGranted` event of the access manager: a grant that was made, not proof the account still holds the role. */
+export interface RoleGrant {
+  readonly roleId: bigint;
+  readonly account: Address;
+  /** True when the account did not hold the role before this grant (false: its delay was changed). */
+  readonly newMember: boolean;
+  readonly blockNumber: bigint;
+  readonly transactionHash: Hex;
+}
+
+/**
+ * Every role grant the access manager has logged since the instance was deployed, oldest
+ * first. The access manager cannot list a role's members; its events can. A grant may have
+ * been revoked since: ask `hasRole` (as `readNetwork` does) before showing an account as a
+ * holder.
+ *
+ * Contract: event `RoleGranted` of [`AccessManager`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManager.sol).
+ */
+export async function readRoleGrants(client: Client, instance: StreamInstance, options: LogScanOptions = {}): Promise<RoleGrant[]> {
+  await assertInstanceChain(client, instance);
+  const logs = await scanEvents(client, instance, { address: instance.addresses.accessManager, event: ROLE_GRANTED }, options);
+  return logs.map((log) => ({ roleId: log.args.roleId, account: log.args.account, newMember: log.args.newMember, blockNumber: log.blockNumber, transactionHash: log.transactionHash }));
+}
 
 /**
  * A read-only view of how an instance is governed right now: the network account, the modules
@@ -114,13 +139,15 @@ const OPERATION_SCHEDULED = /*#__PURE__*/ getAbiItem({ abi: accessManagerAbi, na
  *
  * The roles, functions and settings to look at come from the instance's genesis table
  * (`instance.governance`); each is then read from the chain, and a value that differs from
- * genesis is flagged (`unchanged: false`, `changed: true`). Role holders checked are the
- * network, the genesis holders, the open gate if there is one, and any `extraAccounts`: the
- * access manager cannot list a role's members, so an account granted a role later is found
- * only if it is named.
+ * genesis is flagged (`unchanged: false`, `changed: true`). The access manager cannot list a
+ * role's members, so the holders checked are the network, the genesis holders, the open gate
+ * if there is one, any `extraAccounts`, and every account a `RoleGranted` event names (an
+ * account granted a role after launch; labelled as such). Each is then asked of the chain
+ * with `hasRole`, so a grant that was revoked since is not listed. `discoverHolders: false`
+ * leaves the event scan out.
  *
  * Contract: [`AccessManager`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManager.sol)
- * `hasRole`, `getTargetFunctionRole`, `getSchedule`, event `OperationScheduled`;
+ * `hasRole`, `getTargetFunctionRole`, `getSchedule`, events `OperationScheduled` and `RoleGranted`;
  * [`StreamDirectory6529`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamDirectory6529.sol)
  * and the token contracts' `moduleOf`, `pendingModule`, `moduleDelay`;
  * [`EconomicsResolver.economics`, `museum`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/EconomicsResolver.sol).
@@ -128,7 +155,11 @@ const OPERATION_SCHEDULED = /*#__PURE__*/ getAbiItem({ abi: accessManagerAbi, na
 export async function readNetwork(
   client: Client,
   instance: StreamInstance,
-  options: LogScanOptions & { readonly extraAccounts?: readonly { readonly account: Address; readonly label: string }[] } = {}
+  options: LogScanOptions & {
+    readonly extraAccounts?: readonly { readonly account: Address; readonly label: string }[];
+    /** Whether to look for accounts granted a role after launch in the `RoleGranted` events. Default: true. */
+    readonly discoverHolders?: boolean;
+  } = {}
 ): Promise<NetworkState> {
   await assertInstanceChain(client, instance);
   const a = instance.addresses;
@@ -170,11 +201,14 @@ export async function readNetwork(
   );
 
   // --- roles
+  const granted = options.discoverHolders === false ? [] : await readRoleGrants(client, instance, options);
   const candidates = [
     { account: instance.network, label: "The network" },
     ...instance.governance.holdersAtGenesis.map((holder) => ({ account: holder.account, label: holder.label })),
     ...(instance.openGate ? [{ account: instance.openGate, label: "The test-only open gate" }] : []),
     ...(options.extraAccounts ?? []),
+    // Named before these when known: the first label wins below.
+    ...granted.map((grant) => ({ account: grant.account, label: "Granted a role after launch" })),
   ].filter((candidate, index, all) => all.findIndex((other) => isAddressEqual(other.account, candidate.account)) === index);
   const roles = await Promise.all(
     instance.governance.roles.map(async (role): Promise<RoleState> => {

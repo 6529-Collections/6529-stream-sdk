@@ -16,6 +16,10 @@ Every function takes a viem client and an instance (`sepoliaR10`).
 - Errors the library throws are `StreamSdkError` with a stable `code` (`StreamErrorCode`). A
   contract's own refusal comes through as viem's error; `isContractRevert(error, "Name")`
   tells which.
+- Before a sale exists, `readSaleTerms` gives the opening bid, the least raise and the
+  timings a new sale would get. A vault payee whose account is frozen or changing its payout
+  has `paidTo: null` with `paused` and `heldFor`: say the share is held, not that nobody is
+  owed it.
 - To route every transaction and signature of an action through your own code, give the
   clients `sendTransaction` and `signTypedData` (see "Your own sender and signer" in the
   README). You get the calldata and the typed data; the action keeps the checks.

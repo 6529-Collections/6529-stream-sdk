@@ -49,6 +49,7 @@ const OUT = join(ROOT, "src", "generated");
 /** The contracts the library calls, with the ABI file each is read from. */
 const ABIS = [
   ["Accounts", "abi/Accounts.json"],
+  ["AssetAllowlist", "abi/AssetAllowlist.json"],
   ["ClaimRouter", "abi/ClaimRouter.json"],
   ["ConsolidationAdapter", "abi/ConsolidationAdapter.json"],
   ["RevenueEscrow", "abi/RevenueEscrow.json"],
@@ -79,14 +80,18 @@ const ABIS = [
 /** The record's contract names the library needs, under the names the library uses. */
 const ADDRESSES = {
   accounts: "Accounts",
+  assetAllowlist: "AssetAllowlist",
   claimRouter: "ClaimRouter",
   consolidationAdapter: "ConsolidationAdapter",
   feeVault: "FeeRecipientVault",
   revenueEscrow: "RevenueEscrow",
   contentStore: "ContentStore",
   curationVerifier: "CurationVerifier",
+  dependencyRegistry: "DependencyRegistry",
   economics: "EconomicsResolver",
   englishAuction: "EnglishAuction",
+  entropyModule: "EntropyModule",
+  governanceConfigurator: "GovernanceConfigurator",
   editionAuction: "UniformEditionAuction",
   independentEditionAuction: "IndependentEditionAuction",
   independentRegistry: "IndependentStreamRegistry",
