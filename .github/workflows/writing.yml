@@ -1,0 +1,21 @@
+name: Writing
+
+# 6529 Writer checks the lines a pull request changes in the pages .6529-writer.json selects,
+# each in its voice. A strict hit fails the job and a flagged hit is a warning. The check is not
+# required. AGENTS.md says how to run it before a pull request.
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: writing-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  writing:
+    uses: 6529-Collections/6529-writer/.github/workflows/writing.yml@cdf144d43dd35fa4be8c430338a9e923dc855efb # v0.10.0
+    with:
+      mode: changed
