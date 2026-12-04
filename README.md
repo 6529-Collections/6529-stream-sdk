@@ -109,6 +109,21 @@ so that the same request works one time and fails the next.
   `readSaleHistory`, `readEditionBids`, `readEdition` (for the original cap), `readWorks`,
   `readStatements`, `readVault`, `readRoyaltyVault` and `readNetwork` (for scheduled calls).
 
+Two options of every read that scans events help here (`LogScanOptions`):
+
+- `logClient`: a second viem client for the log requests only. The read's own client serves
+  the current state; the log client is an RPC that keeps the history.
+- `logSource`: something that answers the event queries in place of a fresh scan.
+  `createLogCache()` is one: it keeps each query's logs in memory and next time scans only
+  the blocks since (and the last few again, in case one was replaced). Pass the same cache to
+  every read of a page. A source of your own (an indexer, logs the page holds) gets each
+  query and a `scan` function for the part it lacks.
+
+```ts
+const logSource = createLogCache();
+const page = await readWorkPage(client, sepoliaR10, { tokenId: 2n }, { logSource, logClient });
+```
+
 The examples and the live tests use the list in `examples/rpc.ts`, or the URL (or URLs,
 separated by commas) in `SEPOLIA_RPC_URL`.
 
@@ -195,6 +210,13 @@ record, flows file and commit. Its constant, the list `instances` (by name) and
 fresh test deployment from the same commit) no generation is needed:
 `instanceFromRecord(sepoliaR10, record, { name, network })` takes every address from the
 deployment record.
+
+`defineInstance(sepoliaR10, { name, chainId, startBlock, network, addresses, protocol })` is
+for a deployment of other code that you still want to read: an older test instance, say. You
+give its addresses and the names its contracts were compiled with (`protocol`, only the parts
+that differ). The ABIs stay this release's, so calls that deployment does not have will fail;
+the hashes and signing domains follow the names you give. Check one hash against that
+deployment's own view before relying on them.
 
 Each contract's ABI is its own module (`@6529-collections/stream-sdk/abis/Stream6529`), and
 the package is marked free of side effects, so a bundler keeps only what a page uses. 

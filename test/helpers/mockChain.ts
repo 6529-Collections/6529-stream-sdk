@@ -37,6 +37,8 @@ export function mockChain(options: {
   readonly chainId: number | (() => number);
   readonly timestamp?: bigint;
   readonly contracts: Record<Address, MockContract>;
+  /** Answers for any other RPC method (`eth_getLogs`, `eth_blockNumber`, ...), by method name. */
+  readonly rpc?: Record<string, (params: any) => unknown>;
 }): PublicClient {
   const contracts = new Map(Object.entries(options.contracts).map(([address, contract]) => [address.toLowerCase(), contract]));
   return createPublicClient({
@@ -83,8 +85,15 @@ export function mockChain(options: {
               return Promise.reject(new RpcRequestError({ body: {}, url: "mock://chain", error: { code: 3, message: "execution reverted", data } }));
             }
           }
-          default:
-            return Promise.reject(new Error(`mock chain: ${method} is not answered`));
+          default: {
+            const answer = options.rpc?.[method];
+            if (!answer) return Promise.reject(new Error(`mock chain: ${method} is not answered`));
+            try {
+              return Promise.resolve(answer(params));
+            } catch (error) {
+              return Promise.reject(error instanceof Error ? error : new Error(String(error)));
+            }
+          }
         }
       },
     }),

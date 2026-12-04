@@ -234,7 +234,7 @@ export async function readWorkPage(
     master ? readEditionSale(client, instance, at) : null,
     readRoyaltyVault(client, instance, at, options).catch(() => null),
   ]);
-  const edition = editionSale ? await readEdition(client, instance, { editions: editionSale.editions, editionId: ref.tokenId, ...(options.holder ? { holder: options.holder } : {}) }) : null;
+  const edition = editionSale ? await readEdition(client, instance, { editions: editionSale.editions, editionId: ref.tokenId, ...(options.holder ? { holder: options.holder } : {}) }, options) : null;
 
   const primary = listed.find((file) => file.role === FILE_ROLE.PRIMARY);
   const checksOfFiles = [...files.map((file) => file.check.status), ...(work.record.opened ? [recordCheck.status] : [])];

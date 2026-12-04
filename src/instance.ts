@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { getAddress, type Address, type Client } from "viem";
+import { getAddress, isAddress, type Address, type Client } from "viem";
 import { getChainId } from "viem/actions";
 
 import { StreamSdkError, UnsupportedChainError, WrongChainError } from "./errors.js";
@@ -259,6 +259,130 @@ export function instanceFromRecord(
       holdersAtGenesis: options.holdersAtGenesis ?? [],
       functions: base.governance.functions.map((entry) => ({ ...entry, address: addressOf(entry.contract) })),
       settings: base.governance.settings.map((entry) => ({ ...entry, address: addressOf(entry.contract) })),
+    },
+  };
+}
+
+/** What `defineInstance` is given: where another deployment lives and what its contracts are called. */
+export interface InstanceDefinition {
+  /** A name of your own for the instance. */
+  readonly name: string;
+  /** A test network: Sepolia (11155111) or a local development chain (31337). */
+  readonly chainId: number;
+  /** The first block of the deployment: event scans start here. */
+  readonly startBlock: bigint;
+  /** The account that governs the deployment. */
+  readonly network: Address;
+  /** Every address the library uses, under the library's names. */
+  readonly addresses: StreamAddresses;
+  /** A test-only open gate, if the deployment has one. Default: none. */
+  readonly openGate?: Address | null;
+  /** The 6529 delegation contract its accounts module reads. Default: `base`'s. */
+  readonly delegation?: Address;
+  /** The commit of the contracts repository it was built from. Default: `base`'s. */
+  readonly sourceCommit?: string;
+  /**
+   * The strings its contracts were compiled with, where they differ from `base`'s: EIP-712
+   * domain names and versions, hash labels, the vault init code hash, the form of the consent
+   * tag, the module slots. Every hash and signature depends on them; take them from that
+   * deployment's Solidity source, never from memory.
+   */
+  readonly protocol?: {
+    readonly slots?: StreamProtocol["slots"];
+    readonly vaultInitCodeHash?: StreamProtocol["vaultInitCodeHash"];
+    readonly domainVersions?: Partial<StreamProtocol["domainVersions"]>;
+    readonly domainNames?: Partial<StreamProtocol["domainNames"]>;
+    readonly labels?: Partial<StreamProtocol["labels"]>;
+    readonly independentConsentTag?: StreamProtocol["independentConsentTag"];
+  };
+  /**
+   * Its governance table. Default: `base`'s roles, functions and settings at the new
+   * addresses, with no holders at genesis. Give the deployment's own when its roles differ.
+   */
+  readonly governance?: StreamGovernance;
+}
+
+/**
+ * An instance for a deployment the library has no generated instance for, defined by hand:
+ * its addresses, its start block and, where they differ, the names its contracts were
+ * compiled with. For a site that also shows an older or a private test deployment and should
+ * not have to copy the library's instance table.
+ *
+ * What stays `base`'s: the ABIs. The reads and actions call the deployment with this
+ * release's ABIs, so a deployment whose functions or events differ answers some calls with a
+ * revert or with nothing. The hashing and signing functions depend only on `protocol`, and
+ * work for any deployment whose strings are given correctly. Nothing here is checked against
+ * the chain: compare a hash the library computes with one the deployment's own view answers
+ * (`PackageRegistry.itemHash`, say) before relying on it.
+ *
+ * For another deployment of the same code, prefer `instanceFromRecord`; for a new release of
+ * the contracts, a generated instance (`scripts/instances.mjs`).
+ *
+ * @throws StreamSdkError `INVALID_INPUT` for a name that is empty, an address that is zero
+ * or malformed, or a chain that is not a test network.
+ */
+export function defineInstance(base: StreamInstance, definition: InstanceDefinition): StreamInstance {
+  const refuse = (message: string): never => {
+    throw new StreamSdkError("INVALID_INPUT", message);
+  };
+  if (definition.name.trim() === "") refuse("The instance needs a name.");
+  if (!TEST_CHAINS.has(definition.chainId)) refuse(`Chain ${definition.chainId} is not a test network this release supports.`);
+  if (definition.startBlock < 0n) refuse("The start block cannot be negative.");
+  const checked = (label: string, value: string): Address => {
+    if (!isAddress(value, { strict: false }) || BigInt(value) === 0n) refuse(`${label} is not a contract address: ${value}`);
+    return getAddress(value);
+  };
+  const addresses = Object.fromEntries(
+    Object.keys(base.recordNames).map((key) => {
+      const value = (definition.addresses as unknown as Record<string, string | undefined>)[key];
+      if (value === undefined) refuse(`The definition has no address for ${key}.`);
+      return [key, checked(key, value ?? "")];
+    })
+  ) as unknown as StreamAddresses;
+  const sourceCommit = definition.sourceCommit ?? base.sourceCommit;
+  const keyOfRecordName = new Map(Object.entries(base.recordNames).map(([key, recordName]) => [recordName, key as keyof StreamAddresses]));
+  const addressOf = (recordName: string): Address | null => {
+    const key = keyOfRecordName.get(recordName);
+    return key ? addresses[key] : null;
+  };
+  // Only the contracts whose new address is known: the rest of the record is not this deployment's.
+  const contracts = Object.fromEntries(
+    Object.entries(base.contracts).flatMap(([recordName, entry]) => {
+      const address = addressOf(recordName);
+      return address ? [[recordName, { ...entry, address, sourceUrl: entry.sourceUrl.replace(base.sourceCommit, sourceCommit), deployedInBlock: 0, codeHash: "" }]] : [];
+    })
+  );
+  const moved = <T extends { readonly contract: string; readonly address: Address }>(entries: readonly T[]): T[] =>
+    entries.flatMap((entry) => {
+      const address = addressOf(entry.contract);
+      return address ? [{ ...entry, address }] : [];
+    });
+  return {
+    ...base,
+    name: definition.name,
+    chainId: definition.chainId,
+    startBlock: definition.startBlock,
+    sourceCommit,
+    record: "",
+    recordCommit: "",
+    delegation: definition.delegation ? checked("delegation", definition.delegation) : base.delegation,
+    network: checked("network", definition.network),
+    addresses,
+    openGate: definition.openGate ? checked("openGate", definition.openGate) : null,
+    contracts,
+    protocol: {
+      slots: definition.protocol?.slots ?? base.protocol.slots,
+      vaultInitCodeHash: definition.protocol?.vaultInitCodeHash ?? base.protocol.vaultInitCodeHash,
+      domainVersions: { ...base.protocol.domainVersions, ...definition.protocol?.domainVersions },
+      domainNames: { ...base.protocol.domainNames, ...definition.protocol?.domainNames },
+      labels: { ...base.protocol.labels, ...definition.protocol?.labels },
+      independentConsentTag: definition.protocol?.independentConsentTag ?? base.protocol.independentConsentTag,
+    },
+    governance: definition.governance ?? {
+      roles: base.governance.roles,
+      holdersAtGenesis: [],
+      functions: moved(base.governance.functions),
+      settings: moved(base.governance.settings),
     },
   };
 }

@@ -8,6 +8,13 @@ release, any version may change the API.
 Asked for by the first site that switched to the library. Checked against the contracts at
 the same commit as 0.1.0; no protocol value changed.
 
+- `defineInstance(base, definition)` makes an instance for a deployment the library has no
+  generated one for: its addresses, start block and, where they differ, the names its
+  contracts were compiled with. The ABIs stay the base's.
+- Reads that scan events take `logSource` (answers the event queries in place of a fresh scan;
+  `createLogCache()` is an in-memory one that scans only new blocks) and `logClient` (a second
+  client for the log requests). `readWorkPage` now passes its scan options to the edition's
+  cap lookup too.
 - `HistoryUnavailableError` takes no block range when what the provider lacks is not one
   (`fromBlock` and `toBlock` are then null, and `what` names it). `readWorkItem` throws it for
   a start transaction the provider has pruned, where it threw viem's "not found" before.
