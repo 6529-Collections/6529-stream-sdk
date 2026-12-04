@@ -423,8 +423,9 @@ account, the modules in force and any waiting to replace them, each role and who
 role every governed function needs and its wait, the settings, and the calls scheduled in the
 access manager with the time each can run. What to look at comes from the instance's genesis
 table (`instance.governance`, generated); each value is then read from the chain and flagged
-if it differs. The access manager cannot list a role's members, so an account that was granted
-a role after genesis is found only if you name it (`extraAccounts`).
+if it differs. The access manager cannot list a role's members, so the holders shown are the
+ones known at genesis, any you name (`extraAccounts`), and every account a `RoleGranted`
+event names (`readRoleGrants`), each asked of the chain with `hasRole`.
 
 ## How it is tested
 

@@ -15,7 +15,7 @@ import { itemHash, licenseKey, mediaHash } from "../hashing/items.js";
 import { vaultAddress } from "../hashing/vault.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import type { ArtistIdentity, MediaFile, PackageItem, Payee } from "../types.js";
-import { orOnRevert, scanEvents, type LogScanOptions } from "./chain.js";
+import { chainTime, orOnRevert, scanEvents, type LogScanOptions } from "./chain.js";
 
 /** Which work: a token ID of the curated `Stream6529`, or of an artist's own contract when `token` is given. */
 export interface WorkRef {
@@ -441,13 +441,25 @@ export interface SplitPayee {
   /** `share` as a percentage, for display. */
   readonly percent: number;
   /**
-   * Where this payee's money goes now: the account's payout address for an `"artist"` payee
-   * (null if the account does not exist yet), or the fixed address. This is the address to
-   * show as the one being paid.
+   * Where this payee's money goes now: the account's payout address for an `"artist"` payee,
+   * or the fixed address. This is the address to show as the one being paid. Null when
+   * nobody can be paid now: the account does not exist yet, or its payout is `paused`.
    */
   readonly paidTo: Address | null;
   /** The same as `paidTo`, under its earlier name. */
   readonly payoutAddress: Address | null;
+  /**
+   * Why an `"artist"` payee that has an account is paid nobody right now, or null:
+   * - `"frozen"`: the network froze the account; its payout reads zero until the freeze ends.
+   * - `"changing"`: a change that moves the payout address is pending.
+   * The vault holds the payee's share meanwhile; nothing is lost.
+   */
+  readonly paused: "frozen" | "changing" | null;
+  /**
+   * While `paused`: the payout address the account has on record now, for which the share is
+   * held. A pending change may replace it. Null when not paused.
+   */
+  readonly heldFor: Address | null;
   /**
    * Who can send `release` for this payee. `"payoutAddress"`: only the payout address itself
    * (not the artist's other wallets); anyone else needs the payee's signed authorization
@@ -489,10 +501,12 @@ export interface Split {
  *
  * Each payee comes with where its money goes and who can send its release: a payee named by
  * artist ID is paid at its account's payout address, and only that address can call
- * `release` for it.
+ * `release` for it. While an account is frozen, or a change that moves its payout is pending,
+ * nobody is paid for it (`paused`, `heldFor`): the vault keeps its share.
  *
  * Contract: [`SplitLedger.walletFor`, `releasable`, `released`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol),
- * with salt zero, as the terms module derives a work's seller vault.
+ * with salt zero, as the terms module derives a work's seller vault;
+ * [`Accounts.payoutAddress`, `artist`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  */
 export async function readSplit(client: Client, instance: StreamInstance, payees: readonly Payee[]): Promise<Split> {
   await assertInstanceChain(client, instance);
@@ -506,14 +520,25 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
   const rows = await Promise.all(
     payees.map(async (payee, index): Promise<SplitPayee> => {
       const byArtist = payee.artistId !== 0n;
-      const [releasable, released, payout] = await Promise.all([
+      const accounts = { address: instance.addresses.accounts, abi: accountsAbi } as const;
+      const [releasable, released, answered, known] = await Promise.all([
         readContract(client, { ...ledger, functionName: "releasable", args: [payees, ZERO_HASH, zeroAddress, BigInt(index)] }),
         readContract(client, { ...ledger, functionName: "released", args: [wallet, zeroAddress, BigInt(index)] }),
         // `payoutAddress` reverts for an account that does not exist yet.
-        byArtist
-          ? orOnRevert(readContract(client, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "payoutAddress", args: [payee.artistId] }), null)
-          : payee.account,
+        byArtist ? orOnRevert(readContract(client, { ...accounts, functionName: "payoutAddress", args: [payee.artistId] }), null) : payee.account,
+        byArtist ? orOnRevert(readContract(client, { ...accounts, functionName: "artist", args: [payee.artistId] }), null) : null,
       ]);
+      // The accounts module answers the zero address while the account is frozen, or while a
+      // change that moves the payout is pending: the share is held, and nobody is paid.
+      const held = byArtist && answered !== null && isAddressEqual(answered, zeroAddress);
+      const payout = held ? null : answered;
+      let paused: SplitPayee["paused"] = null;
+      let heldFor: Address | null = null;
+      if (held && known) {
+        const [identity, frozenUntil] = known;
+        paused = BigInt(frozenUntil) > (await chainTime(client)) ? "frozen" : "changing";
+        heldFor = identity.payout;
+      }
       return {
         index,
         artistId: payee.artistId,
@@ -524,6 +549,8 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
         percent: payee.share / (DENOMINATOR / 100),
         paidTo: payout,
         payoutAddress: payout,
+        paused,
+        heldFor,
         releasableBy: byArtist ? "payoutAddress" : "anyone",
         releasable,
         released,

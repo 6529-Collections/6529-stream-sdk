@@ -3,6 +3,7 @@ import { createPublicClient, hashTypedData, keccak256, parseEther, toBytes, zero
 import { sepolia } from "viem/chains";
 import { describe, expect, it } from "vitest";
 
+import { accessManagerAbi } from "../../src/generated/abis/AccessManager.js";
 import { accountsAbi } from "../../src/generated/abis/Accounts.js";
 import { contentStoreAbi } from "../../src/generated/abis/ContentStore.js";
 import { eip712CurationVerifierAbi } from "../../src/generated/abis/Eip712CurationVerifier.js";
@@ -35,6 +36,9 @@ import {
   packageAcceptanceTypedData,
   packageApprovalTypedData,
   readNetwork,
+  readRoleGrants,
+  readSale,
+  readSaleTerms,
   readRoyaltyVault,
   readSplit,
   readStatements,
@@ -379,6 +383,31 @@ describe("a real work on r10", () => {
     expect(holds("CURATION_SIGNER")).toContain(instance.openGate);
     expect(holds("PLATFORM")).toContain(instance.openGate);
     expect(state.minters).toEqual({ englishAuctionOnStream: true, editionAuctionOnEditions: true });
+    // Every account a RoleGranted event names is a candidate, and each holder listed holds its role now.
+    const grants = await readRoleGrants(client, instance);
+    expect(grants.length).toBeGreaterThan(0);
+    for (const role of state.roles) {
+      for (const holder of role.holders) {
+        const [isMember] = await client.readContract({ address: a.accessManager, abi: accessManagerAbi, functionName: "hasRole", args: [role.id, holder.account] });
+        expect(isMember).toBe(true);
+      }
+      for (const grant of grants.filter((entry) => entry.roleId === role.id)) {
+        const [isMember] = await client.readContract({ address: a.accessManager, abi: accessManagerAbi, functionName: "hasRole", args: [role.id, grant.account] });
+        expect(role.holders.some((holder) => holder.account === grant.account)).toBe(isMember);
+      }
+    }
+  });
+
+  it("readSaleTerms: the opening bid and timings a new sale would get, as the auction itself computes them", async () => {
+    const terms = await readSaleTerms(client, instance);
+    expect(terms.allowlist).toBe(a.assetAllowlist);
+    expect(terms.ethActive).toBe(true);
+    expect(terms.firstBidMinimum).toBe(terms.openingBid > 1n ? terms.openingBid : 1n);
+    expect(terms.incrementFloor).toBeGreaterThan(0n);
+    const sale = await readSale(client, instance, ref);
+    expect(sale.config).toEqual({ duration: terms.duration, extensionWindow: terms.extensionWindow, incrementShare: terms.incrementShare });
+    expect(sale.restartDelay).toBe(terms.restartDelay);
+    expect(terms.editionCloseOffset.curated).toBeGreaterThan(0);
   });
 
   it("its primary file is fetched and verified when it can be, and the fetch says why when it cannot", async () => {

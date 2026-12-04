@@ -3,6 +3,7 @@
 // ABIs of https://github.com/6529-Collections/6529-stream at c6d4965861907841519cf3878c9db7052424a9a0.
 export { accessManagerAbi } from "./AccessManager.js";
 export { accountsAbi } from "./Accounts.js";
+export { assetAllowlistAbi } from "./AssetAllowlist.js";
 export { claimRouterAbi } from "./ClaimRouter.js";
 export { consolidationAdapterAbi } from "./ConsolidationAdapter.js";
 export { contentStoreAbi } from "./ContentStore.js";
