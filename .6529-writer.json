@@ -1,0 +1,32 @@
+{
+  "writer": "0.10.0",
+  "comment": "Integrators read this library's pages, so technical is the default voice. Pages for maintainers and agents are developer. docs/reference.md is generated from the doc comments in src/: fix its text there and run `npm run reference`.",
+  "default_voice": "technical",
+  "voices": {
+    "AGENTS.md": "developer",
+    "docs/publishing.md": "developer",
+    "vectors/README.md": "developer",
+    ".github/**": "developer",
+    ".claude/**": "developer"
+  },
+  "include": ["**/*.md"],
+  "frozen": {
+    "CHANGELOG.md": "Release history: each entry stays as it was released.",
+    ".claude/skills/6529-writer/SKILL.md": "Copied unchanged from 6529 Writer v0.10.0; it is fixed there, not here."
+  },
+  "false_claims": [
+    {
+      "claim": "\\b(library|SDK|package|contracts?) (is|are|was|were|has been|have been) audited\\b",
+      "why": "Neither the library nor the contracts it targets has been audited."
+    },
+    {
+      "claim": "\\b(library|SDK|package|contracts?) (is|are) (production[- ]ready|ready for production)\\b",
+      "why": "The library and the contracts are pre-audit and not production-ready."
+    },
+    {
+      "claim": "\\b(deployed|runs?|running|live) (on|to) (Ethereum )?mainnet\\b",
+      "why": "The contracts run on the Sepolia test network only, and the library refuses any chain that is not a test network."
+    }
+  ],
+  "raise": ["false-claim"]
+}
