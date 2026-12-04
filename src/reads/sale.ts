@@ -205,11 +205,11 @@ export async function readSaleTerms(client: Client, instance: StreamInstance): P
     openingBid,
     firstBidMinimum: openingBid > 1n ? openingBid : 1n,
     incrementFloor,
-    incrementShare: Number(config.incrementShare),
-    duration: Number(config.duration),
-    extensionWindow: Number(config.extensionWindow),
+    incrementShare: config.incrementShare,
+    duration: config.duration,
+    extensionWindow: config.extensionWindow,
     restartDelay: Number(restartDelay),
-    editionCloseOffset: { curated: Number(curatedClose), independent: Number(independentClose) },
+    editionCloseOffset: { curated: curatedClose, independent: independentClose },
   };
 }
 
