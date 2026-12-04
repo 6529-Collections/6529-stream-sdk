@@ -15,6 +15,13 @@ the same commit as 0.1.0; no protocol value changed.
   `createLogCache()` is an in-memory one that scans only new blocks) and `logClient` (a second
   client for the log requests). `readWorkPage` now passes its scan options to the edition's
   cap lookup too.
+- `StreamClients` takes `sendTransaction` and `signTypedData`: a site's own sender and
+  signer. Every action hands them each transaction (calldata, value, the call it encodes) and
+  each EIP-712 message, and keeps its checks, simulation and receipt wait. `txRequest` builds
+  the same request for a call of the site's own.
+- `decodeStreamMintRequest` and `decodeIndependentMint` read stored request bytes;
+  `decodeStartCalldata` also returns the curated move (nonce, deadline, signature) and the
+  Independent consents. `mediaMatchesItem` checks a media list against its item.
 - `HistoryUnavailableError` takes no block range when what the provider lacks is not one
   (`fromBlock` and `toBlock` are then null, and `what` names it). `readWorkItem` throws it for
   a start transaction the provider has pruned, where it threw viem's "not found" before.

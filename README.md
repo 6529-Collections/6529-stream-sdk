@@ -378,6 +378,26 @@ What the actions are careful about:
 - **ETH is sent only to the instance's own contracts.** The edition actions refuse an auction
   address that is not one of the instance's two.
 
+**Your own sender and signer.** An action sends and signs through the wallet client. A site
+that has its own way of doing both (a step runner, a transaction status line, signatures kept
+across a reload) adds two functions to the clients, and every action uses them:
+
+```ts
+const clients: StreamClients = {
+  public: publicClient,
+  wallet: walletClient,
+  // Each transaction, complete: to, data, value, and the call it encodes. Answer its hash.
+  sendTransaction: (request) => mySender.send(request),
+  // Each EIP-712 message. Answer a signature: a new one, or one kept for this very message.
+  signTypedData: (request) => mySigner.sign(request.typedData),
+};
+```
+
+The action still does the rest: the chain check, the reads, the simulation before each send
+(a call that would revert never reaches your sender) and the wait for the receipt. Check a
+kept signature with `isSignedBy` before answering with it. `txRequest` builds the same
+request shape for a call of your own.
+
 Errors thrown by the library are `StreamSdkError`s with a stable `code` (`StreamErrorCode`).
 A revert of a contract comes through as viem's error, with the contract's own error name.
 `describeError(error)` gives one answer for anything thrown: the library's `code`, the
