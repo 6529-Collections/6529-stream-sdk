@@ -22,7 +22,7 @@ const TARGET = join(ROOT, "docs", "reference.md");
 const SECTIONS = [
   ["Instance and chain guard", "Which deployment, and the check that a client is on its chain.", ["src/instance.ts"]],
   ["Hashing", "Every hash the contracts compute, computed locally.", ["src/hashing/items.ts", "src/hashing/packages.ts", "src/hashing/content.ts", "src/hashing/ids.ts", "src/hashing/workState.ts", "src/hashing/vault.ts"]],
-  ["Signed messages", "Every EIP-712 message the contracts check, as typed data.", ["src/signing/messages.ts"]],
+  ["Signed messages", "Every EIP-712 message the contracts check, as typed data.", ["src/signing/messages.ts", "src/signing/signatures.ts"]],
   ["Encodings", "The byte encodings the contracts take as opaque `bytes`.", ["src/encoding.ts"]],
   ["Building an item", "From a draft to the item that is hashed, approved and signed.", ["src/items.ts"]],
   ["Reads: works", "What the chain says about a work.", ["src/reads/workPage.ts", "src/reads/work.ts", "src/reads/metadata.ts"]],
@@ -43,13 +43,14 @@ const SECTIONS = [
   ["Actions: a work's record", "Record, license, royalty and powers after the mint.", ["src/actions/record.ts"]],
   ["Actions: accounts", "Changes to an artist account.", ["src/actions/accounts.ts"]],
   ["Actions: shared", "How every action checks, sends and signs.", ["src/actions/shared.ts"]],
+  ["Errors", "Describing what a read or an action threw.", ["src/errors.ts"]],
 ];
 
 /** Pure helpers that call no contract and mirror no single contract rule. */
 const NO_CONTRACT = new Set([
   "assertInstanceChain", "instanceFromRecord", "contractAt", "allowClockDifferenceForTests", "vaultAddressOf", "splitChunks", "sha256Hex", "chunkData", "artistIdAddress", "signingDomains", "decodeStartCalldata", "cc0License", "testProfile",
   "chainTime", "chainDeadline", "isContractRevert", "orOnRevert", "scanEvents", "decodeStored", "assertDecoded", "verifyStored", "verifyFetched",
-  "concatBytes", "randomSalt", "accountOf", "assertReady", "send", "sign", "startedTokenId", "tokenOfRef", "revertName", "gateOf",
+  "concatBytes", "randomSalt", "accountOf", "assertReady", "send", "sign", "startedTokenId", "tokenOfRef", "revertName", "gateOf", "isStreamSdkError", "describeError", "isEcdsaSignature",
 ]);
 
 function fail(message) {

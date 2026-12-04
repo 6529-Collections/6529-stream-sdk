@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { bytesToHex,  keccak256, toBytes, zeroAddress, type Address, type Client, type Hex } from "viem";
+import { bytesToHex, isAddressEqual, keccak256, toBytes, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { readContract, simulateContract } from "viem/actions";
 
 import { INDEPENDENT_FORM, PACKAGE_STATUS, PRODUCT } from "../constants.js";
@@ -165,7 +165,8 @@ export async function readNextMoveNonce(client: Client, instance: StreamInstance
  *
  * A burned token still holds its content hash, and the contract accepts the content again
  * once the network released it. A burned token therefore answers null here: whether the
- * content may be minted again is the contract's decision when the sale starts.
+ * content may be minted again is the contract's decision when the sale starts
+ * (`readContentState` reads that decision beforehand).
  *
  * Contract: [`Stream6529.tokenOfContent`, `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol).
  *
@@ -180,9 +181,81 @@ export async function readMintedToken(client: Client, instance: StreamInstance, 
   const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [minted] }), null);
   if (mintedItem === null) return null;
   if (mintedItem !== itemHash(instance.protocol, item)) {
-    throw new FlowError("CONTENT_ALREADY_MINTED", `This primary file is already token ${minted} of ${token}, minted from another item.`);
+    throw new FlowError("CONTENT_ALREADY_MINTED", `This primary file is already token ${minted} of ${token}, minted from another item.`, {
+      contractError: "ContentAlreadyMinted",
+    });
   }
   return minted;
+}
+
+/** Whether a content hash can be minted on a token contract, and why not. */
+export interface ContentState {
+  /**
+   * - `"unused"`: never minted on this token contract.
+   * - `"live"`: minted, and its token exists. The content cannot be minted again.
+   * - `"burned"`: minted, and its token was burned. The content mints again only once the
+   *   network has released it (`releasedTo`), and never from the burned item (`barred`).
+   */
+  readonly status: "unused" | "live" | "burned";
+  /** The token the content hash names (`tokenOfContent`), live or burned; null when unused. */
+  readonly tokenId: bigint | null;
+  /** For `"live"`: whether that token was minted from this very item. Null otherwise. */
+  readonly sameItem: boolean | null;
+  /**
+   * For `"burned"`: the artist ID the network released the content to, or 0 when it has not
+   * been released (or the release was used up by a new mint). 0 otherwise.
+   */
+  readonly releasedTo: bigint;
+  /** Whether this item is barred for good: it is the item of a burned token whose content was released. */
+  readonly barred: boolean;
+  /**
+   * Whether the contracts would accept this item's content now for the lead artist
+   * `artistId`: unused, or burned, released to that artist, and not barred. False for a live
+   * token, also when it is this item's own (it is minted already: see `sameItem`).
+   */
+  readonly mintable: boolean;
+}
+
+/**
+ * Whether an item's content can be minted on `token` for the lead artist `artistId`, with the
+ * reason when it cannot. This is the contracts' own rule after a burn, read from their views:
+ * a burned work's content stays unmintable until the network releases it for that burned
+ * token, then mints only for the artist the release names, and never from the burned item.
+ *
+ * `readMintedToken` answers the simpler question "is this item minted already"; it reports a
+ * burned token as not minted and leaves the rest to the start. Use this read to tell the
+ * artist before anything is signed.
+ *
+ * Contract: [`Stream6529.tokenOfContent`, `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol)
+ * (`mint`, `burn`); `releasedTo` and `isBarred` of
+ * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol)
+ * for the curated token and of
+ * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol)
+ * for an artist's own contract (their `_checkContent`).
+ */
+export async function readContentState(
+  client: Client,
+  instance: StreamInstance,
+  args: { readonly token: Address; readonly item: PackageItem; readonly artistId: bigint }
+): Promise<ContentState> {
+  await assertInstanceChain(client, instance);
+  const onToken = { address: args.token, abi: stream6529Abi } as const;
+  const hash = itemHash(instance.protocol, args.item);
+  // The two mint policies answer the same two views.
+  const policy = {
+    address: isAddressEqual(args.token, instance.addresses.stream) ? instance.addresses.packageRegistry : instance.addresses.independentRegistry,
+    abi: packageRegistryAbi,
+  } as const;
+  const [tokenId, barred] = await Promise.all([
+    readContract(client, { ...onToken, functionName: "tokenOfContent", args: [args.item.contentHash] }),
+    readContract(client, { ...policy, functionName: "isBarred", args: [hash] }),
+  ]);
+  if (tokenId === 0n) return { status: "unused", tokenId: null, sameItem: null, releasedTo: 0n, barred, mintable: !barred };
+  // `itemHashOf` reverts for a token that was burned.
+  const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [tokenId] }), null);
+  if (mintedItem !== null) return { status: "live", tokenId, sameItem: mintedItem === hash, releasedTo: 0n, barred, mintable: false };
+  const releasedTo = await readContract(client, { ...policy, functionName: "releasedTo", args: [args.token, args.item.contentHash] });
+  return { status: "burned", tokenId, sameItem: null, releasedTo, barred, mintable: releasedTo !== 0n && releasedTo === args.artistId && !barred };
 }
 
 /** What the registry answers for an item it would accept. */
@@ -251,7 +324,7 @@ export async function previewCuratedItem(
   } catch (error) {
     if (!isContractRevert(error)) throw error;
     const name = revertName(error);
-    throw new FlowError("INVALID_INPUT", `The package registry refuses this item${name ? ` (${name})` : ""}. Nobody should sign for it as it is.`);
+    throw new FlowError("INVALID_INPUT", `The package registry refuses this item${name ? ` (${name})` : ""}. Nobody should sign for it as it is.`, { cause: error });
   }
 }
 

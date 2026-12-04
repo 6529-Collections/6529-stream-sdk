@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
-import { BaseError, ContractFunctionRevertedError, type AbiEvent, type Address, type Client, type GetLogsReturnType } from "viem";
+import { BaseError, ContractFunctionRevertedError, ExecutionRevertedError, type AbiEvent, type Address, type Client, type GetLogsReturnType } from "viem";
 import { getBlock, getBlockNumber, getLogs } from "viem/actions";
 
-import { HistoryUnavailableError, StreamSdkError } from "../errors.js";
+import { HistoryUnavailableError, StreamSdkError, revertName } from "../errors.js";
+
+export { revertName };
 import type { StreamInstance } from "../instance.js";
 
 /**
@@ -50,19 +52,16 @@ export function allowClockDifferenceForTests(allowed: boolean): void {
   clockDifferenceAllowed = allowed;
 }
 
-/** Whether `error` is a revert of the contract itself (not a network failure), optionally one named `errorName`. */
+/**
+ * Whether `error` is a revert of the contract itself (not a network failure), optionally one
+ * named `errorName`. A raw call that the node reports as "execution reverted" (viem's
+ * `ExecutionRevertedError`, which carries no decoded name) counts when no name is asked for.
+ */
 export function isContractRevert(error: unknown, errorName?: string): boolean {
   if (!(error instanceof BaseError)) return false;
   const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
-  if (!(revert instanceof ContractFunctionRevertedError)) return false;
-  return errorName === undefined || revert.data?.errorName === errorName;
-}
-
-/** The name of the custom error a contract reverted with, or null when it is not a named revert. */
-export function revertName(error: unknown): string | null {
-  if (!(error instanceof BaseError)) return null;
-  const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
-  return revert instanceof ContractFunctionRevertedError ? (revert.data?.errorName ?? null) : null;
+  if (revert instanceof ContractFunctionRevertedError) return errorName === undefined || revert.data?.errorName === errorName;
+  return errorName === undefined && error.walk((cause) => cause instanceof ExecutionRevertedError) !== null;
 }
 
 /** Runs a read and answers `fallback` when the contract reverts. Any other failure is thrown. */
