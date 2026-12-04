@@ -1,7 +1,6 @@
 # Security policy
 
-This library and the contracts it targets are pre-audit and not production-ready. Do not use
-them to custody value.
+This library and the contracts it targets have not been audited. Do not use them to hold value.
 
 ## Reporting a vulnerability
 

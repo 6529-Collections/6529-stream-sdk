@@ -1,8 +1,8 @@
 # Using the SDK from a site
 
-For someone building pages on this library: a work page, a create flow, a bidding flow. The
-function-by-function reference is [`reference.md`](reference.md); this page is the shape of
-the main read, the rules for showing files, and what a site must do itself.
+A site builds its work page, create flow and bidding flow on this library's clients and on
+`readWorkPage`, its main read. Each section covers one part, ending with what the site must do
+itself; [`reference.md`](reference.md) describes each function.
 
 ## Clients
 
