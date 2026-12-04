@@ -4,6 +4,10 @@
 # with install scripts turned off, and uses it the ways a consumer does: Node's own ESM
 # loader, and TypeScript under the two module resolutions in use ("NodeNext" for Node,
 # "Bundler" for Next.js, Vite and the like). Run after `npm run build`.
+#
+# VIEM_VERSION picks the viem the consumer has (default: the latest). The library's types are
+# built against the newest viem; a consumer on an older one in the peer range must still
+# type-check them.
 set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 work="$(mktemp -d)"
@@ -21,7 +25,9 @@ fi
 
 printf '{ "name": "consumer", "private": true, "type": "module" }\n' > package.json
 # --ignore-scripts: a consumer needs no script of this package (or of viem) to run.
-npm install --ignore-scripts ./*.tgz viem >/dev/null
+viem="viem@${VIEM_VERSION:-latest}"
+npm install --ignore-scripts ./*.tgz "$viem" >/dev/null
+echo "pack-test: the consumer has $(node -p "require('viem/package.json').version" 2>/dev/null || node -e "import('node:fs').then((fs) => console.log(JSON.parse(fs.readFileSync('node_modules/viem/package.json', 'utf8')).version))") of viem"
 
 cat > check.mjs <<'JS'
 const sdk = await import("@6529-collections/stream-sdk");
@@ -37,7 +43,23 @@ node check.mjs
 
 # The types resolve for a consumer, under both resolutions, with no `skipLibCheck`.
 cat > check.ts <<'TS'
-import { readWorkPage, sepoliaR10, instanceFromRecord, type StreamInstance, type WorkPage } from "@6529-collections/stream-sdk";
+import {
+  createLogCache,
+  defineInstance,
+  describeError,
+  isSignedBy,
+  readSaleTerms,
+  readWorkPage,
+  sepoliaR10,
+  instanceFromRecord,
+  settleSale,
+  type SaleTerms,
+  type Sent,
+  type StreamClients,
+  type StreamInstance,
+  type StreamTxRequest,
+  type WorkPage,
+} from "@6529-collections/stream-sdk";
 import { stream6529Abi } from "@6529-collections/stream-sdk/abis/Stream6529";
 import { englishAuctionAbi } from "@6529-collections/stream-sdk/abis";
 import { testProfile } from "@6529-collections/stream-sdk/testing";
@@ -46,12 +68,39 @@ import type { Client } from "viem";
 export async function page(client: Client, instance: StreamInstance = sepoliaR10): Promise<WorkPage> {
   return readWorkPage(client, instance, { tokenId: 2n });
 }
-export const used = [stream6529Abi.length, englishAuctionAbi.length, testProfile, instanceFromRecord];
+export async function cachedPage(client: Client): Promise<WorkPage> {
+  return readWorkPage(client, sepoliaR10, { tokenId: 2n }, { logSource: createLogCache(), logClient: client });
+}
+export async function terms(client: Client): Promise<SaleTerms> {
+  return readSaleTerms(client, sepoliaR10);
+}
+export async function settle(client: Client, sent: StreamTxRequest[]): Promise<Sent> {
+  const clients: StreamClients = {
+    public: client,
+    wallet: client,
+    sendTransaction: (request) => {
+      sent.push(request);
+      return Promise.resolve("0x");
+    },
+  };
+  return settleSale(clients, sepoliaR10, { tokenId: 2n });
+}
+export const used = [stream6529Abi.length, englishAuctionAbi.length, testProfile, instanceFromRecord, defineInstance, describeError, isSignedBy];
 TS
 for resolution in NodeNext Bundler; do
   module=$([ "$resolution" = NodeNext ] && echo NodeNext || echo ESNext)
   printf '{ "compilerOptions": { "noEmit": true, "strict": true, "target": "ES2022", "lib": ["ES2022", "DOM"], "types": [], "module": "%s", "moduleResolution": "%s" }, "files": ["check.ts"] }
 ' "$module" "$resolution" > tsconfig.json
-  "$root/node_modules/.bin/tsc" -p tsconfig.json
-  echo "pack-test: types resolve with moduleResolution $resolution"
+  if "$root/node_modules/.bin/tsc" -p tsconfig.json > tsc.log 2>&1; then
+    echo "pack-test: types resolve with moduleResolution $resolution"
+  elif [ "${VIEM_OWN_TYPE_ERRORS_ALLOWED:-}" = 1 ] && ! grep -E '^(check\.ts|node_modules/@6529-collections/)' tsc.log >/dev/null; then
+    # An old viem (or one of its own dependencies) may not type-check under today's
+    # TypeScript. That is not this library's to fix; an error in this library's types, or in
+    # code that uses them, still fails.
+    echo "pack-test: with moduleResolution $resolution this library's types have no error; $(grep -c 'error TS' tsc.log) error(s) are in the consumer's viem itself:"
+    grep 'error TS' tsc.log | cut -c1-160
+  else
+    cat tsc.log
+    exit 1
+  fi
 done
