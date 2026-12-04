@@ -39,9 +39,12 @@ export function mockChain(options: {
   readonly contracts: Record<Address, MockContract>;
   /** Answers for any other RPC method (`eth_getLogs`, `eth_blockNumber`, ...), by method name. */
   readonly rpc?: Record<string, (params: any) => unknown>;
+  /** How often viem polls (for a receipt, say), in milliseconds. Default: viem's 4 seconds. */
+  readonly pollingInterval?: number;
 }): PublicClient {
   const contracts = new Map(Object.entries(options.contracts).map(([address, contract]) => [address.toLowerCase(), contract]));
   return createPublicClient({
+    ...(options.pollingInterval === undefined ? {} : { pollingInterval: options.pollingInterval }),
     transport: custom({
       request: ({ method, params }: { method: string; params?: any }): Promise<unknown> => {
         switch (method) {

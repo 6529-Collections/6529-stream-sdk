@@ -87,6 +87,7 @@ describe("mint requests read back out of their bytes", () => {
 
 describe("a site's own sender and signer", () => {
   const sent = hash("5e");
+  let polls = 0;
   const token = vectors.independent.token as Address;
   const chain = (settle: () => unknown = () => undefined) =>
     mockChain({
@@ -95,8 +96,31 @@ describe("a site's own sender and signer", () => {
         [instance.addresses.englishAuction]: { abi: englishAuctionAbi, functions: { settle } },
         [instance.addresses.independentRegistry]: { abi: independentStreamRegistryAbi, functions: { itemOf: () => ({ approved: true, used: false, royaltyRate: 5000 }) } },
       },
+      // An older viem waits for a receipt by polling blocks and asks for the transaction first.
+      pollingInterval: 20,
       rpc: {
-        eth_blockNumber: () => "0x10",
+        eth_blockNumber: () => toHex(16 + polls++),
+        eth_getTransactionByHash: ([txHash]: [Hex]) => ({
+          hash: txHash,
+          blockHash: hash("ab"),
+          blockNumber: "0x10",
+          transactionIndex: "0x0",
+          from: account.address,
+          to: instance.addresses.englishAuction,
+          nonce: "0x0",
+          value: "0x0",
+          gas: "0x5208",
+          maxFeePerGas: "0x1",
+          maxPriorityFeePerGas: "0x1",
+          input: "0x",
+          type: "0x2",
+          chainId: toHex(instance.chainId),
+          accessList: [],
+          v: "0x0",
+          r: hash("01"),
+          s: hash("02"),
+          yParity: "0x0",
+        }),
         eth_getTransactionReceipt: ([txHash]: [Hex]) => ({
           transactionHash: txHash,
           transactionIndex: "0x0",
