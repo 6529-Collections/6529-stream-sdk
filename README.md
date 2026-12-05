@@ -1,40 +1,44 @@
 # 6529 Stream SDK
 
-The reference TypeScript library for 6529 Stream: how to read a work, show it, verify it and use
-the contracts. It is built on [viem](https://viem.sh) and has no React, no Next.js and no
-website code in it.
+6529 Stream SDK is the reference TypeScript library for 6529 Stream. With it a site reads a work,
+shows it, verifies it and uses the contracts. It is built on [viem](https://viem.sh) and holds no
+React, Next.js or website code.
 
-> **Status: first release, pre-audit, test network only.** The contracts this library targets
-> are pre-audit and run on the Sepolia test network. The library has not been audited either.
-> Nothing here claims an audit, production readiness or correctness. It refuses to run against
-> a chain that is not a test network. It is not published to npm yet; the package is ready to
-> be (see [`docs/publishing.md`](docs/publishing.md)).
+> **Status:** the library and the contracts it targets are pre-audit and run on the Sepolia test
+> network only, and the library refuses a chain that is not a test network. npm has version 0.1.0;
+> `main` is 0.2.0, which is not published.
 
-## What this is for
+## What the library is for
 
 The 6529 Stream contracts live in
-[6529-Collections/6529-stream](https://github.com/6529-Collections/6529-stream). A contract is only
-as useful as how easily others can show and use its works correctly, so the code that does that
-is published here, on its own. The 6529.io pages are one consumer of this library, the same as a
-marketplace, a wallet or your own site would be.
+[6529-Collections/6529-stream](https://github.com/6529-Collections/6529-stream). A marketplace, a
+wallet, 6529.io and your own site all need the same code to show and use the works correctly, so
+that code is published here, on its own.
 
-It is also here to be reviewed. A wrong hash or a wrong signature in a frontend can hurt a user
-as surely as a fault in a contract. Every read, action, hash and signed message names the
-contract function it rests on, with a link to the source;
+The code is also published to be reviewed. A wrong hash or a wrong signature in a frontend can
+cost a user as much as a fault in a contract. Every read, action, hash and signed message names
+the contract function it rests on, with a link to the source, and
 [`docs/reference.md`](docs/reference.md) lists them all.
 
-## Show a work in five minutes
+## Show a work
 
-Install the library and viem (Node 22 or later):
+You need Node 22.13 or later. Install the library and viem:
 
 ```sh
 npm install @6529-collections/stream-sdk viem
 ```
 
-It is prebuilt ES modules with type declarations, and has no install script. viem is a peer
-dependency (`^2.21.0`); the types are checked against viem 2.52 and the latest. To use the
-code of this repository before a release, install it from GitHub instead
-(`npm install github:6529-Collections/6529-stream-sdk viem`; that install builds it).
+The package is prebuilt ES modules with type declarations, and it has no install script. viem is
+a peer dependency (`^2.21.0`). CI type-checks the built package with viem 2.21.0, viem 2.52.2 and
+the latest viem.
+
+[`CHANGELOG.md`](CHANGELOG.md) lists what `main` adds under 0.2.0,
+such as `defineInstance`, `logSource` and `readSaleTerms`. To use those before 0.2.0 is published,
+install from GitHub, which builds the library during the install:
+
+```sh
+npm install github:6529-Collections/6529-stream-sdk viem
+```
 
 Save this as `work.mjs` and run `node work.mjs`:
 
@@ -59,19 +63,35 @@ const art = page.files[0];
 console.log(art.mimeType, art.check.status, art.bytes ? `${art.bytes.length} bytes, show as ${art.display.kind}` : "no bytes: do not show it as verified");
 ```
 
-Token 2 is "Tidal Lines", an edition master whose art is an SVG stored on chain. It verifies
-in full: every check in `checks` is true, and the art's 10,229 bytes are fetched from the chain
-and match the hash the token stores. Its 1/1 sold for 0.05 ETH and its edition sale is over, so
-the page also shows a settled sale, an edition (1 copy minted, a sealed maximum of 1, a cap of
-5) and a seller vault the artist has drawn from. A file that cannot be fetched (token 1's, which
-was registered and never stored) is reported as `unavailable`, with `checks.filesVerified`
-false: the last line of the example prints that case too.
+On 5 December 2026 the script printed this, with version 0.1.0 from npm and with `main`:
 
-`readWorkPage` returns the work's facts, the item it was minted from, its files with their
-bytes, its record, licence, royalty, vaults, sale and edition sale, with what was checked
-(`checks`) and the contract and function behind each part (`sources`).
+```text
+Tidal Lines by artist 173421132472993316767774335404345244003382608565n
+first sale: sold | checks: {
+  itemMatchesToken: true,
+  contentMatchesPrimaryFile: true,
+  filesMatchItem: true,
+  splitMatchesMint: true,
+  filesVerified: true
+}
+image/svg+xml verified 10229 bytes, show as svg
+```
 
-Or clone the repository and run the examples:
+Token 2 is "Tidal Lines", an edition master whose art is an SVG stored on chain. Every check in
+`checks` is true, and the art's 10,229 bytes come from the chain and match the hash the token
+stores. Its 1/1 sold for 0.05 ETH and its edition sale is settled. The page therefore also holds a
+settled sale, an edition (1 copy minted, a sealed maximum of 1, a cap of 5) and a seller vault the
+artist has drawn from.
+
+The script's last line also covers a file that cannot be fetched. Token 1's file was registered
+and never stored, so `readWorkPage` reports it as `unavailable`, with `checks.filesVerified`
+false.
+
+`readWorkPage` returns the work's facts, the item it was minted from, its files with their bytes,
+and its record, license, royalty, vaults, sale and edition sale. `checks` says what was checked,
+and `sources` names the contract and function behind each part.
+
+The repository also holds four runnable examples:
 
 ```sh
 git clone https://github.com/6529-Collections/6529-stream-sdk
@@ -83,10 +103,12 @@ npm run example:network        # how the instance is governed
 npm run example:wallet -- status
 ```
 
-`SEPOLIA_RPC_URL` chooses the RPC for every example.
+`SEPOLIA_RPC_URL` chooses the RPC for every example. The wallet example also needs
+`STREAM_TEST_KEY`, a throwaway Sepolia test key, and stops with a message that says so when the
+variable is not set.
 
-Building pages on it? [`docs/using-from-a-site.md`](docs/using-from-a-site.md) has the shape of
-`readWorkPage`, the rules for showing files, and what to show a signer.
+To build pages on the library, read [`docs/using-from-a-site.md`](docs/using-from-a-site.md). It
+gives the shape of `readWorkPage`, the rules for showing files, and what to show a signer.
 
 ## The RPC provider you need
 
@@ -95,13 +117,13 @@ from, the edition's original cap, the bids and the settlement, the payees of a v
 library scans those events from the instance's start block (`instance.startBlock`) to the
 latest block, so **the RPC provider must serve logs back to that block**.
 
-Not every provider does. Some prune old history (EIP-4444) and answer a request for older
-logs with error 4444, "pruned history unavailable". A public endpoint can be a mix of nodes,
-so that the same request works one time and fails the next.
+Some providers prune old history (EIP-4444) and answer a request for older logs with error 4444,
+"pruned history unavailable". A public endpoint can be a mix of nodes, so the same request works
+one time and fails the next.
 
-- The library asks again a few times, which is enough when only some of the provider's nodes
-  have pruned. If the provider still refuses, the read throws a `HistoryUnavailableError`
-  (`code: "HISTORY_UNAVAILABLE"`, with the block range refused), not a bare RPC error.
+- The library repeats a refused log request up to three more times, which helps when only some
+  of the provider's nodes have pruned. If the provider still refuses, the read throws a
+  `HistoryUnavailableError` (`code: "HISTORY_UNAVAILABLE"`) that carries the block range refused.
 - Use a provider that keeps full log history: an archive node, or a full node that has not
   pruned logs. With viem's `fallback` transport you can name a second one.
 - Reads of current state use no logs and work on any provider: `readWork`, `readSale`,
@@ -110,15 +132,16 @@ so that the same request works one time and fails the next.
   `readSaleHistory`, `readEditionBids`, `readEdition` (for the original cap), `readWorks`,
   `readStatements`, `readVault`, `readRoyaltyVault` and `readNetwork` (for scheduled calls).
 
-Two options of every read that scans events help here (`LogScanOptions`):
+Every read that scans events takes two options that help with a pruning provider
+(`LogScanOptions`):
 
-- `logClient`: a second viem client for the log requests only. The read's own client serves
-  the current state; the log client is an RPC that keeps the history.
-- `logSource`: something that answers the event queries in place of a fresh scan.
-  `createLogCache()` is one: it keeps each query's logs in memory and next time scans only
-  the blocks since (and the last few again, in case one was replaced). Pass the same cache to
-  every read of a page. A source of your own (an indexer, logs the page holds) gets each
-  query and a `scan` function for the part it lacks.
+- `logClient` is a second viem client, used for the log requests only. The read's own client
+  serves the current state, and the log client is an RPC that keeps the history.
+- `logSource` answers the event queries in place of a fresh scan. `createLogCache()` makes one.
+  It keeps each query's logs in memory, and on the next call it scans only the blocks since,
+  plus the last 12 again in case a block was replaced. Pass the same cache to every read of a
+  page. A source of your own, such as an indexer or logs the page holds, receives each query and
+  a `scan` function for the part it lacks.
 
 ```ts
 const logSource = createLogCache();
@@ -132,21 +155,28 @@ separated by commas) in `SEPOLIA_RPC_URL`.
 
 The library checks data against the hashes the contracts store. It does not check your RPC.
 
-- **Proven locally, whatever the source:** a file's bytes match its file ID (every chunk's
-  keccak256, the length, the encoding, the MIME type and the SHA-256 all hash to the ID); an
-  item hashes to an item hash; a media list hashes to the item's media hash; a payee list
-  derives a vault address. A gateway (Arweave, IPFS) therefore needs no trust: a wrong answer
-  is detected and skipped.
-- **Taken from your RPC:** which file IDs, item hash, owner, sale state and locators belong to
-  a token. An RPC that lies about those can present a different, self-consistent work, and
-  every check above still passes. Nothing short of a light client removes that.
+The library proves four things locally, whatever the source of the data:
 
-So "verified" in this library means: consistent with what the chain holds, as your RPC reports
-it. Use an RPC you trust, or read through two and compare.
+- a file's bytes match its file ID, because every chunk's keccak256, the length, the encoding,
+  the MIME type and the SHA-256 all hash to the ID;
+- an item hashes to an item hash;
+- a media list hashes to the item's media hash;
+- a payee list derives a vault address.
 
-**Verified is not safe to display.** The content store accepts any file type, including SVG,
-HTML and JavaScript, and those can run code. `displayAdvice(mimeType)` (and `display` on every
-file of `readWorkPage`) says how to show a file without giving it power over your page:
+The library therefore does not trust a gateway (Arweave, IPFS) for a file's bytes: it detects a
+wrong answer and skips it. A gateway can still fail to serve the file, and it sees the address of
+whoever fetches.
+
+The library takes from your RPC which file IDs, item hash, owner, sale state and locators belong
+to a token. An RPC that lies about those can present a different, self-consistent work, and every
+check above still passes. Only a light client removes that trust, and the library has none.
+
+"Verified" in this library therefore means consistent with what the chain holds, as your RPC
+reports it. Use an RPC you trust, or read through two and compare.
+
+**A verified file can still run code in your page.** The content store accepts any file type,
+including SVG, HTML and JavaScript. `displayAdvice(mimeType)`, and `display` on every file of
+`readWorkPage`, says how to show a file without giving it power over your page:
 
 | Kind | Show it |
 | --- | --- |
@@ -159,77 +189,90 @@ file of `readWorkPage`) says how to show a file without giving it power over you
 
 Text from a record, a collection name, a statement URI or token metadata is whatever its author
 wrote: escape it. The default gateways (`arweave.net`, `ipfs.io`, `dweb.link`) are public
-services that see the address of whoever fetches; pass your own in `gateways` if that matters.
+services that see the IP address of whoever fetches. To keep that address from them, pass your own
+in `gateways`.
 
 ## The parts
 
 ### 1. Addresses, ABIs and protocol strings
 
-[`src/generated/`](src/generated) is written by [`scripts/generate.mjs`](scripts/generate.mjs)
-and never typed by hand.
+[`scripts/generate.mjs`](scripts/generate.mjs) writes [`src/generated/`](src/generated), and
+nobody types it by hand.
 
-- **Addresses, chain ID, start block, the network account** come from an instance's deployment
-  record and genesis file in the contracts repository. The current instance is Sepolia r10
-  ([`deployments/11155111/core-1795840548.json`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/deployments/11155111/core-1795840548.json)),
+- Addresses, the chain ID, the start block and the network account come from an instance's
+  deployment record and genesis file in the contracts repository. The current instance is
+  Sepolia r10
+  ([`deployments/11155111/core-1795871904.json`](https://github.com/6529-Collections/6529-stream/blob/08089e00222586057d4a16b9aaa3e197f0e8fd87/deployments/11155111/core-1795871904.json)),
   exported as `sepoliaR10`.
-- **ABIs** are the ones of the commit the instance was deployed from (the record's
-  `sourceCommit`), each checked against the SHA-256 in that commit's `abi/manifest.json`. The
-  two merged edition-auction ABIs are checked entry by entry against the two manifest files
-  they are merged from.
-- **The protocol's own strings** (`instance.protocol`): each signing contract's EIP-712 domain
-  name and version, the labels that start each hash, the module slots. They are read out of
-  the Solidity source at `sourceCommit`, found by identifier, so they belong to an instance
-  and the library hard-codes none of them. If a later instance is built from source that
-  spells them differently, generating it picks that up, and the tests compare each domain with
+- The ABIs are those of the commit the instance was deployed from (the record's
+  `sourceCommit`). The generator checks each against the SHA-256 in that commit's
+  `abi/manifest.json`, and checks the two merged edition-auction ABIs entry by entry against
+  the two manifest files they are merged from.
+- The protocol's own strings (`instance.protocol`) are each signing contract's EIP-712 domain
+  name and version, the labels that start each hash, and the module slots. The generator reads
+  them out of the Solidity source at `sourceCommit`, found by identifier, so they belong to an
+  instance and the library hard-codes none of them. If a later instance is built from source
+  that spells them differently, generating it picks that up. The tests compare each domain with
   what the deployed contract reports about itself.
-- **Every deployed contract and its source** (`instance.contracts`, `contractAt(instance, address)`): the address, the Solidity contract and its source file at `sourceCommit`, with a URL. A page can link every fact and action to the code without keeping its own list.
-- **The governance table** (`instance.governance`): roles, their holders at genesis, the role
-  and wait of every governed function, the settings.
-- **The chain guard.** Every read and every action checks that the client is on the instance's
-  chain (`assertInstanceChain`) before it sends anything or returns a result. A client with an
-  account is asked every time, because a browser wallet can switch network between two steps,
-  and the chain is named again when a transaction is sent, so viem refuses a send on another
-  chain. An instance that is not on a test network is refused outright, by the library and by
-  the generator. (A client without an account is asked once. If you build such a client on a
-  wallet's provider, give it an account or make a new client when the wallet switches.)
+- Every deployed contract is listed with its source (`instance.contracts`,
+  `contractAt(instance, address)`): the address, the Solidity contract and its source file at
+  `sourceCommit`, with a URL. A page can link every fact and action to the code without keeping
+  its own list.
+- The governance table (`instance.governance`) holds the roles, their holders at genesis, the
+  role and wait of every governed function, and the settings.
+
+Every read and every action checks that the client is on the instance's chain
+(`assertInstanceChain`) before it sends anything or returns a result. The library asks a client
+with an account every time, because a browser wallet can switch network between two steps. It
+also names the chain when it sends a transaction, so viem refuses a send on another chain. The
+library and the generator both refuse an instance that is not on a test network.
+
+The library asks a client without an account once. If you build such a client on a wallet's
+provider, give it an account or make a new client when the wallet switches.
 
 r10 has a test-only **open gate** (`sepoliaR10.openGate`, the `SepoliaOpenGate` contract). With
-the gate open nothing is curated: every package anyone submits is approved. It exists so that
-anyone can try the curated flow on Sepolia. It is not part of the protocol, and the functions
-that use it say so in their names (`createCollectionThroughGate`, `registerPackageThroughGate`).
+the gate open nothing is curated: every package anyone submits is approved. The gate lets anyone
+try the curated flow on Sepolia. It is not part of the protocol, and the functions that use it
+say so in their names (`createCollectionThroughGate`, `registerPackageThroughGate`).
 
-To generate again, from a checkout of the contracts repository (only its git history is read):
+To generate again, run the script in this repository and name a checkout of the contracts
+repository with `--contracts`. The script reads only the checkout's git history:
 
 ```sh
 node scripts/instances.mjs --contracts ../6529-stream          # every instance in scripts/instances.mjs
 node scripts/instances.mjs --contracts ../6529-stream --check  # compare, write nothing
 ```
 
+When nothing differs, the check prints `generate: src/generated/ matches`, with the number of
+files, and `instances: src/generated/instances.ts matches`. It exits 1 when something differs.
+
 A new instance is one entry in [`scripts/instances.mjs`](scripts/instances.mjs): its name,
-record, flows file and commit. Its constant, the list `instances` (by name) and
-`latestInstance` are generated too. For another deployment of the same code (a local chain, a
-fresh test deployment from the same commit) no generation is needed:
-`instanceFromRecord(sepoliaR10, record, { name, network })` takes every address from the
-deployment record.
+record, flows file and commit. The script also generates its constant, the list `instances` (by
+name) and `latestInstance`.
+
+Another deployment of the same code, such as a local chain or a fresh test deployment from the
+same commit, needs no generation. `instanceFromRecord(sepoliaR10, record, { name, network })`
+takes every address from the deployment record.
 
 `defineInstance(sepoliaR10, { name, chainId, startBlock, network, addresses, protocol })` is
-for a deployment of other code that you still want to read: an older test instance, say. You
+for a deployment of other code that you still want to read, such as an older test instance. You
 give its addresses and the names its contracts were compiled with (`protocol`, only the parts
-that differ). The ABIs stay this release's, so calls that deployment does not have will fail;
-the hashes and signing domains follow the names you give. Check one hash against that
-deployment's own view before relying on them.
+that differ). The ABIs stay this release's, so a call that deployment lacks fails. The hashes and
+signing domains follow the names you give. Before you rely on them, check one hash against that
+deployment's own view function. `defineInstance` has unit tests and has not been run against a
+second deployment.
 
 Each contract's ABI is its own module (`@6529-collections/stream-sdk/abis/Stream6529`), and
-the package is marked free of side effects, so a bundler keeps only what a page uses. 
+the package is marked free of side effects, so a bundler keeps only what a page uses.
 
-CI regenerates everything from the contracts repository on every pull request and fails if
-`src/generated/` differs. Every ABI, the test gate's included, is checked against the SHA-256
-the contracts repository's own manifest gives for it.
+On every pull request, CI regenerates `src/generated/` from the contracts repository and fails
+if it differs. The generator checks every ABI, the test gate's included, against the SHA-256 the
+contracts repository's own manifest gives for it.
 
 ### 2. Hashing and signing
 
-One implementation of every hash and every signed message the contracts check. The functions
-whose result depends on the protocol's strings take them as their first argument
+The library has one implementation of every hash and every signed message the contracts check.
+The functions whose result depends on the protocol's strings take them as their first argument
 (`itemHash(instance.protocol, item)`), and signatures take their domain from
 `signingDomains(instance)`.
 
@@ -242,7 +285,7 @@ whose result depends on the protocol's strings take them as their first argument
 | `listingSubject`, `independentConsent` | What an Independent Stream consent covers | `IndependentStreamRegistry.listingSubject`, `Core.independentConsent` |
 | `workStateHash` | The state a change to a work is signed for | `WorkRules.workStateHash` |
 | `royaltyPayees` | The payee list of a work's royalty vault | `Splits.royaltyPayees` |
-| `packageAcceptanceTypedData`, `moveToStreamTypedData` | A party accepts a package; the artist moves an item to Stream | `PackageRegistry` |
+| `packageAcceptanceTypedData`, `moveToStreamTypedData` | A party accepts a package, and the artist moves an item to Stream | `PackageRegistry` |
 | `packageApprovalTypedData` | A curation signer approves a package | `Eip712CurationVerifier` |
 | `artistRegistrationTypedData`, `consentTypedData`, `identityChangeTypedData`, `replacementAcceptanceTypedData` | Account messages | `Accounts` |
 | `relicenseTypedData`, `royaltyRateChangeTypedData`, `renouncePowersTypedData` | Changes to a work | `WorkRules` |
@@ -252,87 +295,103 @@ whose result depends on the protocol's strings take them as their first argument
 
 Each `...TypedData` function returns typed data for viem's `signTypedData` or `hashTypedData`.
 
-**The package tree has one layout here:** OpenZeppelin's `StandardMerkleTree`, the one the
-contracts' hashing library names. The leaves `keccak256(itemHash)` are sorted ascending and
-each parent is the sorted-pair hash of its two children, so the order of the items does not
-change the root. The contract accepts any sorted-pair tree, which means two tools can compute
-different valid roots for the same items; a tool that wants the root this library computes
-uses this layout. The tests check it against `@openzeppelin/merkle-tree`.
+#### The package tree
 
-**How they are proven.** [`vectors/SdkVectors.t.sol`](vectors/SdkVectors.t.sol) is a Foundry
-test that runs inside the contracts repository on the fully deployed test stack. It prints
-every hash, digest and encoding the Solidity code produces. A signed message becomes a vector
-only after the real contract accepted the signature, or its digest came from the contract's
-own view function. The result is
+The package tree has one layout here: OpenZeppelin's `StandardMerkleTree`, the one the contracts'
+hashing library names. The leaves `keccak256(itemHash)` are sorted ascending and each parent is
+the sorted-pair hash of its two children, so the order of the items does not change the root. The
+contract accepts any sorted-pair tree, so two tools can compute different valid roots for the
+same items. A tool that wants the root this library computes uses this layout. The tests check it
+against `@openzeppelin/merkle-tree`.
+
+#### How the hashes and signatures are tested
+
+[`vectors/SdkVectors.t.sol`](vectors/SdkVectors.t.sol) is a Foundry test that runs inside the
+contracts repository on the fully deployed test stack. It prints every hash, digest and encoding
+the Solidity code produces. A signed message becomes a vector only after the real contract
+accepted the signature, or its digest came from the contract's own view function. The result is
 [`test/vectors/sepolia-r10.json`](test/vectors/sepolia-r10.json), which records the commit it
-came from. [`test/solidity-vectors.test.ts`](test/solidity-vectors.test.ts) checks the
-TypeScript against every value: digests must be equal, and signatures made with the vectors'
-test keys must be equal byte for byte. Producing the file again is one command
-(`npm run vectors`); see [`vectors/README.md`](vectors/README.md). CI does not run Foundry, so
-it trusts the committed file; the live suite below, which runs daily, compares the same
-digests with the deployed contracts.
+came from.
 
-Two rules the library keeps, and asks of its users:
+[`test/solidity-vectors.test.ts`](test/solidity-vectors.test.ts) checks the TypeScript against
+every value. Digests must be equal, and signatures made with the vectors' test keys must be
+equal byte for byte. `npm run vectors` produces the file again, as
+[`vectors/README.md`](vectors/README.md) describes. CI does not run Foundry, so it trusts the
+committed file. The live suite, which runs daily, compares the same digests with the deployed
+contracts.
 
-- **Do not sign a hash an RPC supplied.** Every hash that goes into a signature is computed
-  locally from values the signer can see.
-- **Deadlines come from the chain's clock** (`chainDeadline`), never from the computer's. The
-  block time itself comes from the RPC, so it is refused when it is more than a day from the
-  computer's clock: a wrong answer cannot stretch a signature's life.
-- **A vault's address in a signature is computed here** (`vaultAddress`): it follows from the
+#### Rules for signing
+
+The library keeps these rules, and your own signing code must keep them too:
+
+- Do not sign a hash an RPC supplied. The library computes every hash that goes into a signature
+  locally, from values the signer can see.
+- Deadlines come from the chain's clock (`chainDeadline`), never from the computer's. The block
+  time itself comes from the RPC, so the library refuses it when it is more than a day from the
+  computer's clock. A wrong answer therefore cannot stretch a signature's life by more than a
+  day.
+- A vault's address in a signature is computed locally (`vaultAddress`). It follows from the
   payee list alone, and the ledger's answer must agree.
 
 ### 3. Reads
 
 | Function | What it answers |
 | --- | --- |
-| `readWorkPage` | What a page about one work shows, in one call: the rows below for that work, its files and record fetched and verified, what was checked, and the source of each part. It does not include other works by the artist, statements, or artist names (the chain holds profile IDs, not names) |
-| `readWork` | A work's permanent facts: item hash, artist, collection, kind, seed, owner, royalty, license, record, files, and how its first sale ended |
+| `readWorkPage` | What a page about one work shows, in one call: the work, its item, files, record, metadata, vaults, sale and edition, with what was checked and the source of each part |
+| `readWork` | A work's facts as the chain holds them now: item hash, artist, collection, kind, seed, owner, royalty, license, record, files, and how its first sale ended |
 | `readWorkItem` | The full item it was minted from (parties, payees and shares, license, sale and edition terms), checked against the item hash the token stores |
 | `readWorkMint` | The mint's facts: content hash, package root, seller vault, the start transaction |
 | `readWorkFiles` | Each file's hash, size, type, whether it is on chain, and its Arweave and IPFS copies |
 | `readWorks` | The works of a contract, a collection or an artist |
 | `readTokenMetadata`, `readContractMetadata` | What marketplaces and wallets see: `tokenURI` and `contractURI`, parsed. Compare it with what you show |
 | `parseRecord` | The known keys of a descriptive record, typed |
-| `readEdition` | The edition of a master: copies minted, the sealed maximum (a ceiling, not a count), the creator's original cap (from the creation event), a holder's balance |
-| `readSplit`, `readVault`, `readRoyaltyVault`, `readRoyalty` | The seller vault and what each payee can release; any vault by address; the royalty vault; a royalty for a price |
-| `readEscrow`, `readNetworkVaults` | What the revenue escrow holds for an account; the network's fee vault and museum vault |
-| `readSale`, `readSaleHistory` | The 1/1 auction: state, top bid, end time, minimum bid; its bids and settlement |
-| `readEditionSale`, `readEditionBid`, `readEditionBids` | The edition auction: status, ladder, units per step, end times, result; bids and outcomes |
+| `readEdition` | The edition of a master: copies minted, the sealed maximum, the creator's original cap (from the creation event), a holder's balance |
+| `readSplit`, `readVault`, `readRoyaltyVault`, `readRoyalty` | The seller vault and what each payee can release, any vault by address, the royalty vault, and a royalty for a price |
+| `readEscrow`, `readNetworkVaults` | What the revenue escrow holds for an account, and the network's fee vault and museum vault |
+| `readSale`, `readSaleHistory` | The 1/1 auction's state, top bid, end time and minimum bid, and its bids and settlement |
+| `readEditionSale`, `readEditionBid`, `readEditionBids` | The edition auction's status, ladder, units per step, end times and result, and its bids and outcomes |
 | `readWorkState` | A work's changeable state, its state hash, renounced powers, a pending finalize notice |
 | `readStatements` | The statements made about a token or a package |
 | `readArtistId`, `readAccountOf`, `readAccount`, `readIsWallet`, `readPendingChange`, `readIsConsolidated`, `readClaimable` | Accounts, consolidated wallets, and the ETH an account can withdraw |
 | `readCollections`, `readGate`, `readPackageStatus`, `previewCuratedItem`, `readListingPlan`, `readMintedToken` | What a creation flow checks before it signs or sends |
 | `readNetwork` | How the instance is governed (section 6) |
 
+`readWorkPage` leaves out other works by the artist, statements and artist names: the chain holds
+profile IDs, and names live elsewhere. An edition's sealed maximum is a ceiling on its copies,
+and `minted` is the count.
+
 The same functions read an artist's own (Independent Stream) contract: pass its address as
 `token`.
 
-**Sale proceeds and royalties wait in two different vaults.** The price of the first sale goes
-to the work's seller vault, where each payee takes its share (`releaseFromVault`). Royalties
-from later sales go to a second vault, the royalty vault, which splits them between the network
-and the seller vault. `readRoyaltyVault` shows it, `collectRoyalties` moves the seller vault's
-part on (anyone may), and the payees then take their shares as before.
+Sale proceeds and royalties wait in two different vaults. The price of the first sale goes to
+the work's seller vault, where each payee takes its share (`releaseFromVault`). Royalties from
+later sales go to a second vault, the royalty vault, which splits them between the network and
+the seller vault. `readRoyaltyVault` shows it, and `collectRoyalties`, which anyone can send,
+moves the seller vault's part on. The payees then take their shares as before.
 
 ### 4. Files
 
 `fetchFile` and `fetchWorkFile` return a file only after its bytes were checked against its
 file ID.
 
-1. The file's manifest is read from the content store and proven against the file ID: the
-   chunk hashes, length, encoding, MIME type and SHA-256 must hash to the ID (`readManifest`).
+1. The library reads the file's manifest from the content store and proves it against the file
+   ID: the chunk hashes, length, encoding, MIME type and SHA-256 must hash to the ID
+   (`readManifest`).
 2. From the chain, every chunk must match its keccak256 and the decoded file its SHA-256.
-3. From Arweave or IPFS, the bytes a gateway answers must have the manifest's SHA-256. A
-   gateway that answers anything else is skipped.
+3. From Arweave or IPFS, the bytes a gateway answers must have the manifest's SHA-256. The
+   library skips a gateway that answers anything else.
 
 `fetchRecord` does the same for a work's descriptive record and parses it. At most 8 RPC calls
 run at once for one file, so a large file does not flood a public RPC.
 
 ### 5. Actions
 
-Plain functions that take `{ public, wallet }` (two viem clients; they may be the same object)
-and an instance. Each simulates its call first, so a call that would revert is never sent, then
-sends it and waits for the receipt. Steps that are done already send nothing and say so.
+An action is a plain function that takes `{ public, wallet }` and an instance. The two are viem
+clients, and they can be the same object. Each action simulates its call first and does not send
+a call whose simulation reverts. It then sends the call and waits for the receipt. If the
+transaction is mined and reverts, the action throws a `StreamSdkError` with the code
+`TRANSACTION_REVERTED`. An action whose step is already done sends nothing and says so in its
+result.
 
 | Flow | Functions |
 | --- | --- |
@@ -346,42 +405,50 @@ sends it and waits for the receipt. Steps that are done already send nothing and
 | Changes that need every party | `signRelicenseConsent`, `signRoyaltyRateConsent` (the network then makes the call), `signRenounce`, `renouncePowers` |
 | Accounts | `stageIdentityChange`, `executeIdentityChange`, `cancelIdentityChange` (also contests a replacement), `signReplacementAcceptance` (the new root accepts a replacement by the network) |
 
-A complete, runnable curated flow (store the files, register, accept, start, publish the
-record) is in [`examples/wallet.ts`](examples/wallet.ts), in the `create` command. Works by
-several parties are built with `buildItem`'s `collaborators` and `payees`; every party accepts
-the package with `acceptPackage`, and each takes its share from the vault itself.
+The `create` command of [`examples/wallet.ts`](examples/wallet.ts) is a complete, runnable
+curated flow: it stores the files, registers, accepts, starts the sale and publishes the record.
+For a work by several parties, give `buildItem` its `collaborators` and `payees`. Every party
+accepts the package with `acceptPackage`, and each takes its own share from the vault.
 
-What the actions are careful about:
+#### Checks the actions make
 
-- **An item is checked before anyone signs for it.** An item that breaks a rule of the
-  registry (payees out of order, a zero share, a payee who is not a party) is approved and
-  accepted all the same and only refused when its sale starts, without a reason, after every
-  party has signed. `itemProblems` names the broken rule, `previewCuratedItem` also asks the
-  registry, and `buildItem`, `acceptPackage` (given the items) and `signMove` run them first.
-- **"Already minted" compares the item hash.** A token contract mints a content hash once.
-  Finding the same image minted does not mean it is this work: another artist or collection
-  makes another item. `readMintedToken` adopts a token only when its item hash is this item's,
-  and otherwise stops with `CONTENT_ALREADY_MINTED`.
-- **An artist ID is read, never assumed.** A new account's ID is its wallet's address as a
-  number, but an account keeps its ID when its root is replaced, and a wallet can act for an
-  account through consolidation without being its root. `readAccountOf` is the one function
-  that answers "whose wallet is this"; the contracts can only say it for a root today, so for
-  a consolidated wallet it checks the accounts the caller names. Deploying an artist's own
-  contract from a consolidated wallet needs the account's `artistId` passed in.
-- **A listing is signed for the share that was shown.** `listIndependentContract` takes the
-  network's share the artist agreed to and signs nothing if the chain now says another.
-- **"Take out" is offered to the right wallet.** A payee named by artist ID is paid at its
-  account's payout address, and only that address can send the release; the artist's other
-  wallets cannot. `readSplit` says for each payee where the money goes and who can send
-  (`paidTo`, `canRelease`), `releaseFromVault` refuses another caller with the reason,
-  and from another wallet the payout address signs (`signReleaseAuthorization`) and anyone
-  sends (`releaseSigned`).
-- **ETH is sent only to the instance's own contracts.** The edition actions refuse an auction
-  address that is not one of the instance's two.
+The actions check an item before anyone signs for it. An item that breaks a rule of the registry
+has payees out of order, a zero share, or a payee who is not a party. The registry approves and
+accepts such an item all the same. It refuses the item only when its sale starts, without a
+reason, after every party has signed. `itemProblems` names the broken rule, and
+`previewCuratedItem` runs the same rules and then asks the registry. `buildItem` runs
+`itemProblems`, and `acceptPackage` (given the items) and `signMove` run `previewCuratedItem`,
+before anything is signed.
 
-**Your own sender and signer.** An action sends and signs through the wallet client. A site
-that has its own way of doing both (a step runner, a transaction status line, signatures kept
-across a reload) adds two functions to the clients, and every action uses them:
+The check for a work that is minted already compares the item hash. A token contract mints a
+content hash once. The same image minted elsewhere can belong to another work, because another
+artist or collection makes another item. `readMintedToken` adopts a token only when its item hash is this item's, and
+otherwise stops with `CONTENT_ALREADY_MINTED`.
+
+The actions read an artist ID and never assume it. A new account's ID is its wallet's address as
+a number. An account keeps its ID when its root is replaced, and a wallet can act for an account
+through consolidation without being its root. `readAccountOf` is the one function that answers
+"whose wallet is this". The contracts answer that only for a root, so for a consolidated wallet
+`readAccountOf` checks the accounts the caller names. Deploying an artist's own contract from a
+consolidated wallet needs the account's `artistId` passed in.
+
+A listing is signed for the share the artist was shown. `listIndependentContract` takes the
+network's share the artist agreed to, and signs nothing if the chain now says another.
+
+A payee named by artist ID is paid at its account's payout address, and only that address can
+send the release. `readSplit` says for each payee where the money goes and who can send
+(`paidTo`, `canRelease`), and `releaseFromVault` refuses another caller with the reason. From
+another wallet, the payout address signs (`signReleaseAuthorization`) and anyone sends
+(`releaseSigned`).
+
+The actions send ETH only to the instance's own contracts. The edition actions refuse an
+auction address that is not one of the instance's two.
+
+#### Your own sender and signer
+
+An action sends and signs through the wallet client. A site with its own way of doing both (a
+step runner, a transaction status line, signatures kept across a reload) adds two functions to
+the clients, and every action uses them:
 
 ```ts
 const clients: StreamClients = {
@@ -389,85 +456,110 @@ const clients: StreamClients = {
   wallet: walletClient,
   // Each transaction, complete: to, data, value, and the call it encodes. Answer its hash.
   sendTransaction: (request) => mySender.send(request),
-  // Each EIP-712 message. Answer a signature: a new one, or one kept for this very message.
+  // Each EIP-712 message. Answer a signature: a new one, or one kept for this same message.
   signTypedData: (request) => mySigner.sign(request.typedData),
 };
 ```
 
-The action still does the rest: the chain check, the reads, the simulation before each send
-(a call that would revert never reaches your sender) and the wait for the receipt. Check a
-kept signature with `isSignedBy` before answering with it. `txRequest` builds the same
-request shape for a call of your own.
+The action still makes the chain check, the reads and the simulation before each send, and it
+waits for the receipt. A call whose simulation reverts never reaches your sender. Check a kept
+signature with `isSignedBy` before you answer with it. `txRequest` builds the same request shape
+for a call of your own.
 
-Errors thrown by the library are `StreamSdkError`s with a stable `code` (`StreamErrorCode`).
-A revert of a contract comes through as viem's error, with the contract's own error name.
+#### Errors
+
+The library throws `StreamSdkError`s, each with a stable `code` (`StreamErrorCode`). A revert of
+a contract comes through as viem's error, with the contract's own error name.
 `describeError(error)` gives one answer for anything thrown: the library's `code`, the
-contract's error name (`contractError`, also set on a library error that stands for a
-contract's refusal) and whether the wallet's user refused. `isStreamSdkError(error, code)`
-recognises a library error without `instanceof`, for a site that may load two copies.
+contract's error name, and whether the wallet's user refused. The contract's error name is in
+`contractError`, which is also set on a library error that stands for a contract's refusal.
+`isStreamSdkError(error, code)` recognizes a library error without `instanceof`, so it also
+works on a site that loads two copies of the library.
 
-**Signatures.** A plain wallet's signature is accepted in two forms only: 65 bytes with `v`
-27 or 28 and a low `s`, or the 64-byte ERC-2098 compact form. `ecdsaSignatureProblem` says
-why a signature would be refused, and `isSignedBy` checks a stored signature against the
-wallet expected, before it is used. A contract wallet's signature can only be checked on
-chain.
+#### Signatures
 
-**Content that was minted before.** A token contract mints a content hash once. After a burn
-the content mints again only when the network has released it, for the artist the release
-names, and never from the burned item. `readContentState` reads that rule; `readMintedToken`
-only says whether this item is minted now.
+The contracts accept a plain wallet's signature in two forms only: 65 bytes with `v` 27 or 28,
+or the 64-byte ERC-2098 compact form. Both need a low `s`. `ecdsaSignatureProblem` says why the
+contracts would refuse a signature, and `isSignedBy` checks a stored signature against the
+wallet expected, before it is used. A contract wallet's signature can only be checked on chain.
+
+#### Content that was minted before
+
+A token contract mints a content hash once. After a burn the content mints again only when the
+network has released it, for the artist the release names, and never from the burned item.
+`readContentState` reads that rule. `readMintedToken` only says whether this item is minted now.
 
 ### 6. The network
 
-`readNetwork` is a read-only view of how an instance is governed right now: the network
-account, the modules in force and any waiting to replace them, each role and who holds it, the
-role every governed function needs and its wait, the settings, and the calls scheduled in the
-access manager with the time each can run. What to look at comes from the instance's genesis
-table (`instance.governance`, generated); each value is then read from the chain and flagged
-if it differs. The access manager cannot list a role's members, so the holders shown are the
-ones known at genesis, any you name (`extraAccounts`), and every account a `RoleGranted`
-event names (`readRoleGrants`), each asked of the chain with `hasRole`.
+`readNetwork` is a read-only view of how an instance is governed at the latest block. It returns:
+
+- the network account;
+- the modules in force and any waiting to replace them;
+- each role and who holds it;
+- the role every governed function needs, and its wait;
+- the settings;
+- the calls scheduled in the access manager, with the time each can run.
+
+The list of what to read comes from the instance's genesis table (`instance.governance`, which
+is generated). `readNetwork` reads each value from the chain and flags it if it differs from the
+table.
+
+The access manager cannot list a role's members. The holders `readNetwork` shows are therefore
+the ones known at genesis, any you name (`extraAccounts`), and every account a `RoleGranted`
+event names (`readRoleGrants`). It asks the chain about each with `hasRole`.
 
 ## How it is tested
 
 | Command | What it checks | Needs |
 | --- | --- | --- |
-| `npm test` | Every hash, signature and encoding against the Solidity vectors; file verification; the guards; the item rules | nothing |
-| `npm run test:live` | Each digest against the view functions of the deployed r10 contracts; a real work, its page, vaults, metadata and the governance | a Sepolia RPC |
-| `npm run test:fork` | Every action, end to end, on a local fork of r10 with throwaway keys, and the wallet example run as a user would. The network's own calls (pause, royalty change, relicense, rescue) are made by impersonating the role holders the governance table names, scheduled and executed after their wait where the role has one | `anvil` and a Sepolia RPC |
+| `npm test` | Every hash, signature and encoding against the Solidity vectors, file verification, the guards and the item rules | nothing |
+| `npm run test:live` | Each digest against the view functions of the deployed r10 contracts, and a real work with its page, vaults, metadata and governance | a Sepolia RPC |
+| `npm run test:fork` | Every action on a local fork of r10 with throwaway keys, and the wallet example run as a user would run it | `anvil` and a Sepolia RPC |
 
-CI runs, on every pull request: typecheck, lint, `npm test`, the reference-table check, the
-build, a pack-and-install test from an empty project, the unit tests on the oldest viem the
-package allows, and a regeneration of `src/generated/` from the contracts repository. The live
-suite runs daily in its own workflow. The fork suite is run by hand.
+The fork suite makes the network's own calls (pause, royalty change, relicense, rescue) by
+impersonating the role holders the governance table names. Where a role has a wait, the suite
+schedules the call and executes it after the wait.
+
+On every pull request, CI runs:
+
+- the type check, the lint and `npm test`;
+- the reference-table check and the build;
+- a pack-and-install test from an empty project, and the size report;
+- the unit tests on the oldest viem the package allows;
+- a type check of the built types with viem 2.21.0 and 2.52.2, beside the latest viem in the
+  pack-and-install test. With 2.21.0 the check allows errors inside that viem's own dependency;
+- a regeneration of `src/generated/` from the contracts repository.
+
+The live suite runs daily in its own workflow. No workflow runs the fork suite: a maintainer runs
+it by hand.
 
 ## What is not here yet
 
-- No npm package: install from GitHub.
-- The wallet example is a command-line script, not an app.
-- Test networks only, and one instance at a time: Sepolia r10. The library carries one set of
-  ABIs and one set of protocol strings per instance, and r10 renamed the signing domains and
-  hash labels, so the earlier r9 instance is not in this release (it is in the git history,
-  at the commit before r10 was added).
+- The wallet example is a command-line script. The repository has no app.
+- The library supports test networks only, and this release has one generated instance, Sepolia
+  r10, with r10's ABIs. r10 renamed the signing domains and hash labels, so this release leaves
+  out the earlier r9 instance. The git history holds it, at the commit before r10 was added, and
+  `defineInstance` reads such a deployment with the names you give.
 - The curated flow goes through the test gate. On an instance without one, a curation signer
-  signs the approval (`packageApprovalTypedData` is here; the signer's tooling is not).
-- No actions for calls only the network or a role holder can make (the relicense and royalty
-  calls themselves, pausing, statements, replacing an account's root, a file's preferred
-  locator). The consents and messages those calls need are here and tested, and `readNetwork`
-  shows who may make them.
-- Only ETH: releases of other assets from a vault are possible (`asset`) but not exercised.
-- Files registered with a digest other than SHA-256 are not checked, so they are refused.
-- No indexer. Event reads scan from the instance's start block in windows on every call, which
-  suits a testnet's volumes.
+  signs the approval. `packageApprovalTypedData` is here, and the signer's tooling is not.
+- The library has no actions for calls only the network or a role holder can make: the
+  relicense and royalty calls themselves, pausing, statements, replacing an account's root, and
+  a file's preferred locator. The consents and messages those calls need are here and tested,
+  and `readNetwork` shows who can make them.
+- Only releases of ETH are tested. A vault can release another asset (`asset`), and no test
+  covers that.
+- The library refuses a file registered with a digest other than SHA-256, because it cannot
+  check one.
+- The library has no indexer. Without a `logSource`, an event read scans from the instance's
+  start block, in windows, on every call.
 - The source links in the doc comments point at one commit of the contracts repository. They
-  are updated when the library moves to a new instance.
+  change when the library moves to a new instance.
 
 ## Reporting a problem
 
-Ordinary bugs: open an issue. Anything that could be exploited: do not open a public issue; see
-[SECURITY.md](SECURITY.md).
+Open an issue for an ordinary bug. Report anything exploitable privately, as
+[SECURITY.md](SECURITY.md) describes, and never in a public issue.
 
 ## License
 
-[Apache License 2.0](LICENSE). See [NOTICE](NOTICE). Changes are listed in
-[CHANGELOG.md](CHANGELOG.md).
+[Apache License 2.0](LICENSE), with [NOTICE](NOTICE).
