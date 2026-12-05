@@ -24,9 +24,8 @@ produced. `SdkVectors.t.sol`, in this folder, is the Foundry test that produces 
   call, or after the contract's own view function returned its digest and the test signed that
   digest. The test builds the three work rules digests itself, from the typehash `WorkRules`
   returns, and makes the real call for each change.
-- A byte encoding passed to a call is the bytes the real call was made with: the start
-  requests, the Independent Stream deploy configuration, the curated edition `open` data, the
-  curation approval's attestation and each party's acceptance proof. Every other encoding is
+- A byte encoding that the test passes to a real call is printed as the bytes of that call. The
+  start requests and the curated edition `open` data are two of them. Any other encoding is
   `abi.encode` of a value the test built, and the test makes no call with those bytes. The
   Independent Stream edition `open` data is one of those.
 - An EIP-712 domain name is what each deployed contract reports about itself
@@ -52,15 +51,15 @@ npm test
 ```
 
 The first command writes `test/vectors/sepolia-r10.json`, and `npm test` then checks the
-TypeScript against it. When one of its checks fails, the command exits with a `make-vectors:`
-error and writes no vectors file. Three of the errors concern the checkout and the run:
+TypeScript against it. When a check in the first command fails, that command exits with a
+`make-vectors:` error and writes no vectors file. Its checks include these:
 
-- the checkout has changes under `src/`, `script/`, `lib/` or `foundry.toml`;
-- its `src/` differs from the instance's `sourceCommit`;
-- the forge run did not pass.
+- the checkout has no changes under `src/`, `script/`, `lib/` or `foundry.toml`;
+- the checkout's `src/` is the same as at the instance's `sourceCommit`;
+- the forge run passed.
 
-The other errors concern the arguments, the instance's file in `src/generated/` and the lines
-the test printed.
+It also checks its arguments, the instance's file in `src/generated/` and the lines the test
+printed.
 
 The same commit gives the same file, because nothing in the test depends on the time or on
 randomness.
