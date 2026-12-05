@@ -437,9 +437,9 @@ network's share the artist agreed to, and signs nothing if the chain now says an
 
 A payee named by artist ID is paid at its account's payout address, and only that address can
 send the release. `readSplit` says for each payee where the money goes and who can send
-(`paidTo`, `canRelease`), and `releaseFromVault` refuses
-another caller with the reason. From another wallet, the payout address signs
-(`signReleaseAuthorization`) and anyone sends (`releaseSigned`).
+(`paidTo`, `canRelease`), and `releaseFromVault` refuses another caller with the reason. From
+another wallet, the payout address signs (`signReleaseAuthorization`) and anyone sends
+(`releaseSigned`).
 
 The actions send ETH only to the instance's own contracts. The edition actions refuse an
 auction address that is not one of the instance's two.
