@@ -189,7 +189,7 @@ including SVG, HTML and JavaScript. `displayAdvice(mimeType)`, and `display` on 
 
 Text from a record, a collection name, a statement URI or token metadata is whatever its author
 wrote: escape it. The default gateways (`arweave.net`, `ipfs.io`, `dweb.link`) are public
-services that see the address of whoever fetches. To keep that address from them, pass your own
+services that see the IP address of whoever fetches. To keep that address from them, pass your own
 in `gateways`.
 
 ## The parts
