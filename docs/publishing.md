@@ -11,29 +11,34 @@ The package is the tarball `npm pack` writes: the built `dist/` (JavaScript and 
 as ES modules), `README.md`, `LICENSE`, `NOTICE`, `CHANGELOG.md` and `docs/`. It holds no source,
 tests, scripts or source maps, and a consumer runs no install script.
 
-On every pull request, CI runs [`scripts/pack-test.sh`](../scripts/pack-test.sh). The script packs
-the library and installs the tarball in an empty project with scripts off. It then imports the
-package with Node and type-checks it under the `NodeNext` and `Bundler` module resolutions.
+On every pull request, the CI workflow runs [`scripts/pack-test.sh`](../scripts/pack-test.sh). The
+script packs the library and installs the tarball in an empty project with install scripts turned
+off. It then imports the package with Node and type-checks it under the `NodeNext` and `Bundler`
+module resolutions.
 
 `npm run build && npm run size` prints the size of the package and what a page pulls in for six
-typical imports. Each contract's ABI is its own module and the package is marked free of side
-effects, so a bundler keeps only the ABIs of the functions a page uses.
+typical imports. Each contract's ABI is its own module, and `package.json` sets `sideEffects` to
+`false`, so a bundler can drop the ABIs a page does not use. The last column of the table lists
+the ABIs each import pulls in: on 5 December 2026, 1 for `placeBid`, 11 for `readWorkPage` and 26
+for the whole library.
 
 ## Trusted publishing
 
 The workflow holds no npm token. npm accepts its upload because the package's settings name this
 repository's workflow as a trusted publisher. That was set up for this package on 2 December 2026.
-A package under a new name needs the same three steps, from the owner of the npm scope:
+A package under a new name needs the same steps, from the owner of the npm scope. The third is
+optional.
 
-1. On npmjs.com, in the `@6529-collections` organization, create the package. npm adds a trusted
-   publisher only to a package that has a version, so publish a bootstrap prerelease once by hand.
-   From a clean checkout of `main`, run `npm ci`, `npm run build`,
+1. npm adds a trusted publisher only to a package that has a version, so publish a bootstrap
+   prerelease once by hand, in the `@6529-collections` organization. For this package npm lists
+   two versions from before 0.1.0: `0.0.0-stage` and `0.1.0-bootstrap.0`. From a clean checkout of
+   `main`, run `npm ci`, `npm run build`,
    `npm version 0.1.0-bootstrap.0 --no-git-tag-version` and
    `npm publish --access public --tag bootstrap`. Do not commit the version change.
 2. In the package's settings, add a trusted publisher: GitHub Actions, organization
    `6529-Collections`, repository `6529-stream-sdk`, workflow file `publish.yml`, environment
    `npm-publish`.
-3. Optionally, require two-factor authentication and disallow tokens for the package.
+3. Require two-factor authentication and disallow tokens for the package.
 
 Until step 2 is done, the workflow's last step fails and nothing is published.
 
@@ -52,14 +57,16 @@ the reference check, builds, runs `scripts/pack-test.sh` and publishes with a pr
 ## A new instance
 
 For a new deployment of the contracts, add one entry to
-[`scripts/instances.mjs`](../scripts/instances.mjs) and run the script from a checkout of the
-contracts repository:
+[`scripts/instances.mjs`](../scripts/instances.mjs). Then run the script in this repository, with
+`--contracts` set to a checkout of the contracts repository:
 
 ```sh
 node scripts/instances.mjs --contracts ../6529-stream
 ```
 
-The run writes the instance's constant (`sepoliaR10` for the entry `sepolia-r10`), the list
-`instances` and `latestInstance`. Then publish a new version as above. The library carries one set
+The run writes the instance's file, with its constant (`sepoliaR10` for the entry `sepolia-r10`),
+and `src/generated/instances.ts`, which exports `instances` (every instance by name) and
+`latestInstance`. For the newest instance it also writes the ABIs. Then publish a new version as
+above. The library carries one set
 of ABIs, those of its newest instance. An older instance stays in the list only while every
 function the library calls kept its shape.
