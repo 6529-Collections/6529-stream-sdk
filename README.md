@@ -454,7 +454,7 @@ const clients: StreamClients = {
   wallet: walletClient,
   // Each transaction, complete: to, data, value, and the call it encodes. Answer its hash.
   sendTransaction: (request) => mySender.send(request),
-  // Each EIP-712 message. Answer a signature: a new one, or one kept for this very message.
+  // Each EIP-712 message. Answer a signature: a new one, or one kept for this same message.
   signTypedData: (request) => mySigner.sign(request.typedData),
 };
 ```
