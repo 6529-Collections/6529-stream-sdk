@@ -1,50 +1,80 @@
 # Using the SDK from a site
 
-A site builds its work page, create flow and bidding flow on this library's clients and on
-`readWorkPage`, its main read. Each section covers one part, ending with what the site must do
-itself; [`reference.md`](reference.md) describes each function.
+A site builds its work page on a viem client and on `readWorkPage`, the read that returns what
+a page about one work shows. It builds its create flow and its bidding flow on the actions,
+which [`reference.md`](reference.md) describes along with every other function.
+
+Version 0.2.0 is on `main` and not on npm. It adds `defineInstance`, `logSource`, `logClient`,
+`createLogCache`, `readSaleTerms`, `describeError`, the request decoders, the `paused` and
+`heldFor` fields of a payee, and the `sendTransaction` and `signTypedData` hooks. To use them
+before 0.2.0 is published, install from GitHub with
+`npm install github:6529-Collections/6529-stream-sdk viem`.
 
 ## Clients
 
-Every function takes a viem client and an instance (`sepoliaR10`).
+The reads of the chain take a viem client and an instance (`sepoliaR10`). The actions take two
+clients and an instance.
 
-- **Reads** take any client. Use one with an explicit RPC and `batch: { multicall: true }`, so
-  the reads of one page go out as a few requests.
-- **Actions** take `{ public, wallet }`. `wallet` must have an account. The library checks
-  the wallet's chain before every signature and transaction and refuses a wrong one
-  (`WrongChainError`); it never asks the wallet to switch. Switching is the site's job.
-- Errors the library throws are `StreamSdkError` with a stable `code` (`StreamErrorCode`). A
-  contract's own refusal comes through as viem's error; `isContractRevert(error, "Name")`
-  tells which.
-- Before a sale exists, `readSaleTerms` gives the opening bid, the least raise and the
-  timings a new sale would get. A vault payee whose account is frozen or changing its payout
-  has `paidTo: null` with `paused` and `heldFor`: say the share is held, not that nobody is
-  owed it.
-- To route every transaction and signature of an action through your own code, give the
-  clients `sendTransaction` and `signTypedData` (see "Your own sender and signer" in the
-  README). You get the calldata and the typed data; the action keeps the checks.
-- Stored request bytes decode with `decodeStreamMintRequest` (with the move's nonce and
-  deadline) and `decodeIndependentMint`; `mediaMatchesItem` checks a media list against its
-  item.
-- To turn any failure into your own sentence, use `describeError(error)`: switch on `code`,
-  then on `contractError` (the contract's own error name). `CONTRACT_ERROR_CODES` lists the
-  contract errors that mean the same as a library code.
-- **Do not rescan the chain on every read.** Make one `createLogCache()` per page session and
-  pass it as `logSource` to every read; pass a history-keeping RPC as `logClient` if your main
-  RPC prunes. A site with its own log store can write a `LogSource` in a few lines.
-- **Another deployment** (an older test instance, a private one): `defineInstance(sepoliaR10,
-  { name, chainId, startBlock, network, addresses, protocol })` instead of a copy of the
-  instance table. Give `protocol` the names that deployment's contracts were compiled with.
-- **The RPC provider must keep old logs.** `readWorkPage` and the other reads that scan events
-  need logs back to `instance.startBlock`. A provider that has pruned them makes those reads
-  throw `HistoryUnavailableError` (`code: "HISTORY_UNAVAILABLE"`): show "the data provider
-  cannot serve this work's history", not "work not found". See "The RPC provider you need" in
-  the README.
+A read takes any client. Use one with an explicit RPC and `batch: { multicall: true }`, so that
+viem batches the reads of one page.
+
+An action takes `{ public, wallet }`, and `wallet` must have an account. The library checks the
+wallet's chain before every signature and transaction and refuses a wrong one with
+`WrongChainError`. It never asks the wallet to switch: switching is the site's job.
+
+To route every transaction and signature of an action through your own code, give the clients
+`sendTransaction` and `signTypedData`, as
+[Your own sender and signer](../README.md#your-own-sender-and-signer) in the README shows. You
+get the calldata and the typed data, and the action keeps its checks.
+
+### Errors
+
+The library throws `StreamSdkError`, with a stable `code` (`StreamErrorCode`). A contract's own
+refusal comes through as viem's error, and `isContractRevert(error, "Name")` tells which one.
+
+To turn any failure into your own sentence, call `describeError(error)`. Switch on `code`, then
+on `contractError`, the contract's own error name. `CONTRACT_ERROR_CODES` maps each contract
+error that means the same as a library code to that code, such as `ContentAlreadyMinted` to
+`CONTENT_ALREADY_MINTED`.
+
+### Logs and the RPC provider
+
+`readWorkPage` and the other reads that scan events need logs back to `instance.startBlock`. A
+provider that has pruned them makes those reads throw `HistoryUnavailableError`
+(`code: "HISTORY_UNAVAILABLE"`). Show "the data provider cannot serve this work's history" for
+it, and never "work not found".
+[The RPC provider you need](../README.md#the-rpc-provider-you-need) in the README lists the
+reads that scan.
+
+Without a cache, each of those reads scans the chain again on every call. Make one
+`createLogCache()` per page session and pass it as `logSource` to every read. If your main RPC
+prunes, pass an RPC that keeps the history as `logClient`. A site with its own log store can
+write a `LogSource`: a function that receives each query and a `scan` function for the blocks it
+lacks.
+
+### Other deployments
+
+For a deployment of other code that you still want to read, such as an older test instance,
+call `defineInstance(sepoliaR10, { name, chainId, startBlock, network, addresses, protocol })`.
+Give `protocol` the names that deployment's contracts were compiled with, only the parts that
+differ. The ABIs stay this release's, so a call that deployment lacks fails. `defineInstance`
+has unit tests and has not been run against a second deployment. For another deployment of the
+same code, call `instanceFromRecord(sepoliaR10, record, { name, network })`.
+
+## Sale terms and request decoders
+
+- Before a sale exists, `readSaleTerms` gives the opening bid, the least raise and the timings a
+  new sale would get.
+- `decodeStreamMintRequest` decodes stored request bytes, with the move's nonce and deadline,
+  and `decodeIndependentMint` decodes an Independent Stream request. `mediaMatchesItem` checks a
+  media list against its item.
 
 ## The work page: `readWorkPage`
 
-One call returns what a page about one work shows. Every part is checked against the hashes
-the token contract stores, as your RPC reports them (see "What verified means" in the README).
+`checks` says which parts the library checked against the hashes the token contract stores, as
+your RPC reports them. [What verified means](../README.md#what-verified-means) in the README
+gives the limits. The library does not verify `metadata`, and it takes the owner and the sale
+state from your RPC.
 
 ```ts
 const page = await readWorkPage(client, sepoliaR10, { tokenId }, { fetchFiles: "primary" });
@@ -52,30 +82,52 @@ const page = await readWorkPage(client, sepoliaR10, { tokenId }, { fetchFiles: "
 
 | Field | What it holds | Notes for display |
 | --- | --- | --- |
-| `work` | Item hash, artist ID and identity, collection, serial, kind, owner, `firstSale`, royalty, record flags, license, media list | `firstSale` is `"none"`, `"sold"`, `"unsold"` or `"rescued"`. `owner` is null for a burned token. `artist` holds addresses and profile IDs, not a name |
-| `item` | The item the work was minted from, or null if it could not be found | When present it hashes to `work.itemHash` |
+| `work` | Item hash, artist ID and identity, collection, serial, kind, owner, `firstSale`, royalty, record flags, license, media list | `firstSale` is `"none"`, `"sold"`, `"unsold"`, `"rescued"` or `"unknown"`. `owner` is null for a burned token. `artist` holds addresses and profile IDs, and no name |
+| `item` | The item the work was minted from, or null if the read found none | When present it hashes to `work.itemHash` |
 | `parties` | Who is credited, the lead artist first | From `item` |
-| `files[]` | Each file: ID, role, SHA-256, size, type, `onChain`, `locators`, `check`, `bytes`, `display` | `bytes` only when `check.status === "verified"`. Show them as `display` says (below) |
+| `files[]` | Each file: ID, role, SHA-256, size, type, `onChain`, `locators`, `check`, `bytes`, `display` | `bytes` only when `check.status === "verified"`. Show them as `display` says. See [Showing a file](#showing-a-file) |
 | `record` | `fileId`, `json`, `parsed` (name, description, artists, year, medium, dimensions, attributes), `check`, `finalized` | The text is the artist's own: escape it. `parsed` is null unless the record verified |
-| `metadata` | `tokenURI`, parsed: what marketplaces and wallets show | Not verified. Use it to compare, not as the page's source. `recordStatus` set means the renderer could not use the record |
+| `metadata` | `tokenURI`, parsed: what marketplaces and wallets show | Not verified. Compare it with the page; do not build the page from it. `recordStatus` set means the renderer did not use the record |
 | `license` | `spdxId`, `textFileId`, `key`, `locked`, `canChange`, `atMint` | Use `canChange` for "can this still change": it is false for CC0 and for a locked license |
 | `royalty` | `receiver`, `rate` (of 100,000), `percent`, `locked` | |
-| `royaltyVault` | The second vault royalties are paid to, and the seller vault's part waiting there | `collectRoyalties` moves that part on; anyone may |
-| `split` | The seller vault, and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released` | Below, "Payees" |
+| `royaltyVault` | The second vault royalties are paid to, and the seller vault's part waiting there | `collectRoyalties` moves that part on, and anyone can send it |
+| `split` | The seller vault, and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released` | Show `paidTo` as the address being paid. See [Payees](#payees) |
 | `sale`, `saleHistory` | The 1/1 auction now, and its bids and settlement | `sale.bid` is 0 and `bidder` null when nobody holds a bid. `minimumBid` is null when the sale takes no bids |
-| `editionSale`, `edition` | An edition master's edition sale, and the edition (`minted`, `sealedMaximum`, `cap`) | Null for an original. Use `editionSale.biddingOpen`, not the clock. Show three separate numbers: copies minted, the sealed maximum (null until sealed) and the creator's original cap. The sealed maximum is a ceiling, not a count: do not write "sealed at N minted" |
-| `checks` | What was checked | Below |
+| `editionSale`, `edition` | An edition master's edition sale, and the edition (`minted`, `sealedMaximum`, `cap`) | Null for an original. Show the three numbers separately. See [Editions](#editions) |
+| `checks` | What was checked | Each is `true`, `false` or `null`. See [`checks`](#checks) |
 | `filesFetched` | `{ verified, total }`, the record included | |
-| `sources` | For each part, where it came from: `kind: "contract"` (a contract, its address, the functions or events read) or `kind: "transaction"` (decoded from a transaction's input: its `transactionHash` and the contract it called) | `contractAt(instance, address)` or `instance.contracts[name]` gives the Solidity source URL. The item is the part that can come from a transaction: link the transaction |
+| `sources` | For each part, the contract it was read from or the transaction it was decoded from | Link the transaction when the item came from one. See [Sources](#sources) |
+
+[`CHANGELOG.md`](../CHANGELOG.md) lists what 0.2.0 changes in this shape: the `paused` and
+`heldFor` fields of a payee, and `paidTo` being null while a payout is paused.
+
+### Editions
+
+Use `editionSale.biddingOpen` to decide whether bidding is open, and never the clock. Show three
+separate numbers: copies minted, the sealed maximum (null until sealed) and the creator's
+original cap. The sealed maximum is a ceiling on the copies, and `minted` is the count, so do
+not write "sealed at N minted".
+
+### Sources
+
+Each entry of `sources` has a `kind`:
+
+- `"contract"`: a contract, its address, and the functions or events read.
+- `"transaction"`: the part was decoded from a transaction's input. The entry holds the
+  `transactionHash` and the contract that transaction called.
+
+`contractAt(instance, address)` or `instance.contracts[name]` gives the Solidity source URL. The
+item is the one part that can come from a transaction: link the transaction for it.
 
 ### `checks`
 
 Every field is `true`, `false` or `null`.
 
 - `true`: checked, and it held.
-- `false`: checked, and it FAILED. Do not present that part as fact; say that it did not verify.
-- `null`: not checked, because the data was not available or was not fetched. Do not show a
-  "verified" mark for it.
+- `false`: checked, and it failed. Say that the part did not verify, and do not present it as
+  fact.
+- `null`: not checked, because the data was not available or was not fetched. Show no "verified"
+  mark for it.
 
 | Check | Meaning |
 | --- | --- |
@@ -83,42 +135,44 @@ Every field is `true`, `false` or `null`.
 | `contentMatchesPrimaryFile` | The item's content hash is the primary file's SHA-256 |
 | `filesMatchItem` | The files the record lists are the media list the item commits to |
 | `splitMatchesMint` | The seller vault derived from the item's payees is the one the mint recorded |
-| `filesVerified` | Every listed file and the record were fetched and verified. Null when some were not fetched: with the default `fetchFiles: "primary"` and a work of several files it stays null |
+| `filesVerified` | Every listed file, and the record if open, was fetched and verified. False when one was `unavailable`. Null when none was `unavailable` and some were not fetched, or no file is listed and the record is not open |
+
+With the default `fetchFiles: "primary"`, `filesVerified` is never `true` for a work of several
+files.
 
 ### Payees
 
 A payee is named in one of two ways, and `kind` says which:
 
-- `"artist"`: by an artist ID. It names no address: `account` is null (the item holds the zero
-  address there, and showing a profile for that address is a bug). Show the artist by
-  `artistId`, and `paidTo` as the address being paid: the account's payout address, which the
-  artist can change, or null while the account does not exist.
+- `"artist"`: by an artist ID. It names no address, so `account` is null. The item holds the
+  zero address there, and showing a profile for that address is a bug. Show the artist by
+  `artistId`, and `paidTo` as the address being paid. That is the account's payout address,
+  which the artist can change. It is null while the account does not exist, or while the
+  account is frozen or changing its payout. The payee then has `paused` and `heldFor`. Say that
+  the share is held. The payee is still owed it.
 - `"address"`: by one fixed address, in `account` and `paidTo` alike.
 
-Show the "take out" button when `canRelease(payee, connectedWallet)` is true: for an artist
-payee that is only the wallet that equals `paidTo` (the artist's other wallets need
-`signReleaseAuthorization` and `releaseSigned`); for an address payee any connected wallet
-can send it and the money goes to `paidTo`. To call `releaseFromVault`, pass
+Show the "take out" button when `canRelease(payee, connectedWallet)` is true. For an artist
+payee, that is only the wallet that equals `paidTo`. The artist's other wallets need
+`signReleaseAuthorization` and `releaseSigned`. For an address payee, any connected wallet can
+send the release, and the money goes to `paidTo`. To call `releaseFromVault`, pass
 `split.payees.map((payee) => payee.listed)` as the payee list.
 
 ### Options
 
-- `fetchFiles`: `"primary"` (default), `"all"` or `"none"`. A list page wants `"none"` or
-  `readWork`; a work page wants `"primary"` or `"all"`.
+- `fetchFiles`: `"primary"` (default), `"all"` or `"none"`. On a list page, pass `"none"` or use
+  `readWork`. A work page needs `"primary"` or `"all"`.
 - `fetchRecord`: default true.
 - `holder`: include this wallet's edition balance.
 - `gateways`, `maxBytes`, `timeoutMs`, `fetch`: passed to the file fetch. The default gateways
-  are public services that see who fetches.
-- `fromBlock`, `blockWindow`: for the event scans.
-
-The shape only gains fields from here; a change to an existing field will be announced in
-[`CHANGELOG.md`](../CHANGELOG.md).
+  are public services that see the IP address of whoever fetches.
+- `fromBlock`, `blockWindow`, `logSource`, `logClient`: for the event scans.
 
 ## Showing a file
 
-"Verified" means the bytes are the ones the work commits to. It does not mean they are safe
-to put in your page: the content store accepts any type, and SVG, HTML and JavaScript can run
-code. Each file carries `display` (`displayAdvice(mimeType)`):
+"Verified" means the bytes are the ones the work commits to. A verified file can still run code
+in your page: the content store accepts any type, and SVG, HTML and JavaScript can run code.
+Each file carries `display` (`displayAdvice(mimeType)`):
 
 | `display.kind` | How to show it | Never |
 | --- | --- | --- |
@@ -129,12 +183,11 @@ code. Each file carries `display` (`displayAdvice(mimeType)`):
 | `text` | As text (`textContent`), in a `<pre>` if you like | As HTML |
 | `download` | A download link | Render it |
 
-Two more rules:
-
 - Set the blob's type from `file.mimeType`, which the manifest declares and the file ID
   commits to. The store limits it to lowercase letters, digits and `+-._/`.
-- An image URL inside `metadata.json` or inside a record can point anywhere. Loading it tells
-  that server who is looking. Prefer the verified `files[]`.
+- An image URL inside the token metadata (`metadata.json`, the parsed `tokenURI`) or inside a
+  record can point anywhere. Loading it tells that server who is looking. Prefer the verified
+  `files[]`.
 
 All text from the chain is untrusted: record fields, collection names, statement URIs, token
 metadata. Escape it, and consider removing control and bidirectional-override characters from
@@ -142,53 +195,67 @@ names before listing them.
 
 ## Before a wallet signs
 
-The library computes every hash that goes into a signature locally and takes deadlines from
-the chain's clock (refusing when that clock is more than a day from the computer's). A site
-should still show the signer what the opaque hash stands for:
+The library computes every hash that goes into a signature locally. It takes deadlines from the
+chain's clock, and refuses when that clock is more than a day from the computer's. A wallet
+shows the signer the fields of a message. It cannot say what a hash among them stands for, such
+as a package root, an item hash or a state hash, so the site shows that:
 
 | Signature | Show the signer |
 | --- | --- |
 | `acceptPackage` | Every item of the package they are a party of: files, parties, payees and shares, license, edition terms. Pass those items in `items`: each is checked against the registry's rules first |
 | `signMove` / `startCuratedSale` | The one item, and that anyone holding the signature can start its sale once until the deadline |
-| `listIndependentContract` | The contract, and the network's share (`readListingPlan(...).feeShare`); pass that number as `expectedFeeShare` |
+| `listIndependentContract` | The contract, and the network's share (`readListingPlan(...).feeShare`). Pass that number as `expectedFeeShare` |
 | `signIndependentConsent` | The item and the royalty rate the artist approved |
 | `signRelicenseConsent`, `signRoyaltyRateConsent`, `signRenounce` | The work's current state (`readWorkState`) and the change. Every party signs the same deadline: pass the first signer's `deadline` to the others |
 | `stageIdentityChange` | All four fields of the identity after the change (`readAccount` gives the current ones) |
 | `signReleaseAuthorization` | The vault, the recipient and the amount (`"all"` must be chosen explicitly) |
 
-## What changed since the first version of `readWorkPage`
+## Moving an adapter written before version 0.1.0
 
-If your adapter was written against the first version:
+`readWorkPage` had another shape in this repository before version 0.1.0 was published to npm on
+2 December 2026. An adapter written against that earlier shape needs these changes.
 
-- `checks.*` are `boolean | null` (they were `boolean`); `checks.filesMatchItem` and
-  `filesFetched` are new.
-- `work.firstSale` is `"none" | "sold" | "unsold" | "rescued"` (was `"unbid"`, `"frozenOut"`).
-- `license.canChange` is new; use it instead of `locked`.
-- New top-level `royaltyVault`, `metadata`, `edition`; new `record.parsed`; `files[].display`;
-  `split.payees[].payoutAddress` and `releasableBy`; `edition.cap`.
+Changed values and types:
+
+- `checks.*` are `boolean | null`. They were `boolean`.
+- `work.firstSale` is `"none" | "sold" | "unsold" | "rescued" | "unknown"`. The values `"unbid"`
+  and `"frozenOut"` are gone.
 - `sale.bid` is 0 when nobody holds a bid.
-- `split.payees[].account` is null for a payee named by artist ID (it was the zero address);
-  `kind`, `paidTo` (the same value as `payoutAddress`) and `listed` are new, and so is
-  `canRelease(payee, viewer)`. `sources.*` have a `kind`, and `sources.item` is
-  `kind: "transaction"` with a `transactionHash` when the item was decoded from the start
-  transaction; its `contract` is now the contract that transaction called.
-- `edition.sealedMaximum` is new. A sealed edition's `maxSupply` is its final maximum, not
-  the number of copies minted; earlier text here said otherwise.
-- Elsewhere: `bid` is `placeBid`; `createCollection` is `createCollectionThroughGate`;
-  `testProfile`, `send` and `sign` are in `@6529-collections/stream-sdk/testing`;
-  `listIndependentContract` needs `expectedFeeShare`; `settleEditionSale` returns
-  `{ settled, voided, transactions }`; `stageIdentityChange` takes the whole `next` identity;
-  `signReleaseAuthorization` needs `amount`; the hash functions take `instance.protocol` first.
+- `split.payees[].account` is null for a payee named by artist ID. It was the zero address.
+- Each `sources.*` entry has a `kind`. `sources.item` is `kind: "transaction"`, with a
+  `transactionHash`, when the item was decoded from the start transaction. Its `contract` is
+  then the contract that transaction called.
+
+New fields:
+
+- At the top level: `royaltyVault`, `metadata`, `edition` and `filesFetched`.
+- `checks.filesMatchItem`, `record.parsed` and `files[].display`.
+- `license.canChange`. Use it in place of `locked`.
+- On each of `split.payees[]`: `kind`, `listed`, `releasableBy`, and `paidTo` with
+  `payoutAddress`, which hold the same value. `canRelease(payee, viewer)` is a new function.
+- `edition.cap` and `edition.sealedMaximum`. A sealed edition's `maxSupply` is its final
+  maximum. It is not the number of copies minted.
+
+In other functions:
+
+- `bid` is now `placeBid`, and `createCollection` is `createCollectionThroughGate`.
+- `testProfile`, `send` and `sign` are in `@6529-collections/stream-sdk/testing`.
+- `listIndependentContract` needs `expectedFeeShare`, and `signReleaseAuthorization` needs
+  `amount`.
+- `settleEditionSale` returns `{ settled, voided, transactions }`.
+- `stageIdentityChange` takes the whole `next` identity.
+- The hash functions whose result depends on the protocol's strings take `instance.protocol`
+  first, as in `itemHash(instance.protocol, item)`.
 
 ## What the site must do itself
 
 - Choose and trust an RPC. The library does not verify it.
 - Switch the wallet's network.
-- Names: the chain holds profile IDs and addresses. Names come from wherever the site keeps
-  profiles.
-- Lists at scale: `readWorks` and the history reads scan events from the instance's start on
-  every call. That suits a testnet; a busy site wants an indexer and can use these reads to
+- Supply names. The chain holds profile IDs and addresses, and names come from wherever the
+  site keeps profiles.
+- Index. Without a `logSource`, `readWorks` and the history reads scan events from the
+  instance's start block on every call. A site with its own indexer can use these reads to
   check it.
-- Register consolidations: they are made in the 6529 delegation contract
-  (`instance.delegation`), not in these contracts. The library reads them (`readIsWallet`,
+- Register consolidations. They are made in the 6529 delegation contract
+  (`instance.delegation`), outside these contracts. The library only reads them (`readIsWallet`,
   `readIsConsolidated`).

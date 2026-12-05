@@ -19,14 +19,14 @@ Report bugs, ideas and documentation problems as
   people's personal data.
 - Report security problems privately, as [SECURITY.md](SECURITY.md)
   describes, never in a public issue.
-- Not on GitHub? Post in the
+- If you are not on GitHub, post in the
   [6529 Tech Feedback wave](https://6529.io/waves/e933d8d6-0c78-4e8f-aa12-f67d8c11b4dc)
   on 6529.io.
 
 ## Pull requests from outside the team
 
-For now, maintainers accept pull requests from outside the team only for
-issues labelled
+Maintainers accept pull requests from outside the team only for issues
+labeled
 [`help wanted`](https://github.com/6529-Collections/6529-stream-sdk/labels/help%20wanted).
 
 1. Comment on the issue to claim it before you start, and check that nobody
