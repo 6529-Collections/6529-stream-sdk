@@ -14,10 +14,12 @@ over, run `6529-writer check --diff origin/main` and report its output.
   `.github/` and `.claude/`.
 
 The check reads Markdown files only. It skips `CHANGELOG.md`, which keeps each release's entry as it
-was released, and the skill copied into `.claude/skills/6529-writer/`. Doc comments, error messages
-and the text the examples print go unchecked: write them in the developer voice, and name the ones
-you changed in your hand-over. `docs/reference.md` is generated from the doc comments in `src/`:
-change the comment, then run `npm run reference`.
+was released, and the skill copied into `.claude/skills/6529-writer/`.
+
+`docs/reference.md` is generated from the doc comment above each exported function in `src/`, so
+write those comments in the technical voice. Change the comment, then run `npm run reference`.
+Other comments, error messages and the text the examples print take the developer voice. The check
+reads none of them where they are written: name the ones you changed in your hand-over.
 
 `6529-writer` needs Python 3.10 or later, git and pip. Install the release the Writing workflow
 uses:

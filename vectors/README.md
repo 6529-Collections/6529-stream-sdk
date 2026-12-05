@@ -37,8 +37,8 @@ produced. `SdkVectors.t.sol`, in this folder, is the Foundry test that produces 
 
 Signers are test keys derived from a label, the way forge's `makeAddrAndKey` derives them: the
 private key is `keccak256` of the label's bytes. The vectors file holds the labels, such as
-`sdk vector artist`, and no private key. The TypeScript test derives the same keys, signs the same messages and
-expects the same signature bytes. These keys guard nothing.
+`sdk vector artist`, and no private key. The TypeScript test derives the same keys, signs the
+same messages and expects the same signature bytes. These keys guard nothing.
 
 ## Produce the file again
 
