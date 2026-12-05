@@ -16,17 +16,19 @@ produced. `SdkVectors.t.sol`, in this folder, is the Foundry test that produces 
 
 ## What counts as a vector
 
-- A **hash** (item hash, leaf, media hash, license key, file ID, sale ID, listing subject and
-  the rest) is what the contract's or library's own function returned.
-- A **package tree** has every proof checked by the contracts' own `isItem` before it is printed.
-- A **signed message** is printed only after the real contract accepted its signature in a
+- A hash is what the contract's or library's own function returned. The hashes are the item
+  hash, leaf, media hash, license key, file ID, sale ID, statement subject key, listing subject,
+  Independent Stream consent and work state hash.
+- A package tree has every proof checked by the contracts' own `isItem` before it is printed.
+- A signed message is printed only after the real contract accepted its signature in a
   real call, or after the contract's own view function returned its digest. A call proves nine
   messages: acceptance, move, approval, registration, listing consent, collaborator consent,
   royalty change, relicense and renounce. A view function proves four: identity change,
   replacement, release authorization and statement authorization.
-- A **byte encoding** (start requests, edition `open` data, deploy configurations) is the
-  bytes the real call was made with.
-- An **EIP-712 domain name** is what each deployed contract reports about itself
+- A byte encoding is the bytes the real call was made with. That holds for the start requests,
+  the deploy configurations and the curated edition `open` data. The Independent Stream edition
+  `open` data is `abi.encode` of the item, and the test makes no call with it.
+- An EIP-712 domain name is what each deployed contract reports about itself
   (`eip712Domain()`, EIP-5267). The tests compare the generated `instance.protocol` strings
   with these, so a domain name that was generated wrongly, or that changed in the contracts,
   fails a test.
@@ -49,12 +51,16 @@ npm test
 ```
 
 The first command writes `test/vectors/sepolia-r10.json`, and `npm test` then checks the
-TypeScript against it. The command exits with a `make-vectors:` error and writes nothing in three
-cases:
+TypeScript against it. The command exits with a `make-vectors:` error and writes nothing when one of its
+checks fails. Three of them concern the checkout and the run:
 
 - the checkout has changes under `src/`, `script/`, `lib/` or `foundry.toml`;
 - its `src/` differs from the instance's `sourceCommit`;
 - the forge run did not pass.
+
+The others concern the arguments and the test's output: a missing `--contracts` or `--name`, an
+instance `src/generated/` does not hold, and output with no `SDKVEC` line, a repeated path or an
+incomplete list.
 
 The same commit gives the same file, because nothing in the test depends on the time or on
 randomness.
