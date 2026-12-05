@@ -4,7 +4,7 @@ A site builds its work page on a viem client and on `readWorkPage`, the read tha
 a page about one work shows. It builds its create flow and its bidding flow on the actions,
 which [`reference.md`](reference.md) describes along with every other function.
 
-Version 0.2.0 is on `main` and not on npm. It adds `defineInstance`, `logSource`, `logClient`,
+On 5 December 2026, version 0.2.0 is on `main` and not on npm. It adds `defineInstance`, `logSource`, `logClient`,
 `createLogCache`, `readSaleTerms`, `describeError`, the request decoders, the `paused` and
 `heldFor` fields of a payee, and the `sendTransaction` and `signTypedData` hooks. To use them
 before 0.2.0 is published, install from GitHub with

@@ -49,7 +49,9 @@ Until step 2 is done, the workflow's last step fails and nothing is published.
 ## Each release
 
 1. In a pull request, raise the version with `npm version <new> --no-git-tag-version`, which
-   changes `package.json` and `package-lock.json`, and date the entry in `CHANGELOG.md`.
+   changes `package.json` and `package-lock.json`, and date the entry in `CHANGELOG.md`. In the
+   same pull request, update the two places that say which version is on npm: the status line of
+   `README.md` and the second paragraph of `docs/using-from-a-site.md`.
 2. After the merge, open Actions on GitHub, choose "Publish to npm", choose Run workflow on `main`
    and type the version.
 
