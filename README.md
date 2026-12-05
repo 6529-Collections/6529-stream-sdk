@@ -29,7 +29,8 @@ npm install @6529-collections/stream-sdk viem
 ```
 
 The package is prebuilt ES modules with type declarations, and it has no install script. viem is
-a peer dependency (`^2.21.0`). CI type-checks the package against viem 2.52.2 and the latest viem.
+a peer dependency (`^2.21.0`). CI type-checks the built package with viem 2.21.0, viem 2.52.2 and
+the latest viem.
 
 [`CHANGELOG.md`](CHANGELOG.md) lists what `main` adds under 0.2.0,
 such as `defineInstance`, `logSource` and `readSaleTerms`. To use those before 0.2.0 is published,
@@ -242,8 +243,8 @@ node scripts/instances.mjs --contracts ../6529-stream          # every instance 
 node scripts/instances.mjs --contracts ../6529-stream --check  # compare, write nothing
 ```
 
-When nothing differs, the check prints `generate: src/generated/ matches (31 files)` and
-`instances: src/generated/instances.ts matches`. It exits 1 when something differs.
+When nothing differs, the check prints `generate: src/generated/ matches`, with the number of
+files, and `instances: src/generated/instances.ts matches`. It exits 1 when something differs.
 
 A new instance is one entry in [`scripts/instances.mjs`](scripts/instances.mjs): its name,
 record, flows file and commit. The script also generates its constant, the list `instances` (by
@@ -336,8 +337,8 @@ The library keeps these rules, and your own signing code must keep them too:
 
 | Function | What it answers |
 | --- | --- |
-| `readWorkPage` | What a page about one work shows, in one call: the rows of this table for that work, its files and record fetched and verified, what was checked, and the source of each part |
-| `readWork` | A work's permanent facts: item hash, artist, collection, kind, seed, owner, royalty, license, record, files, and how its first sale ended |
+| `readWorkPage` | What a page about one work shows, in one call: the work, its item, files, record, metadata, vaults, sale and edition, with what was checked and the source of each part |
+| `readWork` | A work's facts as the chain holds them now: item hash, artist, collection, kind, seed, owner, royalty, license, record, files, and how its first sale ended |
 | `readWorkItem` | The full item it was minted from (parties, payees and shares, license, sale and edition terms), checked against the item hash the token stores |
 | `readWorkMint` | The mint's facts: content hash, package root, seller vault, the start transaction |
 | `readWorkFiles` | Each file's hash, size, type, whether it is on chain, and its Arweave and IPFS copies |
@@ -386,10 +387,11 @@ run at once for one file, so a large file does not flood a public RPC.
 ### 5. Actions
 
 An action is a plain function that takes `{ public, wallet }` and an instance. The two are viem
-clients, and they can be the same object. Each action simulates its call first and does not send a call whose simulation
-reverts. It then sends the call and waits for the receipt. If the transaction is mined and
-reverts, the action throws a `StreamSdkError` with the code `TRANSACTION_REVERTED`. An action
-whose step is already done sends nothing and says so in its result.
+clients, and they can be the same object. Each action simulates its call first and does not send
+a call whose simulation reverts. It then sends the call and waits for the receipt. If the
+transaction is mined and reverts, the action throws a `StreamSdkError` with the code
+`TRANSACTION_REVERTED`. An action whose step is already done sends nothing and says so in its
+result.
 
 | Flow | Functions |
 | --- | --- |
@@ -418,9 +420,9 @@ reason, after every party has signed. `itemProblems` names the broken rule, and
 `itemProblems`, and `acceptPackage` (given the items) and `signMove` run `previewCuratedItem`,
 before anything is signed.
 
-The check for a work that is minted already compares the item hash. A token contract mints a content hash once. The same
-image minted elsewhere can belong to another work, because another artist or collection makes
-another item. `readMintedToken` adopts a token only when its item hash is this item's, and
+The check for a work that is minted already compares the item hash. A token contract mints a
+content hash once. The same image minted elsewhere can belong to another work, because another
+artist or collection makes another item. `readMintedToken` adopts a token only when its item hash is this item's, and
 otherwise stops with `CONTENT_ALREADY_MINTED`.
 
 The actions read an artist ID and never assume it. A new account's ID is its wallet's address as
@@ -433,9 +435,9 @@ consolidated wallet needs the account's `artistId` passed in.
 A listing is signed for the share the artist was shown. `listIndependentContract` takes the
 network's share the artist agreed to, and signs nothing if the chain now says another.
 
-A payee named by artist ID is paid at its account's
-payout address, and only that address can send the release. `readSplit` says for each payee
-where the money goes and who can send (`paidTo`, `canRelease`), and `releaseFromVault` refuses
+A payee named by artist ID is paid at its account's payout address, and only that address can
+send the release. `readSplit` says for each payee where the money goes and who can send
+(`paidTo`, `canRelease`), and `releaseFromVault` refuses
 another caller with the reason. From another wallet, the payout address signs
 (`signReleaseAuthorization`) and anyone sends (`releaseSigned`).
 
@@ -524,7 +526,8 @@ On every pull request, CI runs:
 - the reference-table check and the build;
 - a pack-and-install test from an empty project, and the size report;
 - the unit tests on the oldest viem the package allows;
-- a type check of the built types with viem 2.21.0 and 2.52.2;
+- a type check of the built types with viem 2.21.0 and 2.52.2, beside the latest viem in the
+  pack-and-install test. With 2.21.0 the check allows errors inside that viem's own dependency;
 - a regeneration of `src/generated/` from the contracts repository.
 
 The live suite runs daily in its own workflow. No workflow runs the fork suite: a maintainer runs
@@ -533,11 +536,10 @@ it by hand.
 ## What is not here yet
 
 - The wallet example is a command-line script. The repository has no app.
-- The library supports test networks only, and this release has one instance: Sepolia r10. It
-  carries one set of ABIs, those of its newest instance, and one set of protocol strings for
-  each instance. r10 renamed the signing domains
-  and hash labels, so this release leaves out the earlier r9 instance. The git history holds it,
-  at the commit before r10 was added.
+- The library supports test networks only, and this release has one generated instance, Sepolia
+  r10, with r10's ABIs. r10 renamed the signing domains and hash labels, so this release leaves
+  out the earlier r9 instance. The git history holds it, at the commit before r10 was added, and
+  `defineInstance` reads such a deployment with the names you give.
 - The curated flow goes through the test gate. On an instance without one, a curation signer
   signs the approval. `packageApprovalTypedData` is here, and the signer's tooling is not.
 - The library has no actions for calls only the network or a role holder can make: the
