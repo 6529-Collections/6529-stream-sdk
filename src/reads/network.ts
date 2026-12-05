@@ -119,11 +119,13 @@ export interface RoleGrant {
 
 /**
  * Every role grant the access manager has logged since the instance was deployed, oldest
- * first. The access manager cannot list a role's members; its events can. A grant may have
- * been revoked since: ask `hasRole` (as `readNetwork` does) before showing an account as a
- * holder.
+ * first. The access manager cannot list a role's members; its events can.
  *
- * Contract: event `RoleGranted` of [`AccessManager`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManager.sol).
+ * A grant may have been revoked since: ask `hasRole` (as `readNetwork` does) before showing an
+ * account as a holder.
+ *
+ * Contract: event `RoleGranted` of
+ * [`AccessManager`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManager.sol).
  */
 export async function readRoleGrants(client: Client, instance: StreamInstance, options: LogScanOptions = {}): Promise<RoleGrant[]> {
   await assertInstanceChain(client, instance);
@@ -132,25 +134,30 @@ export async function readRoleGrants(client: Client, instance: StreamInstance, o
 }
 
 /**
- * A read-only view of how an instance is governed right now: the network account, the modules
- * in force and any waiting to replace them, each role and who holds it, the role each governed
- * function needs, the settings, and the calls scheduled in the access manager with the time
- * each can run.
+ * A read-only view of how an instance is governed at the latest block: its network account,
+ * modules, roles and their holders, the role each governed function needs, its settings and
+ * its scheduled calls.
+ *
+ * The modules are the ones in force and any waiting to replace them. The scheduled calls are
+ * those in the access manager, each with the time it can run.
  *
  * The roles, functions and settings to look at come from the instance's genesis table
- * (`instance.governance`); each is then read from the chain, and a value that differs from
+ * (`instance.governance`). Each is then read from the chain, and a value that differs from
  * genesis is flagged (`unchanged: false`, `changed: true`). The access manager cannot list a
- * role's members, so the holders checked are the network, the genesis holders, the open gate
- * if there is one, any `extraAccounts`, and every account a `RoleGranted` event names (an
- * account granted a role after launch; labelled as such). Each is then asked of the chain
- * with `hasRole`, so a grant that was revoked since is not listed. `discoverHolders: false`
- * leaves the event scan out.
+ * role's members. The holders checked are therefore the network, the genesis holders, the open
+ * gate if there is one, any `extraAccounts`, and every account a `RoleGranted` event names. The
+ * last are accounts granted a role after launch, and are labeled as such. Each is then asked of
+ * the chain with `hasRole`, so a grant that was revoked since is not listed. `discoverHolders:
+ * false` leaves the event scan out.
  *
- * Contract: [`AccessManager`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManager.sol)
- * `hasRole`, `getTargetFunctionRole`, `getSchedule`, events `OperationScheduled` and `RoleGranted`;
+ * Contract:
+ * [`AccessManager`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManager.sol)
+ * `hasRole`, `getTargetFunctionRole`, `getSchedule`, events `OperationScheduled` and
+ * `RoleGranted`;
  * [`StreamDirectory6529`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamDirectory6529.sol)
  * and the token contracts' `moduleOf`, `pendingModule`, `moduleDelay`;
- * [`EconomicsResolver.economics`, `museum`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/EconomicsResolver.sol).
+ * [`EconomicsResolver.economics`,
+ * `museum`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/EconomicsResolver.sol).
  */
 export async function readNetwork(
   client: Client,

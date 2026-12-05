@@ -20,12 +20,14 @@ export interface DisplayAdvice {
 }
 
 /**
- * How to show a file of a given MIME type safely. "Verified" means the bytes are the ones the
- * work commits to; it does not mean they are safe to put in your page. The content store
- * accepts any type, including `image/svg+xml`, `text/html` and `text/javascript`, and those
- * can run code. A page that inlines a verified SVG, sets it as `innerHTML`, or serves a
- * verified HTML file from its own origin gives the artist's file the page's cookies and
- * wallet connection.
+ * How to show a file of a given MIME type without giving it power over your page. "Verified"
+ * means the bytes are the ones the work commits to, and such a file can still run code in a
+ * page.
+ *
+ * The content store accepts any type, including `image/svg+xml`, `text/html` and
+ * `text/javascript`, and those can run code. A page that inlines a verified SVG, sets it as
+ * `innerHTML`, or serves a verified HTML file from its own origin gives the artist's file the
+ * page's cookies and wallet connection.
  *
  * Contract: the MIME type is the one declared in the file's manifest
  * ([`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol)),

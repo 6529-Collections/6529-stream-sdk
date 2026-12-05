@@ -114,7 +114,7 @@ async function create(path: string | undefined, name: string | undefined, descri
   console.log(`record      ${record.fileId}`);
 
   if (!sending) {
-    console.log("would: store the image and the record, register a one-item package through the gate, accept it, start the 24-hour sale");
+    console.log("would: store the image and the record, register a one-item package through the gate, accept it, start the sale");
     console.log(`would use collection #${newest?.id ?? "(a new one)"} ${newest ? `"${newest.name}"` : ""}`);
     return;
   }

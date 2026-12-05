@@ -10,9 +10,11 @@ import { send, type StreamClients } from "./shared.js";
 
 /**
  * Stores a file in the content store: writes each chunk that is not there yet, then registers
- * the manifest. Anyone may store any file, and a chunk or file stored already is skipped, so
- * the call can be repeated after a failure. With `upload: false` only the manifest is
- * registered: the file gets its ID, and its bytes are served from Arweave or IPFS.
+ * the manifest.
+ *
+ * Anyone can store any file, and a chunk or file stored already is skipped, so the call can be
+ * repeated after a failure. With `upload: false` only the manifest is registered: the file
+ * gets its ID, and its bytes are served from Arweave or IPFS.
  *
  * Every work needs its own primary bytes: a token contract mints a content hash once.
  *

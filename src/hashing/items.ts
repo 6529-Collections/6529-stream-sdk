@@ -52,7 +52,7 @@ export function licenseKey(spdxId: string): Hex {
  * For a media list that came from outside the chain (a file, a request someone sent).
  *
  * Contract: the same comparison as `StreamWorkFacts6529.open` makes with
- * [`StreamHashing.mediaHash`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/libraries/StreamHashing.sol);
+ * [`StreamHashing.mediaHash`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/interfaces/types/StreamHashing.sol);
  * nothing is read here.
  */
 export function mediaMatchesItem(protocol: StreamProtocol, item: Pick<PackageItem, "mediaHash">, media: readonly MediaFile[]): boolean {

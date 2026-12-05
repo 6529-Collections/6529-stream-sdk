@@ -95,7 +95,7 @@ export interface EditionSale extends EditionVenue {
   readonly biddingOpen: boolean;
   /** The result if bidding closed now, or the final result once settled; null with no bids. */
   readonly clearing: EditionClearing | null;
-  /** True when anyone may void a sale that can no longer settle (`abandon`). */
+  /** True when anyone can void a sale that can no longer settle (`abandon`). */
   readonly abandonable: boolean;
   /** The contract's pause: it stops new sales only. */
   readonly contractPaused: boolean;

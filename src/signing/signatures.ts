@@ -43,8 +43,10 @@ export function isEcdsaSignature(signature: Hex): boolean {
 
 /**
  * The plain wallet whose signature of `typedData` this is, or null when the signature's form
- * is not one the contracts accept or it recovers to nothing. For checking a signature that
- * was stored or received before it is used: compare the answer with the wallet expected.
+ * is not one the contracts accept or it recovers to nothing.
+ *
+ * For checking a signature that was stored or received before it is used: compare the answer
+ * with the wallet expected.
  *
  * Contract: the same recovery as [`SignatureVerifier.isValidECDSA`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/libraries/SignatureVerifier.sol);
  * nothing is read here.

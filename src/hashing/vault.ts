@@ -17,10 +17,11 @@ const PAYEES = [
 ] as const;
 
 /**
- * The address of the vault (split wallet) of a payee list, computed here. A vault's address
- * is fixed by its payees: the ledger creates it with CREATE2 from one init code, with the salt
- * `keccak256(abi.encode(keccak256(abi.encode(payees)), salt))`. ETH sent to the address is
- * held for the payees even before the vault is created.
+ * The address of the vault (split wallet) of a payee list, computed here. A vault's address is
+ * fixed by its payees: the ledger creates it with CREATE2 from one init code, with the salt
+ * `keccak256(abi.encode(keccak256(abi.encode(payees)), salt))`.
+ *
+ * ETH sent to the address is held for the payees even before the vault is created.
  *
  * Use this, not an RPC's answer, for any vault address that goes into a signature.
  *

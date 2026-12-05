@@ -75,7 +75,7 @@ function listify(node) {
 
 const works = resolve(option("contracts"));
 const name = option("name");
-if (!/^[a-z][a-z0-9-]*$/.test(name)) fail("--name must be lower case letters, digits and dashes");
+if (!/^[a-z][a-z0-9-]*$/.test(name)) fail(`--name must be lower case letters, digits and dashes; got "${name}"`);
 const saved = option("output", false);
 const git = (...args) => execFileSync("git", ["-C", works, ...args], { encoding: "utf8" }).trim();
 

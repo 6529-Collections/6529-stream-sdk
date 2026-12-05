@@ -207,13 +207,14 @@ export interface DeploymentRecord {
 }
 
 /**
- * An instance for another deployment of THE SAME CODE as `base`: a local development chain, or
- * a fresh test deployment from the same commit. Addresses, blocks and code hashes come from
- * the deployment record (the JSON the contracts repository writes under `deployments/`); the
- * ABIs, the protocol's strings and the governance table are `base`'s, which is why the record
- * must name the same source commit. The record does not hold the network account, a test
- * gate or who held each role at launch (those are in the deployment's genesis file), so they
- * are given; `holdersAtGenesis` is empty unless given.
+ * An instance for another deployment of the same code as `base`: a local development chain, or
+ * a fresh test deployment from the same commit.
+ *
+ * Addresses, blocks and code hashes come from the deployment record, the JSON the contracts
+ * repository writes under `deployments/`. The ABIs, the protocol's strings and the governance
+ * table are `base`'s, which is why the record must name the same source commit. The
+ * deployment's genesis file, and not the record, holds the network account, a test gate and who
+ * held each role at launch, so the caller gives them. `holdersAtGenesis` is empty unless given.
  *
  * For a deployment of other code (a new release of the contracts), generate the instance
  * instead: one entry in `scripts/instances.mjs`.
@@ -311,12 +312,14 @@ export interface InstanceDefinition {
 }
 
 /**
- * An instance for a deployment the library has no generated instance for, defined by hand:
- * its addresses, its start block and, where they differ, the names its contracts were
- * compiled with. For a site that also shows an older or a private test deployment and should
- * not have to copy the library's instance table.
+ * An instance for a deployment the library has no generated instance for, defined by hand: its
+ * addresses, its start block and, where they differ, the names its contracts were compiled
+ * with.
  *
- * What stays `base`'s: the ABIs. The reads and actions call the deployment with this
+ * Use it when your site also shows an older test deployment, or a deployment of its own. You
+ * then need no copy of the library's instance table.
+ *
+ * The ABIs stay `base`'s. The reads and actions call the deployment with this
  * release's ABIs, so a deployment whose functions or events differ answers some calls with a
  * revert or with nothing. The hashing and signing functions depend only on `protocol`, and
  * work for any deployment whose strings are given correctly. Nothing here is checked against
@@ -402,11 +405,13 @@ const checked = new WeakMap<Client, Set<number>>();
 
 /**
  * Checks that `client` is connected to the chain `instance` lives on, and that the chain is a
- * test network. Every read and action in this library calls it first, so a wallet that is on
- * another network gets an error instead of a transaction to an address that means something
- * else there. The answer is remembered only for a client without an account: such a client
- * reads through a fixed RPC. A client with an account may be a browser wallet, which can
- * switch network at any moment, so it is asked every time.
+ * test network.
+ *
+ * Every read and action in this library calls it first, so a wallet that is on another network
+ * gets an error instead of a transaction to an address that means something else there. The
+ * answer is remembered only for a client without an account: such a client reads through a
+ * fixed RPC. A client with an account can be a browser wallet, which can switch network at any
+ * moment, so it is asked every time.
  *
  * @throws UnsupportedChainError when the instance is not on a test network.
  * @throws WrongChainError when the client is on another chain.

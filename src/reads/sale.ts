@@ -71,7 +71,9 @@ export interface Sale {
  * The state of a work's first sale: the top bid, the end time, what a new bid must pay and
  * what can be done next.
  *
- * Contract: [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`, `refusableAt`, `config`, `paused`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * Contract: [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`,
+ * `refusableAt`, `config`,
+ * `paused`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
  */
 export async function readSale(client: Client, instance: StreamInstance, ref: WorkRef): Promise<Sale> {
   await assertInstanceChain(client, instance);
@@ -153,7 +155,8 @@ export interface SaleTerms {
   readonly openingBid: bigint;
   /**
    * The least a first bid must pay on a sale started without a bid, in wei: the opening
-   * bid, and at least 1 wei. A sale started with a first bid then asks more (`readSale(...).minimumBid`).
+   * bid, and at least 1 wei. A sale started with a first bid then asks more
+   * (`readSale(...).minimumBid`).
    */
   readonly firstBidMinimum: bigint;
   /** The least a raise must add in ETH, in wei, whatever the share below gives. */
@@ -172,15 +175,18 @@ export interface SaleTerms {
 
 /**
  * The terms a new sale would run under now: the opening bid and the least raise for ETH, the
- * sale's length and its anti-snipe window, and when an edition sale closes. For a page that
- * shows them before a sale is started; for a sale that exists, `readSale` gives what its next
- * bid must pay.
+ * sale's length and its anti-snipe window, and when an edition sale closes.
+ *
+ * Use it on a page that shows the terms before a sale starts. For a sale that exists,
+ * `readSale` gives what its next bid must pay.
  *
  * The least raise on a sale with a bid is the larger of `incrementShare` of the top bid
  * (rounded up) and `incrementFloor`.
  *
- * Contract: [`EnglishAuction.allowlist`, `config`, `RESTART_DELAY`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol)
- * (its `_minimumBid`); [`AssetAllowlist.openingBid`, `incrementFloor`, `isActive`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/AssetAllowlist.sol);
+ * Contract: [`EnglishAuction.allowlist`, `config`,
+ * `RESTART_DELAY`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol)
+ * (its `_minimumBid`); [`AssetAllowlist.openingBid`, `incrementFloor`,
+ * `isActive`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/AssetAllowlist.sol);
  * `CLOSE_OFFSET` of the two edition auctions.
  */
 export async function readSaleTerms(client: Client, instance: StreamInstance): Promise<SaleTerms> {
@@ -250,7 +256,8 @@ export interface SaleHistory {
  * The bids and the settlement of a work's sale, from the auction's events. A restart keeps
  * the sale ID, so only events since the latest start count.
  *
- * Contract: the `SaleStarted`, `BidPlaced` and `SaleSettled` events of [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * Contract: the `SaleStarted`, `BidPlaced` and `SaleSettled` events of
+ * [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
  */
 export async function readSaleHistory(
   client: Client,

@@ -26,12 +26,13 @@ const DEFAULT_SIGNATURE_LIFETIME = 3_600;
 
 
 /**
- * Creates a collection of the curated Stream contract through the test gate. Anyone may; a
- * collection has no owner, and any later item may name it.
+ * Creates a collection of the curated Stream contract through the test gate. Anyone can; a
+ * collection has no owner, and any later item can name it.
  *
  * `metadataHash` is the hash of the collection's metadata document. No contract reads it.
  *
- * Contract: [`SepoliaOpenGate.createCollection`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/script/sepolia/SepoliaOpenGate.sol),
+ * Contract:
+ * [`SepoliaOpenGate.createCollection`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/script/sepolia/SepoliaOpenGate.sol),
  * which forwards to `Stream6529.createCollection`. On an instance without a gate only the
  * platform role can create collections.
  */
@@ -55,9 +56,10 @@ export async function createCollectionThroughGate(
 
 /**
  * Registers a package root with the test gate's approval, so no curation signer is needed.
- * Anyone may send it. A root registers once: when it is approved already, nothing is sent.
+ * Anyone can send it. A root registers once: when it is approved already, nothing is sent.
  *
- * Contract: [`SepoliaOpenGate.attestationOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/script/sepolia/SepoliaOpenGate.sol)
+ * Contract:
+ * [`SepoliaOpenGate.attestationOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/script/sepolia/SepoliaOpenGate.sol)
  * supplies the evidence hash and the attestation, passed unchanged to
  * [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
  * On an instance without a gate, the attestation is `abi.encode(signer, signature)` of a
@@ -99,16 +101,17 @@ export async function registerPackageThroughGate(clients: StreamClients, instanc
  * sends it. A wallet's first acceptance creates its account. Every party of every item must
  * accept before an item can be minted.
  *
- * Pass `items` (the package's items this wallet is a party of): each is checked against the
- * registry's rules before the wallet is asked to sign, because a broken item is otherwise
- * found only when its sale starts.
+ * Pass `items`, the package's items this wallet is a party of. Each is checked against the
+ * registry's rules before the wallet is asked to sign, because a broken item is otherwise found
+ * only when its sale starts.
  *
- * `profile` is used only when the wallet has no account yet, and is then stored for good: its
- * 6529 profile ID and the hash of its profile document. An existing account's stored fields
- * are always used. The deadline is `lifetimeSeconds` (default one hour) after the chain's
- * latest block.
+ * `profile` is used only when the wallet has no account yet, and is then stored on the new
+ * account: its 6529 profile ID and the hash of its profile document. An existing account's
+ * stored fields are always used. The deadline is `lifetimeSeconds` (default one hour) after the
+ * chain's latest block.
  *
- * Contract: [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol);
+ * Contract:
+ * [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol);
  * message `PackageAcceptance` (`packageAcceptanceTypedData`).
  *
  * @returns the transaction, or null when the wallet had accepted this root already.
@@ -137,7 +140,7 @@ export async function acceptPackage(
   if (accepted !== 0n) return null;
   const profile = (await readStoredProfile(clients.public, instance, account)) ?? args.profile;
   if (!profile) {
-    throw new FlowError("INVALID_INPUT", "This wallet has no account yet: pass the profile fields its first acceptance will store.");
+    throw new FlowError("INVALID_INPUT", "This wallet has no account yet: pass the profile fields its first acceptance stores.");
   }
   const acceptance: PartyAcceptance = {
     account,
@@ -235,8 +238,10 @@ export interface StartedSale {
 
 /**
  * Starts the sale of an approved, accepted curated item: the work is minted into the English
- * auction and its 24-hour sale begins (the duration is the auction's setting; r10 runs one
- * hour). Anyone may send it; the artist's signed move is what authorizes it.
+ * auction and its sale begins. The sale's length is the auction's setting: one hour on the
+ * `sepolia-r10` instance.
+ *
+ * Anyone can send it; the artist's signed move is what authorizes it.
  *
  * Without `firstBid` it goes through `SaleStarter.start`, which also deploys the payout vaults
  * and opens the work's record in the same transaction. With `firstBid` (wei, at least the
@@ -244,9 +249,10 @@ export interface StartedSale {
  * `openRecord`.
  *
  * If the item is minted already nothing is sent and its token is returned. The check compares
- * item hashes, not only the content (`readMintedToken`).
+ * item hashes as well as the content (`readMintedToken`).
  *
- * Contract: [`SaleStarter.start`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/SaleStarter.sol),
+ * Contract:
+ * [`SaleStarter.start`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/SaleStarter.sol),
  * [`EnglishAuction.startWithBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol);
  * the request is `encodeStreamMintRequest`.
  */
@@ -293,15 +299,18 @@ export async function startCuratedSale(
 }
 
 /**
- * Publishes a work's record: its files, license and descriptive record become readable on
- * chain (`open`), and, when every file is stored in full, it is marked complete on chain so
- * the renderer can serve the art (`markOnChainComplete`). Anyone may send both; each is
- * skipped when done. The item and media must be the ones the work was minted from.
+ * Publishes a work's record. `open` makes its files, license and descriptive record readable on
+ * chain. When every file is stored in full, `markOnChainComplete` marks the record complete on
+ * chain so the renderer can serve the art.
+ *
+ * Anyone can send both; each is skipped when done. The item and media must be the ones the
+ * work was minted from.
  *
  * `SaleStarter.start` opens the record itself; a work started with `startWithBid` or any
  * Independent Stream work needs this call.
  *
- * Contract: [`StreamWorkFacts6529.open`, `markOnChainComplete`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamWorkFacts6529.sol).
+ * Contract: [`StreamWorkFacts6529.open`,
+ * `markOnChainComplete`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamWorkFacts6529.sol).
  */
 export async function openRecord(
   clients: StreamClients,
@@ -329,12 +338,15 @@ export async function openRecord(
 }
 
 /**
- * Opens the edition sale of a curated edition master, beside its 1/1 sale. Anyone may send
- * it, from the start of the 1/1 until 15 minutes after the 1/1 ends, which is when the edition
- * sale closes. Until someone opens it, nobody can bid on the editions. Nothing is sent when it
- * is open already.
+ * Opens the edition sale of a curated edition master, beside its 1/1 sale. Anyone can send it,
+ * from the start of the 1/1 until 15 minutes after the 1/1 ends, which is when the edition
+ * sale closes.
  *
- * Contract: [`UniformEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol)
+ * Until someone opens it, nobody can bid on the editions. Nothing is sent when it is open
+ * already.
+ *
+ * Contract:
+ * [`UniformEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol)
  * with `encodeCuratedEditionOpen(item, packageRoot, proof)`.
  *
  * @returns the edition sale's ID and the transaction (null when it was open already).

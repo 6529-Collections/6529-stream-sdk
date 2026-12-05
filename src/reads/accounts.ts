@@ -23,15 +23,16 @@ export interface ArtistIdRead {
  * The artist ID recorded for an address: the account it is (or was) the root of, or, with none,
  * the ID a new account for it gets (the address as a number).
  *
- * This is a lookup by ROOT. A wallet that acts for an account only through consolidation is
+ * This is a lookup by root. A wallet that acts for an account only through consolidation is
  * not a root: it reads as "no account" here, although the contracts accept its signatures for
- * that account. There is no on-chain lookup from such a wallet to its account, so when a
- * wallet may be consolidated, take the account's ID from where it is recorded (a work's
- * `artistId`, `PackageRegistry.acceptedAs`, a token's `artistId()`) and check it with
- * `readIsWallet`. An account whose root was replaced keeps its ID, so the old root still
- * reads that ID here: `readIsWallet` says who acts for it now.
+ * that account. There is no on-chain lookup from such a wallet to its account. When a wallet
+ * may be consolidated, take the account's ID from where it is recorded and check it with
+ * `readIsWallet`. The ID is recorded in a work's `artistId`, in `PackageRegistry.acceptedAs`
+ * and in a token's `artistId()`. An account whose root was replaced keeps its ID, so the old
+ * root still reads that ID here: `readIsWallet` says who acts for it now.
  *
- * Contract: [`Accounts.artistIdOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
+ * Contract:
+ * [`Accounts.artistIdOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  */
 export async function readArtistId(client: Client, instance: StreamInstance, wallet: Address): Promise<ArtistIdRead> {
   await assertInstanceChain(client, instance);
@@ -49,12 +50,13 @@ export async function readArtistId(client: Client, instance: StreamInstance, wal
  * wallet is this", so that a change in the contracts is a change here only.
  *
  * Today the contracts can only say it for a root (`artistIdOf`). For a wallet that acts for an
- * account through consolidation there is no lookup, so the caller names the accounts it could
- * be (`candidates`: for example the artist of the work or contract in question) and each is
+ * account through consolidation there is no lookup. The caller names the accounts it could be
+ * in `candidates`, for example the artist of the work or contract in question, and each is
  * checked with `isWallet`. Without a candidate that matches, the answer for such a wallet is
  * null, which does not prove it acts for nobody.
  *
- * Contract: [`Accounts.artistIdOf`, `isWallet`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
+ * Contract: [`Accounts.artistIdOf`,
+ * `isWallet`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  */
 export async function readAccountOf(
   client: Client,
@@ -91,7 +93,8 @@ export interface Account {
 /**
  * An account's identity, authority and payout address, or null when no account has this ID.
  *
- * Contract: [`Accounts.artist`, `activeAuthorityOf`, `payoutAddress`, `changeNonce`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
+ * Contract: [`Accounts.artist`, `activeAuthorityOf`, `payoutAddress`,
+ * `changeNonce`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  */
 export async function readAccount(client: Client, instance: StreamInstance, artistId: bigint): Promise<Account | null> {
   await assertInstanceChain(client, instance);
@@ -111,7 +114,8 @@ export async function readAccount(client: Client, instance: StreamInstance, arti
 /**
  * Whether `wallet` acts for the account `artistId` (its root, or a wallet consolidated with it).
  *
- * Contract: [`Accounts.isWallet`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
+ * Contract:
+ * [`Accounts.isWallet`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
  */
 export async function readIsWallet(client: Client, instance: StreamInstance, artistId: bigint, wallet: Address): Promise<boolean> {
   await assertInstanceChain(client, instance);
@@ -137,7 +141,8 @@ export interface Claimable {
  * The ETH credited to `account` on the three auction contracts: outbid 1/1 bids and edition
  * refunds are credited, never pushed, and wait to be withdrawn.
  *
- * Contract: [`EnglishAuction.claimable`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol),
+ * Contract:
+ * [`EnglishAuction.claimable`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol),
  * [`UniformEditionAuction.claimable`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
  */
 export async function readClaimable(client: Client, instance: StreamInstance, account: Address): Promise<Claimable> {

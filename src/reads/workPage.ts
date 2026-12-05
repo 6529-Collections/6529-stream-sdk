@@ -53,7 +53,7 @@ export type FactSource =
  * relative to what your RPC reports the chain to hold.
  */
 export interface WorkPage {
-  /** The work's permanent facts and its record. */
+  /** The work's facts and its record, as the chain holds them now. */
   readonly work: Work;
   /**
    * The item the work was minted from: parties, payees, the license it was approved with, sale
@@ -79,7 +79,8 @@ export interface WorkPage {
   };
   /**
    * The metadata the token contract serves to marketplaces and wallets (`tokenURI`), for
-   * comparing with what this page shows. It is the renderer's output and is not verified here.
+   * comparing with the verified parts of the work page. It is the renderer's output and is not
+   * verified here.
    */
   readonly metadata: TokenMetadata | null;
   /** The license now, whether it can still change, and the license the item was approved with. */
@@ -156,12 +157,15 @@ function reasonOf(error: unknown): readonly string[] {
 }
 
 /**
- * What a page about one work shows, in one call:
+ * What a page about one work shows, in one call: the work's facts, item, files, descriptive
+ * record, marketplace metadata, vaults, sales and edition.
+ *
+ * The result holds:
  *
  * - the work's facts, record, license and royalty (`readWork`);
  * - the item it was minted from, proven against the item hash the token stores (`readWorkItem`);
- * - its files, fetched and checked byte for byte (`fetchFile`), with the result and display
- *   advice per file, and the file list itself checked against the item's `mediaHash`;
+ * - its files, fetched and checked against their file IDs (`fetchFile`), with the result and
+ *   display advice per file, and the file list itself checked against the item's `mediaHash`;
  * - its descriptive record, fetched, verified and parsed;
  * - the metadata marketplaces see (`readTokenMetadata`), for comparison;
  * - the seller vault and its payees (`readSplit`), checked against the vault the mint
@@ -175,7 +179,7 @@ function reasonOf(error: unknown): readonly string[] {
  * (`readWorks`), statements about the work (`readStatements`), and artist names (the chain
  * holds profile IDs, not names).
  *
- * Contract: see `sources` in the result, and each read function named above.
+ * Contract: `sources` in the result names the contract and function behind each part.
  *
  * @throws StreamSdkError `NO_SUCH_WORK` if the token was never minted.
  */
