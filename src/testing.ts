@@ -12,7 +12,7 @@ export { allowClockDifferenceForTests } from "./reads/chain.js";
  * Placeholder profile fields for a test account: the values the contracts repository's test
  * flows use. FOR TEST INSTANCES ONLY. A real account's `profileId` is its 6529 profile ID and
  * `profileDocHash` the hash of its profile document, and the first acceptance or listing
- * stores them for good.
+ * stores them on the new account.
  */
 export function testProfile(account: Address): { profileId: Hex; profileDocHash: Hex } {
   const hash = (label: string) => keccak256(encodeAbiParameters([{ type: "string" }, { type: "address" }], [label, account]));

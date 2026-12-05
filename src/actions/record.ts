@@ -32,10 +32,13 @@ export interface WorkStateRead extends WorkState {
 /**
  * A work's changeable state (record file, license, royalty rate, renderer, version) and its
  * state hash, computed here from the fields read and checked against the contract's own
- * answer. Every signature over a change to a work names this hash, so the signer can see
- * which state they sign for.
+ * answer.
  *
- * Contract: [`WorkRules.versionOf`, `workStateHash`, `renouncedPowers`, `finalizeNoticeAt`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol),
+ * Every signature over a change to a work names this hash, so the signer can see which state
+ * they sign for.
+ *
+ * Contract: [`WorkRules.versionOf`, `workStateHash`, `renouncedPowers`,
+ * `finalizeNoticeAt`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol),
  * `StreamWorkFacts6529.factsOf`, `Stream6529.workOf`, `moduleOf`.
  *
  * @throws StreamSdkError `MISMATCH` if the hash computed here is not the contract's.
@@ -74,13 +77,16 @@ export async function readWorkState(client: Client, instance: StreamInstance, re
 
 /**
  * The lead artist points a work at a new descriptive record, until the record is finalized.
+ *
  * The new record must be stored in full in the content store as one chunk, as it is
- * (`storeFile` of a small JSON does that). Any wallet of the lead artist's account may send it.
+ * (`storeFile` of a small JSON does that). Any wallet of the lead artist's account can send
+ * it.
  *
  * The call names the state it was made for (read and computed here), so it fails instead of
  * overwriting a change someone made in between.
  *
- * Contract: [`WorkRules.setRecord`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
+ * Contract:
+ * [`WorkRules.setRecord`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
  */
 export async function setRecord(clients: StreamClients, instance: StreamInstance, args: WorkRef & { readonly recordFileId: Hex }): Promise<Sent> {
   await assertReady(clients, instance);
@@ -94,12 +100,15 @@ export async function setRecord(clients: StreamClients, instance: StreamInstance
 }
 
 /**
- * Finalizes a work's record: from then on its descriptive record and its renderer are fixed.
- * A wallet of the lead artist's account finalizes at once. Anyone else may, once the first
- * sale has an outcome: their first call only records a notice, and a call from 14 days later
+ * Finalizes a work's record: from then on its descriptive record and its renderer are fixed. A
+ * wallet of the lead artist's account finalizes at once.
+ *
+ * A wallet outside the lead artist's account can finalize once the first sale has an outcome.
+ * Its first call only records a notice, and a call from 14 days later
  * (`WorkRules.FINALIZE_NOTICE`) finalizes the record as it then stands.
  *
- * Contract: [`WorkRules.finalize`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
+ * Contract:
+ * [`WorkRules.finalize`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
  *
  * @returns the transaction, and whether the record is finalized now (false after a notice).
  */
@@ -138,9 +147,11 @@ export interface WorkConsent {
 const CONSENT_LIFETIME = 30 * 86_400;
 
 /**
- * A party of a work consents to relicensing it. Every party must consent, in the order the
- * item lists them, and the network then makes the call (`WorkRules.relicense`): a relicense
- * is never the artist's decision alone, and never the network's alone. CC0 is never left.
+ * A party of a work consents to relicensing it.
+ *
+ * Every party must consent, in the order the item lists them, and the network then makes the
+ * call (`WorkRules.relicense`): neither the artist nor the network can relicense a work alone.
+ * The contracts refuse to move a work out of CC0.
  *
  * Contract: message `Relicense` (`relicenseTypedData`), checked by
  * [`WorkRules.relicense`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
@@ -226,10 +237,12 @@ export async function signRenounce(
 /**
  * Sends a renunciation the lead artist signed (`signRenounce`). Giving up the power to repin
  * the renderer (`WORK_POWERS.RENDERER_REPIN`) needs the artist's signature only, on a
- * finalized work, and anyone may send it. Giving up the royalty-rate or relicense power also
- * needs the network to make the call.
+ * finalized work, and anyone can send it.
  *
- * Contract: [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
+ * Giving up the royalty-rate or relicense power also needs the network to make the call.
+ *
+ * Contract:
+ * [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
  */
 export async function renouncePowers(
   clients: StreamClients,
@@ -245,13 +258,15 @@ export async function renouncePowers(
 }
 
 /**
- * Registers a copy of one of a work's files outside the chain: `ar://<43-character
- * transaction ID>` (kind `LOCATOR_KIND.ARWEAVE`) or `ipfs://<CIDv1>` (kind `LOCATOR_KIND.IPFS`).
- * A wallet of the work's artist account may add locators until the record is finalized;
- * after that only the platform role. Locators are never removed. `fetchFile` checks whatever
- * a locator serves against the file's hash, so a wrong copy is skipped, not shown.
+ * Registers a copy of one of a work's files outside the chain: `ar://<43-character transaction
+ * ID>` (kind `LOCATOR_KIND.ARWEAVE`) or `ipfs://<CIDv1>` (kind `LOCATOR_KIND.IPFS`).
  *
- * Contract: [`WorkDelivery.addLocator`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/stream/WorkDelivery.sol).
+ * A wallet of the work's artist account can add locators until the record is finalized; after
+ * that only the platform role. Locators are never removed. `fetchFile` checks whatever a
+ * locator serves against the file's hash and skips a wrong copy.
+ *
+ * Contract:
+ * [`WorkDelivery.addLocator`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/stream/WorkDelivery.sol).
  */
 export async function addLocator(
   clients: StreamClients,
@@ -268,10 +283,13 @@ export async function addLocator(
 
 /**
  * Attests that the content store holds every chunk of a file, so the file counts as on chain.
- * Anyone may. A large file is attested over several calls of `chunksPerCall` chunks (default
- * 64); this sends them until the file is attested. Nothing is sent when it already is.
+ * Anyone can.
  *
- * Contract: [`ContentStore.attestComplete`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
+ * A large file is attested over several calls of `chunksPerCall` chunks (default 64); this
+ * sends them until the file is attested. Nothing is sent when it already is.
+ *
+ * Contract: [`ContentStore.attestComplete`,
+ * `isComplete`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
  *
  * @throws from the simulation, with `ContentChunkMissing`, if a chunk was never written.
  */

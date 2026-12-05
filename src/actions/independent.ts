@@ -63,16 +63,19 @@ async function deployArtistId(clients: StreamClients, instance: StreamInstance, 
  * nothing until it is listed (`listIndependentContract`).
  *
  * The contract is bound to one artist ID for good. By default that is the ID of the account
- * the connected wallet is the root of, or the ID its new account will get. A wallet that acts
- * for an account only through consolidation MUST pass that account's `artistId`: the chain has
- * no lookup from such a wallet to its account, and the default would bind the contract to a
- * new one-wallet account instead. A given `artistId` is checked: the wallet must act for it.
+ * the connected wallet is the root of, or the ID its new account gets. A wallet that acts for
+ * an account only through consolidation must pass that account's `artistId`. The chain has no
+ * lookup from such a wallet to its account, and the default would bind the contract to a new
+ * one-wallet account. A given `artistId` is checked: the wallet must act for it.
  *
  * `owner` is the ERC-173 owner marketplaces let edit the collection page; it has no power
- * over works. Default: the connected wallet. The deployment uses a lot of gas (about 23
- * million on Sepolia).
+ * over works. Default: the connected wallet. The deployment uses about 23 million gas: on
+ * Sepolia, the deployment in transaction
+ * `0xf87bb1c31da78f0a3c7f0726c470b2ebcb078cb2a89f5cc2a1aea7670e0e710d` of 28 November 2026 used
+ * 23,025,226.
  *
- * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamDeployer.sol)
+ * Contract:
+ * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependent721Config`.
  */
 export async function deployIndependentContract(
@@ -98,7 +101,8 @@ export async function deployIndependentContract(
  * Deploys the editions contract that partners an artist's 1/1 contract `master`. It is needed
  * only to sell editions of the artist's works, and must be listed too.
  *
- * Contract: [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamDeployer.sol)
+ * Contract:
+ * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependentEditionsConfig`.
  */
 export async function deployIndependentEditions(
@@ -130,19 +134,22 @@ export async function deployIndependentEditions(
 
 /**
  * Lists an artist's contract in the Independent Stream module, so sales can mint into it. The
- * wallet signs a consent to the listing, then sends `register`. A contract is listed once and
- * never leaves the directory (the network can delist it, which stops its sales).
+ * wallet signs a consent to the listing, then sends `register`.
+ *
+ * A contract is listed once and cannot return to unlisted. The network can set it to delisted,
+ * which stops new works and sales there.
  *
  * Whose account it is comes from the contract: its `artistId()`. If no account with that ID
  * exists yet, the listing creates it, which needs a registration signed by the wallet whose
- * number the ID is, and `profile`: the fields the new account stores for good. Otherwise the
- * account's stored profile is used, and any wallet of the account may sign the consent.
+ * number the ID is, and `profile`: the fields the new account stores. Otherwise the
+ * account's stored profile is used, and any wallet of the account can sign the consent.
  *
  * The listing subject the wallet consents to is computed here from the plan (`listingSubject`),
  * not taken from an RPC. Signatures expire `lifetimeSeconds` (default 24 hours) after the
  * chain's latest block.
  *
- * Contract: [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol);
+ * Contract:
+ * [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol);
  * messages `ArtistRegistration` and `Consent` in the accounts domain.
  *
  * @returns the transaction, or null when the contract was listed already (also when it was
@@ -188,7 +195,7 @@ export async function listIndependentContract(
     profile = args.profile;
   }
   if (!profile) {
-    throw new FlowError("INVALID_INPUT", "This artist has no account yet: pass the profile fields its registration will store.");
+    throw new FlowError("INVALID_INPUT", "This artist has no account yet: pass the profile fields its registration stores.");
   }
   const deadline = await chainDeadline(clients.public, args.lifetimeSeconds ?? 86_400);
   const domains = signingDomains(instance);
@@ -213,12 +220,14 @@ export async function listIndependentContract(
 }
 
 /**
- * The artist approves one item for one mint into their own 1/1 contract, with the royalty
- * rate its work gets (out of 100,000). Any wallet of the contract's artist may send it. The
- * approval can be changed until the item is minted. Nothing is sent when the item is approved
- * at this rate already.
+ * The artist approves one item for one mint into their own 1/1 contract, with the royalty rate
+ * its work gets (out of 100,000). Any wallet of the contract's artist can send it.
  *
- * Contract: [`IndependentStreamRegistry.approveItem`, `itemOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol).
+ * The approval can be changed until the item is minted. Nothing is sent when the item is
+ * approved at this rate already.
+ *
+ * Contract: [`IndependentStreamRegistry.approveItem`,
+ * `itemOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol).
  *
  * @throws FlowError `ITEM_NOT_APPROVED` when the item was minted already.
  */
@@ -243,8 +252,9 @@ export async function approveIndependentItem(
  *
  * The item hash and the consent subject are computed here.
  *
- * Contract: message `Consent` with subject `token` and what `independentConsent(itemHash, royaltyRate)`,
- * checked by [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol)
+ * Contract: message `Consent` with subject `token` and what `independentConsent(itemHash,
+ * royaltyRate)`, checked by
+ * [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol)
  * when the item is minted.
  */
 export async function signIndependentConsent(
@@ -271,13 +281,14 @@ export async function signIndependentConsent(
 
 /**
  * Starts the sale of an item the artist approved for their own contract: the work is minted
- * into the English auction. Anyone may send it. With `firstBid` (wei) the sender places the
+ * into the English auction. Anyone can send it. With `firstBid` (wei) the sender places the
  * first bid in the same transaction.
  *
- * If the item is minted already nothing is sent; the check compares item hashes, not only the
+ * If the item is minted already nothing is sent. The check compares item hashes as well as the
  * content (`readMintedToken`). The record is opened afterwards with `openRecord`.
  *
- * Contract: [`EnglishAuction.start`, `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol)
+ * Contract: [`EnglishAuction.start`,
+ * `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol)
  * with `encodeIndependentMint`.
  */
 export async function startIndependentSale(
@@ -310,10 +321,11 @@ export async function startIndependentSale(
 
 /**
  * Opens the edition sale of an Independent Stream edition master, beside its 1/1 sale. Anyone
- * may send it, from the start of the 1/1 until 15 minutes after the 1/1 ends. Nothing is sent
+ * can send it, from the start of the 1/1 until 15 minutes after the 1/1 ends. Nothing is sent
  * when it is open already.
  *
- * Contract: [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentEditionAuction.sol)
+ * Contract:
+ * [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentEditionAuction.sol)
  * with `encodeIndependentEditionOpen(item)`.
  */
 export async function openIndependentEditionSale(

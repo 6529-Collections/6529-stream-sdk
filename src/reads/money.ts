@@ -20,13 +20,15 @@ export interface EscrowCredit {
 }
 
 /**
- * What the revenue escrow holds for an account. A payment that could not be delivered (a
- * wallet that refused ETH, a token that blocks an address) is credited here instead, so the
- * sale still settles; the credit waits for anyone to flush it to the wallet it was made for.
- * A credit nobody flushes for the unclaimed period (180 days at launch) can be moved to the
- * network.
+ * What the revenue escrow holds for an account.
  *
- * Contract: [`RevenueEscrow.owed`, `expirableAt`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/RevenueEscrow.sol).
+ * A payment that could not be delivered is credited here instead, so the sale still settles. A
+ * wallet that refused ETH and a token that blocks an address are two causes. The credit waits
+ * for anyone to flush it to the wallet it was made for. A credit nobody flushes for the
+ * unclaimed period (180 days at launch) can be moved to the network.
+ *
+ * Contract: [`RevenueEscrow.owed`,
+ * `expirableAt`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/RevenueEscrow.sol).
  */
 export async function readEscrow(client: Client, instance: StreamInstance, wallet: Address, asset: Address = CURRENCY_ETH): Promise<EscrowCredit> {
   await assertInstanceChain(client, instance);
@@ -54,10 +56,11 @@ export interface NetworkVault {
 
 /**
  * The network's fee vault and museum vault: where each forwards to, and the ETH each holds.
- * Neither vault can send anywhere but its destination; anyone may trigger the forward
+ * Neither vault can send anywhere but its destination; anyone can trigger the forward
  * (`forwardVault`).
  *
- * Contract: [`GovernedVault.destination`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/GovernedVault.sol),
+ * Contract:
+ * [`GovernedVault.destination`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/GovernedVault.sol),
  * and `RevenueEscrow.owed`.
  */
 export async function readNetworkVaults(client: Client, instance: StreamInstance): Promise<NetworkVault[]> {
@@ -81,10 +84,13 @@ export async function readNetworkVaults(client: Client, instance: StreamInstance
 /**
  * Whether `wallet` is consolidated with `root` in the 6529 delegation contract (use case 999,
  * all collections, registered in both directions and not expired). A consolidated wallet acts
- * for the root's account with the same rights. Consolidations are made in the delegation
- * contract itself (`instance.delegation`), not in these contracts.
+ * for the root's account with the same rights.
  *
- * Contract: [`ConsolidationAdapter.isConsolidated`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/ConsolidationAdapter.sol).
+ * Consolidations are made in the delegation contract itself (`instance.delegation`), not in
+ * these contracts.
+ *
+ * Contract:
+ * [`ConsolidationAdapter.isConsolidated`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/ConsolidationAdapter.sol).
  */
 export async function readIsConsolidated(client: Client, instance: StreamInstance, root: Address, wallet: Address): Promise<boolean> {
   await assertInstanceChain(client, instance);

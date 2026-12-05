@@ -43,9 +43,10 @@ const OWN_ERROR_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Whether `error` is an error of this library, optionally one with `code`. Use it instead of
- * `instanceof` where two copies of the package may be loaded (a site and one of its
- * dependencies): it looks at the error's name and code, not at its class.
+ * Whether `error` is an error of this library, optionally one with `code`.
+ *
+ * Use it instead of `instanceof` where two copies of the package are loaded, by a site and by
+ * one of its dependencies. It looks at the error's name and code, and ignores its class.
  */
 export function isStreamSdkError(error: unknown, code?: StreamErrorCode): error is StreamSdkError {
   if (!(error instanceof Error) || !OWN_ERROR_NAMES.has(error.name)) return false;
@@ -78,8 +79,10 @@ export interface ErrorInfo {
 
 /**
  * One description of anything a read or an action can throw: this library's code, the
- * contract's own error name, and whether the user refused. For a site that maps failures to
- * its own sentences: switch on `code` first, then on `contractError`.
+ * contract's own error name, and whether the user refused.
+ *
+ * For a site that maps failures to its own sentences: switch on `code` first, then on
+ * `contractError`.
  */
 export function describeError(error: unknown): ErrorInfo {
   let contractArgs: readonly unknown[] | null = null;

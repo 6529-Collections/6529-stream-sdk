@@ -18,7 +18,7 @@ import { assertInstanceChain, contractAt, type StreamInstance } from "../instanc
 
 /**
  * One transaction an action is about to send, complete: where it goes, its calldata and
- * value, and the call it encodes. It was simulated as `account` just before, and did not
+ * value, and the call it encodes. It was simulated as `account` immediately before, and did not
  * revert.
  */
 export interface StreamTxRequest {
@@ -66,7 +66,7 @@ export interface StreamClients {
   readonly sendTransaction?: (request: StreamTxRequest) => Promise<Hex>;
   /**
    * Signs one typed-data message in place of the wallet client and answers the signature: a
-   * new one from the wallet, or one the site kept for this very message. The action uses
+   * new one from the wallet, or one the site kept for this same message. The action uses
    * what it gets; check a kept signature first (`isSignedBy`).
    */
   readonly signTypedData?: (request: StreamSignRequest) => Promise<Hex>;
@@ -154,9 +154,10 @@ export async function send<const TAbi extends Abi, TName extends ContractFunctio
 
 /**
  * A contract call as a complete transaction request: the calldata encoded from the ABI, the
- * value, and the contract's record name. What `StreamClients.sendTransaction` receives for
- * every send of an action; also for a site that builds a call of its own and wants the same
- * shape.
+ * value, and the contract's record name.
+ *
+ * What `StreamClients.sendTransaction` receives for every send of an action; also for a site
+ * that builds a call of its own and wants the same shape.
  */
 export function txRequest(
   instance: StreamInstance,

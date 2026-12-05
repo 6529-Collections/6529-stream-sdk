@@ -16,10 +16,11 @@ import type { ArtistIdentity, Payee } from "../types.js";
 import { assertReady, send, sign, type Sent, type StreamClients } from "./shared.js";
 
 /**
- * Pays out everything the escrow holds for `wallet` to that wallet. Anyone may call it; the
+ * Pays out everything the escrow holds for `wallet` to that wallet. Anyone can call it; the
  * money can only go to the wallet it was credited to.
  *
- * Contract: [`RevenueEscrow.flush`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/RevenueEscrow.sol).
+ * Contract:
+ * [`RevenueEscrow.flush`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/RevenueEscrow.sol).
  *
  * @returns the transaction and the amount paid.
  */
@@ -42,10 +43,11 @@ export async function flushEscrow(
 
 /**
  * Moves the part of an account's escrow credit that has waited the unclaimed period to the
- * network's fee vault. Anyone may call it, and it reverts while no part has waited long
+ * network's fee vault. Anyone can call it, and it reverts while no part has waited long
  * enough (`readEscrow(...).expirableNow` says how much has).
  *
- * Contract: [`RevenueEscrow.expire`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/RevenueEscrow.sol).
+ * Contract:
+ * [`RevenueEscrow.expire`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/RevenueEscrow.sol).
  */
 export async function expireEscrow(clients: StreamClients, instance: StreamInstance, args: { readonly wallet: Address; readonly asset?: Address }): Promise<Sent> {
   return send(clients, instance, {
@@ -57,10 +59,11 @@ export async function expireEscrow(clients: StreamClients, instance: StreamInsta
 }
 
 /**
- * Forwards what a network vault holds to its destination. Anyone may call it; the vault can
+ * Forwards what a network vault holds to its destination. Anyone can call it; the vault can
  * send nowhere else. `amount` is in wei (or the asset's smallest unit).
  *
- * Contract: [`GovernedVault.forward`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/GovernedVault.sol).
+ * Contract:
+ * [`GovernedVault.forward`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/GovernedVault.sol).
  */
 export async function forwardVault(
   clients: StreamClients,
@@ -83,13 +86,16 @@ export interface VaultClaim {
 }
 
 /**
- * Pays out several fixed-address payees of several vaults in one transaction. Anyone may call
- * it. Only payees named by a fixed address can be paid this way (a payee named by artist ID
- * must call `releaseFromVault` from its payout address, or sign with
- * `signReleaseAuthorization`). With `continueOnFailure` an item that fails is skipped and
- * reported as zero; without it one failure reverts the batch.
+ * Pays out several fixed-address payees of several vaults in one transaction. Anyone can call
+ * it.
  *
- * Contract: [`ClaimRouter.claim`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/ClaimRouter.sol).
+ * Only payees named by a fixed address can be paid this way (a payee named by artist ID must
+ * call `releaseFromVault` from its payout address, or sign with `signReleaseAuthorization`).
+ * With `continueOnFailure` an item that fails is skipped and reported as zero; without it one
+ * failure reverts the batch.
+ *
+ * Contract:
+ * [`ClaimRouter.claim`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/ClaimRouter.sol).
  */
 export async function claimMany(
   clients: StreamClients,
@@ -120,11 +126,11 @@ export interface SignedRelease {
  * send (`releaseSigned`). The connected wallet must be the payee's own address: the payout
  * address of its account, or the fixed address.
  *
- * Every field of the signed message comes from the caller or is computed here: the vault
- * address is derived locally from the payee list (`vaultAddress`), never read from an RPC,
- * and the amount is stated by the caller, `"all"` included. Only the deadline rests on the
- * chain's clock (`chainDeadline`). The result carries the message, so a page can show the
- * vault, recipient and amount before the wallet is asked.
+ * Every field of the signed message comes from the caller or is computed here. The vault
+ * address is derived locally from the payee list (`vaultAddress`) and never read from an RPC.
+ * The caller states the amount, `"all"` included. Only the deadline rests on the chain's clock
+ * (`chainDeadline`). The result carries the message, so a page can show the vault, recipient
+ * and amount before the wallet is asked.
  *
  * Contract: message `ReleaseAuthorization` (`releaseAuthorizationTypedData`), checked by
  * [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol).
@@ -164,10 +170,11 @@ export async function signReleaseAuthorization(
 }
 
 /**
- * Sends a release a payee signed (`signReleaseAuthorization`). Anyone may; the money goes to
+ * Sends a release a payee signed (`signReleaseAuthorization`). Anyone can; the money goes to
  * the recipient the payee named.
  *
- * Contract: [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol).
+ * Contract:
+ * [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol).
  */
 export async function releaseSigned(clients: StreamClients, instance: StreamInstance, release: SignedRelease): Promise<Sent> {
   return send(clients, instance, {
@@ -179,9 +186,10 @@ export async function releaseSigned(clients: StreamClients, instance: StreamInst
 }
 
 /**
- * The new root of an account signs its acceptance of a replacement of the root by the
- * network. The network stages the replacement with this proof; it takes effect after its
- * notice period unless a wallet of the account contests it (`cancelIdentityChange`).
+ * The new root of an account signs its acceptance of a replacement of the root by the network.
+ *
+ * The network stages the replacement with this proof; it takes effect after its notice period
+ * unless a wallet of the account contests it (`cancelIdentityChange`).
  *
  * Contract: message `ReplacementAcceptance` (`replacementAcceptanceTypedData`), checked by
  * [`Accounts.stageReplacement`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).

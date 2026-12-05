@@ -8,7 +8,7 @@
  *   node scripts/generate.mjs \
  *     --contracts ../6529-stream \
  *     --name sepolia-r10 \
- *     --record deployments/11155111/core-1795840548.json \
+ *     --record deployments/11155111/core-1795871904.json \
  *     --flows deployments/11155111/flows/r10.json
  *
  *   --contracts    a 6529-stream checkout (its git history is read, not its working tree)
@@ -143,7 +143,7 @@ function parseArgs(argv) {
   for (const required of ["contracts", "name", "record"]) {
     if (!args[required]) fail(`--${required} is required`);
   }
-  if (!/^[a-z][a-z0-9-]*$/.test(args.name)) fail("--name must be lower case letters, digits and dashes");
+  if (!/^[a-z][a-z0-9-]*$/.test(args.name)) fail(`--name must be lower case letters, digits and dashes; got "${args.name}"`);
   return args;
 }
 

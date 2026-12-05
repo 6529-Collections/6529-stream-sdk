@@ -29,10 +29,13 @@ function assertAuction(instance: StreamInstance, ref: Pick<EditionSaleRef, "auct
 
 /**
  * Bids for `quantity` copies at price step `step` of the sale's ladder. The bid pays exactly
- * `stepPrice(step) * quantity`, read from the contract here. Every winner pays the one
- * clearing price in the end; what was paid above it comes back when the bid is claimed.
+ * `stepPrice(step) * quantity`, read from the contract here.
  *
- * Contract: [`UniformEditionAuction.bid`, `stepPrice`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * Every winner pays the one clearing price in the end; what was paid above it comes back when
+ * the bid is claimed.
+ *
+ * Contract: [`UniformEditionAuction.bid`,
+ * `stepPrice`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
  *
  * @returns the transaction, the bid's ID (needed to raise and to claim) and what was paid.
  */
@@ -65,7 +68,8 @@ export async function bidEdition(
  * Moves the wallet's bid up to a higher price step, paying exactly the difference for every
  * unit. A raised bid joins the back of its new step.
  *
- * Contract: [`UniformEditionAuction.raise`, `bidOf`, `stepPrice`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * Contract: [`UniformEditionAuction.raise`, `bidOf`,
+ * `stepPrice`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
  */
 export async function raiseEditionBid(
   clients: StreamClients,
@@ -90,13 +94,16 @@ export async function raiseEditionBid(
 }
 
 /**
- * Settles a closed edition sale. Anyone may. Settlement runs in calls of bounded gas, so this
- * sends as many transactions as it takes (at most `maxTransactions`, default 20): the
- * contract is asked for the caller's next slice of the order before each one.
+ * Settles a closed edition sale. Anyone can.
+ *
+ * Settlement runs in calls of bounded gas, so this sends as many transactions as it takes, at
+ * most `maxTransactions` (default 20). Before each one it asks the contract for the caller's
+ * next slice of the order.
  *
  * It can settle only after the sale closed and its 1/1 was settled or cancelled.
  *
- * Contract: [`UniformEditionAuction.settle`, `settlementOrderFor`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * Contract: [`UniformEditionAuction.settle`,
+ * `settlementOrderFor`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
  *
  * @returns the transactions sent, whether the sale is settled now, and whether it ended void
  * instead (its 1/1 was cancelled: every bidder takes their ETH back with `claimEditionBid`).
@@ -129,7 +136,8 @@ export async function settleEditionSale(
  * Claims the wallet's bid after settlement: the copies it won are minted to `to` (default:
  * the wallet itself), and the ETH it did not spend is paid back.
  *
- * Contract: [`UniformEditionAuction.claimBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * Contract:
+ * [`UniformEditionAuction.claimBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
  *
  * @returns the transaction, the copies won and the ETH returned.
  */
@@ -148,10 +156,11 @@ export async function claimEditionBid(
 }
 
 /**
- * Claims someone else's bid for them. Anyone may: the copies go to the bidder, and the refund
+ * Claims someone else's bid for them. Anyone can: the copies go to the bidder, and the refund
  * is credited to the bidder, who withdraws it with `claimEditionCredit`.
  *
- * Contract: [`UniformEditionAuction.claimBidFor`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * Contract:
+ * [`UniformEditionAuction.claimBidFor`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
  */
 export async function claimEditionBidFor(
   clients: StreamClients,
@@ -175,7 +184,8 @@ function claimedOf(sent: Sent, args: EditionSaleRef & { readonly bidId: bigint }
  * Withdraws the ETH credited to the connected wallet on an edition auction (refunds that were
  * credited instead of paid), to `to` (default: the wallet itself).
  *
- * Contract: [`UniformEditionAuction.claim`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol)
+ * Contract:
+ * [`UniformEditionAuction.claim`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol)
  * with the ETH currency (the zero address).
  */
 export async function claimEditionCredit(
@@ -194,9 +204,10 @@ export async function claimEditionCredit(
 
 /**
  * Voids an edition sale that can no longer settle (`readEditionSale(...).abandonable`), so
- * every bidder can take their ETH back. Anyone may.
+ * every bidder can take their ETH back. Anyone can.
  *
- * Contract: [`UniformEditionAuction.abandon`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * Contract:
+ * [`UniformEditionAuction.abandon`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
  */
 export async function abandonEditionSale(clients: StreamClients, instance: StreamInstance, args: EditionSaleRef): Promise<Sent> {
   assertAuction(instance, args);

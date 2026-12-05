@@ -25,9 +25,9 @@ export const MAX_CLOCK_DIFFERENCE_SECONDS = 86_400;
  * A signature deadline on the chain's clock: the latest block's time plus `lifetimeSeconds`.
  *
  * The block time comes from the RPC, and a deadline is part of what gets signed, so it is
- * checked against this computer's clock: if the two differ by more than a day the call throws
- * instead of producing a signature that lives far longer (or shorter) than asked. A local
- * fork whose clock was moved needs `allowClockDifference`.
+ * checked against this computer's clock. If the two differ by more than a day, the call throws,
+ * so no signature lives far longer or shorter than asked. A local fork whose clock was moved
+ * needs the option `allowClockDifference`.
  */
 export async function chainDeadline(client: Client, lifetimeSeconds: number, options: { readonly allowClockDifference?: boolean } = {}): Promise<bigint> {
   if (!Number.isSafeInteger(lifetimeSeconds) || lifetimeSeconds <= 0) {
@@ -45,7 +45,7 @@ export async function chainDeadline(client: Client, lifetimeSeconds: number, opt
 let clockDifferenceAllowed = false;
 
 /**
- * Turns the clock check of `chainDeadline` off for the whole process. FOR LOCAL FORKS ONLY,
+ * Turns the clock check of `chainDeadline` off for the whole process. For local forks only,
  * where tests move the chain's clock by days; never in a page or a script that signs for real.
  */
 export function allowClockDifferenceForTests(allowed: boolean): void {
@@ -54,8 +54,10 @@ export function allowClockDifferenceForTests(allowed: boolean): void {
 
 /**
  * Whether `error` is a revert of the contract itself (not a network failure), optionally one
- * named `errorName`. A raw call that the node reports as "execution reverted" (viem's
- * `ExecutionRevertedError`, which carries no decoded name) counts when no name is asked for.
+ * named `errorName`.
+ *
+ * A raw call that the node reports as "execution reverted" (viem's `ExecutionRevertedError`,
+ * which carries no decoded name) counts when no name is asked for.
  */
 export function isContractRevert(error: unknown, errorName?: string): boolean {
   if (!(error instanceof BaseError)) return false;
@@ -90,8 +92,8 @@ function isPrunedHistory(error: unknown): boolean {
  * Runs one log request, and again (up to three more times, a little later each time) when
  * the answer is one that another node of the same provider may not give. A public RPC is many
  * nodes: the one asked for the logs can be a block behind the one that gave the block number,
- * and some keep less history than others. A provider that still says it has pruned the range
- * gets a `HistoryUnavailableError`.
+ * and the nodes differ in how much history they keep. A provider that still says it has pruned
+ * the range gets a `HistoryUnavailableError`.
  */
 async function logsRetried<T>(fromBlock: bigint, toBlock: bigint, request: () => Promise<T>): Promise<T> {
   for (let attempt = 0; ; attempt++) {
@@ -218,11 +220,13 @@ export type LogCache = LogSource & {
 
 /**
  * A log source that keeps each event query's logs in memory and, the next time, scans only
- * the blocks since: a page that reads many works, or the same work again, asks the RPC for
- * the new blocks and not for the whole history. Pass one cache as `logSource` to every read.
+ * the blocks since. Pass one cache as `logSource` to every read.
+ *
+ * A page that reads many works, or the same work again, then asks the RPC for the new blocks
+ * and not for the whole history.
  *
  * - The last `recheckBlocks` blocks (default 12) are scanned again each time, so a log from
- *   a block that was replaced is dropped. Raise it for a chain with deeper reorganisations.
+ *   a block that was replaced is dropped. Raise it for a chain with deeper reorganizations.
  * - A query with a fixed `toBlock` is not cached.
  * - Nothing is evicted and nothing is stored outside memory: one cache per page session, or
  *   call `clear()`.

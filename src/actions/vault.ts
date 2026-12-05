@@ -54,9 +54,11 @@ function amountOf(sent: Sent, instance: StreamInstance, index: number): bigint {
 /**
  * Pays a payee its share of what a vault holds. Sale proceeds are held in a work's seller
  * vault until each payee takes its part; royalties arrive there through the royalty vault
- * (`collectRoyalties`). The money goes to the payee: an artist account's payout address, or
- * the fixed address. For a payee named by artist ID the call must come from that account's
- * payout address; a payee named by a fixed address can be paid out by anyone.
+ * (`collectRoyalties`).
+ *
+ * The money goes to the payee: an artist account's payout address, or the fixed address. For a
+ * payee named by artist ID the call must come from that account's payout address; a payee
+ * named by a fixed address can be paid out by anyone.
  *
  * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol)
  * with salt zero, as a work's seller vault is derived. `readSplit` shows what is releasable.
@@ -76,7 +78,7 @@ export async function releaseFromVault(clients: StreamClients, instance: StreamI
 
 /**
  * As `releaseFromVault`, but the payee sends its share to `recipient` instead of its own
- * address. Only the payee itself may: the account's payout address, or the fixed address.
+ * address. Only the payee itself can: the account's payout address, or the fixed address.
  *
  * Contract: [`SplitLedger.releaseTo`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol).
  */
@@ -96,10 +98,12 @@ export async function releaseFromVaultTo(
 }
 
 /**
- * Moves a work's royalties on from its royalty vault to its seller vault. Royalties from
- * marketplaces are paid to the royalty vault, which splits them between the network and the
- * work's seller vault; this pays out the seller vault's part (and the network's with it).
- * Anyone may call it. The work's payees then take their shares with `releaseFromVault`.
+ * Moves a work's royalties on from its royalty vault to its seller vault.
+ *
+ * Royalties from marketplaces are paid to the royalty vault, which splits them between the
+ * network and the work's seller vault; this pays out the seller vault's part (and the
+ * network's with it). Anyone can call it. The work's payees then take their shares with
+ * `releaseFromVault`.
  *
  * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol)
  * on the royalty vault, whose payees are `Splits.royaltyPayees(sellerVault, feeRecipient, feeShare)`.

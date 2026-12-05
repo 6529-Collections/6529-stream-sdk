@@ -18,13 +18,16 @@ export interface Manifest {
 }
 
 /**
- * A file's ID in the content store. The ID commits to the chunk hashes, the stored length,
- * the encoding, the MIME type and the SHA-256 of the decoded media, so a file fetched from
- * anywhere can be checked against its ID alone.
+ * A file's ID in the content store.
+ *
+ * The ID commits to the chunk hashes, the stored length, the encoding, the MIME type and the
+ * SHA-256 of the decoded media. A file fetched from anywhere can therefore be checked against
+ * its ID alone.
  *
  * Rule: `keccak256(abi.encode(chunkHashes, length, encoding, mimeType, sha256Hash))`.
  *
- * Contract: [`ContentStore.manifestId`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
+ * Contract:
+ * [`ContentStore.manifestId`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
  */
 export function manifestId(manifest: Manifest): Hex {
   return keccak256(
@@ -47,7 +50,7 @@ export function splitChunks(bytes: Uint8Array): Uint8Array[] {
 /** `ContentStore.MAX_MIME_LENGTH`. */
 const MAX_MIME_LENGTH = 64;
 
-/** A file ready to store: its chunks, its manifest and the file ID it will get. */
+/** A file ready to store: its chunks, its manifest and the file ID it gets. */
 export interface PreparedFile extends Manifest {
   /** The bytes as they are stored. */
   readonly bytes: Uint8Array;
@@ -60,7 +63,8 @@ export interface PreparedFile extends Manifest {
  * Prepares a file for the content store, stored as it is (identity encoding): chunks, chunk
  * hashes, SHA-256 and the file ID, all computed here.
  *
- * Contract: the arguments of [`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
+ * Contract: the arguments of
+ * [`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
  */
 export function prepareFile(bytes: Uint8Array, mimeType: string): PreparedFile {
   if (bytes.length === 0) throw new FlowError("INVALID_INPUT", "A stored file cannot be empty.");

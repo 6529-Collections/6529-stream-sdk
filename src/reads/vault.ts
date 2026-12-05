@@ -14,10 +14,13 @@ import { readSplit, type Split, type WorkRef } from "./work.js";
 /**
  * The payee list of a work's royalty vault: the work's seller vault takes everything but the
  * network's share, and the network's fee recipient takes that share, both as fixed payees in
- * address order. With a fee share of zero there is no royalty vault: royalties go straight
- * to the seller vault.
+ * address order.
  *
- * Contract: [`Splits.royaltyPayees`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/Splits.sol).
+ * With a fee share of zero there is no royalty vault: royalties go straight to the seller
+ * vault.
+ *
+ * Contract:
+ * [`Splits.royaltyPayees`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/Splits.sol).
  */
 export function royaltyPayees(seller: Address, feeRecipient: Address, feeShare: number): Payee[] {
   const sellerPayee: Payee = { artistId: 0n, account: seller, share: DENOMINATOR - feeShare };
@@ -29,10 +32,12 @@ const WALLET_CREATED = /*#__PURE__*/ getAbiItem({ abi: splitLedgerAbi, name: "Wa
 
 /**
  * A vault (split wallet) by its address: its payees, and what each has released and can
- * release now in ETH. The payee list is not stored on chain; it is read from the event the
- * ledger emitted when the vault was created, and checked: the list must derive this address.
- * Returns null for a vault nobody has created yet (ETH sent to its address is still held for
- * it; build its payee list from the work's item and use `readSplit`).
+ * release now in ETH.
+ *
+ * The payee list is not stored on chain; it is read from the event the ledger emitted when the
+ * vault was created, and checked: the list must derive this address. Returns null for a vault
+ * nobody has created yet (ETH sent to its address is still held for it; build its payee list
+ * from the work's item and use `readSplit`).
  *
  * Contract: the `WalletCreated` event and `walletFor`, `releasable`, `released` of
  * [`SplitLedger`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol).
@@ -64,12 +69,14 @@ export interface RoyaltyVault {
 }
 
 /**
- * The royalty vault of a work. Royalties are NOT paid to the seller vault: they go to a
- * second vault that splits them between the network and the seller vault. Anyone can move the
- * seller vault's part on (`collectRoyalties`), and the work's payees then take their shares
- * from the seller vault as they do for sale proceeds (`releaseFromVault`).
+ * The royalty vault of a work. Royalties are not paid to the seller vault: they go to a second
+ * vault that splits them between the network and the seller vault.
  *
- * Contract: [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol)
+ * Anyone can move the seller vault's part on (`collectRoyalties`), and the work's payees then
+ * take their shares from the seller vault as they do for sale proceeds (`releaseFromVault`).
+ *
+ * Contract:
+ * [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol)
  * (`royaltyReceiver`), and `readVault`.
  */
 export async function readRoyaltyVault(client: Client, instance: StreamInstance, ref: WorkRef, options: LogScanOptions = {}): Promise<RoyaltyVault> {

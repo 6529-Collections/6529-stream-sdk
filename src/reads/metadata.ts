@@ -27,10 +27,12 @@ export interface WorkRecord {
 /**
  * Reads the known keys out of a record's JSON (as `fetchRecord` returns it): name,
  * description, artists, year, medium, dimensions, attributes, dependencies. A key that is
- * missing or of another type comes back null or empty; nothing throws. Every string is the
- * artist's own text: escape it for display.
+ * missing or of another type comes back null or empty; nothing throws.
  *
- * Contract: the keys [`Renderer`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/Renderer.sol)
+ * Every string is the artist's own text: escape it for display.
+ *
+ * Contract: the keys
+ * [`Renderer`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/Renderer.sol)
  * reads from a record for `tokenURI`.
  */
 export function parseRecord(json: unknown): WorkRecord {
@@ -87,12 +89,16 @@ function parseDataUri(uri: string): Record<string, unknown> | null {
 /**
  * The metadata of a work as marketplaces and wallets see it: `tokenURI(tokenId)`, with its
  * JSON parsed when it is a `data:` URI. Use it to compare what a page shows with what a
- * marketplace will show. It is the renderer's output: an `image` or `animation_url` inside it
- * can point anywhere, so treat it as untrusted and prefer `fetchWorkFile` for the art itself.
- * Returns null when the token does not exist or its renderer does not answer.
+ * marketplace shows.
  *
- * Contract: [`Stream6529.tokenURI`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol),
- * answered by [`Renderer.tokenURI`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/Renderer.sol).
+ * It is the renderer's output: an `image` or `animation_url` inside it can point anywhere, so
+ * treat it as untrusted and prefer `fetchWorkFile` for the art itself. Returns null when the
+ * token does not exist or its renderer does not answer.
+ *
+ * Contract:
+ * [`Stream6529.tokenURI`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol),
+ * answered by
+ * [`Renderer.tokenURI`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/Renderer.sol).
  */
 export async function readTokenMetadata(client: Client, instance: StreamInstance, ref: WorkRef): Promise<TokenMetadata | null> {
   await assertInstanceChain(client, instance);
@@ -109,7 +115,8 @@ export async function readTokenMetadata(client: Client, instance: StreamInstance
  * A token contract's own metadata (`contractURI`, ERC-7572), parsed like `readTokenMetadata`.
  * Works for the 1/1 contracts and the editions contracts.
  *
- * Contract: [`Stream6529.contractURI`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol).
+ * Contract:
+ * [`Stream6529.contractURI`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol).
  */
 export async function readContractMetadata(client: Client, instance: StreamInstance, token?: Address): Promise<TokenMetadata | null> {
   await assertInstanceChain(client, instance);
@@ -167,7 +174,8 @@ export interface Edition {
  * can be minted, its royalty, its metadata URI, and a holder's balance. `editions` is the
  * ERC-1155 contract (`readEditionVenue(...).editions`; default: the instance's curated one).
  *
- * Contract: the `EditionCreated` event and [`StreamEditions6529.editionOf`, `uri`, `balanceOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamEditions6529.sol).
+ * Contract: the `EditionCreated` event and [`StreamEditions6529.editionOf`, `uri`,
+ * `balanceOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamEditions6529.sol).
  */
 export async function readEdition(
   client: Client,
@@ -224,10 +232,13 @@ export interface WorkListing {
 /**
  * The works of a token contract, oldest first, optionally only one collection's or one
  * artist's. Read from the contract's `WorkMinted` events, so it includes works that were
- * burned since; `readWork` tells what each is now. For a testnet's volumes a scan is enough;
- * a site with many works wants an indexer.
+ * burned since; `readWork` tells what each is now.
  *
- * Contract: the `WorkMinted` event of [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol)
+ * Without a `logSource`, each call scans the events from the instance's start block. A site
+ * with its own indexer can use this read to check it.
+ *
+ * Contract: the `WorkMinted` event of
+ * [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol)
  * (indexed by token, collection and artist).
  */
 export async function readWorks(
@@ -296,10 +307,13 @@ export interface Statements {
 
 /**
  * The statements the log holds about a subject: a token (`token`, `id`), or, with the zero
- * address as token, a package (`id` is the package root as a number). Statements are
- * append-only attributions: who said what about a work, with a hash of the document.
+ * address as token, a package (`id` is the package root as a number).
  *
- * Contract: [`StatementLog.chainOf`, `latestDisputeOutcome`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/StatementLog.sol)
+ * Statements are append-only attributions: who said what about a work, with a hash of the
+ * document.
+ *
+ * Contract: [`StatementLog.chainOf`,
+ * `latestDisputeOutcome`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/StatementLog.sol)
  * and its `StatementAppended` event.
  */
 export async function readStatements(
