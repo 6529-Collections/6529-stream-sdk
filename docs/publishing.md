@@ -25,12 +25,17 @@ for the whole library.
 ## Trusted publishing
 
 The workflow holds no npm token. npm accepts its upload because the package's settings name this
-repository's workflow as a trusted publisher. That was set up for this package on 2 December 2026,
-and npm lists two versions from before 0.1.0: `0.0.0-stage` and `0.1.0-bootstrap.0`. A package
-under a new name needs the same steps, from the owner of the npm scope. The third is optional.
+repository's workflow as a trusted publisher. That was set up for this package on 2 December 2026.
+npm lists two versions from before 0.1.0. Step 1 publishes `0.1.0-bootstrap.0`. `0.0.0-stage`
+appeared at 08:22 UTC, two minutes before it, and nothing in this repository says what published
+it.
 
-1. npm adds a trusted publisher only to a package that has a version, so publish a bootstrap
-   prerelease once by hand, in the `@6529-collections` organization. From a clean checkout of
+For a package under a new name, the owner of the npm scope does steps 1 and 2. Step 3 is optional.
+
+1. A trusted publisher is added in the package's settings on npmjs.com, as npm's
+   [trusted publishing page](https://docs.npmjs.com/trusted-publishers) describes, so the package
+   must exist first. Publish a bootstrap prerelease once by hand, in the `@6529-collections`
+   organization. From a clean checkout of
    `main`, run `npm ci`, `npm run build`,
    `npm version 0.1.0-bootstrap.0 --no-git-tag-version` and
    `npm publish --access public --tag bootstrap`. Do not commit the version change.
@@ -65,6 +70,6 @@ node scripts/instances.mjs --contracts ../6529-stream
 
 The run writes the instance's file, with its constant (`sepoliaR10` for the entry `sepolia-r10`),
 and `src/generated/instances.ts`, which exports `instances` (every instance by name) and
-`latestInstance`. For the newest instance it also writes the ABIs. Then publish a new version as
-above. The library carries one set of ABIs, those of its newest instance. An older instance stays
+`latestInstance`. For the newest instance it also writes the ABIs. Then publish a new version by the steps of
+[Each release](#each-release). The library carries one set of ABIs, those of its newest instance. An older instance stays
 in the list only while every function the library calls kept its shape.
