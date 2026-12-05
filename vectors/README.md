@@ -20,13 +20,15 @@ produced. `SdkVectors.t.sol`, in this folder, is the Foundry test that produces 
   hash, leaf, media hash, license key, file ID, sale ID, statement subject key, listing subject,
   Independent Stream consent and work state hash.
 - A package tree has every proof checked by the contracts' own `isItem` before it is printed.
-- A signed message takes its digest from the contract. Either the real contract accepted the
-  signature in a real call, or the contract's own view function returned the digest and the test
-  signed it.
+- A signed message is a vector only after the real contract accepted its signature in a real
+  call, or after the contract's own view function returned its digest and the test signed that
+  digest. The test builds the three work rules digests itself, from the typehash `WorkRules`
+  returns, and makes the real call for each change.
 - A byte encoding passed to a call is the bytes the real call was made with: the start
-  requests, the Independent Stream deploy configuration and the curated edition `open` data.
-  Every other encoding is `abi.encode` of a value the test built, and the test makes no call
-  with it. The Independent Stream edition `open` data is one of those.
+  requests, the Independent Stream deploy configuration, the curated edition `open` data, the
+  curation approval's attestation and each party's acceptance proof. Every other encoding is
+  `abi.encode` of a value the test built, and the test makes no call with those bytes. The
+  Independent Stream edition `open` data is one of those.
 - An EIP-712 domain name is what each deployed contract reports about itself
   (`eip712Domain()`, EIP-5267). The tests compare the generated `instance.protocol` strings
   with these, so a domain name that was generated wrongly, or that changed in the contracts,
@@ -35,8 +37,8 @@ produced. `SdkVectors.t.sol`, in this folder, is the Foundry test that produces 
 ## The test keys
 
 Signers are test keys derived from a label, the way forge's `makeAddrAndKey` derives them: the
-private key is `keccak256` of the label's bytes. The vectors file holds only the labels, such
-as `sdk vector artist`. The TypeScript test derives the same keys, signs the same messages and
+private key is `keccak256` of the label's bytes. The vectors file holds the labels, such as
+`sdk vector artist`, and no private key. The TypeScript test derives the same keys, signs the same messages and
 expects the same signature bytes. These keys guard nothing.
 
 ## Produce the file again
@@ -50,15 +52,15 @@ npm test
 ```
 
 The first command writes `test/vectors/sepolia-r10.json`, and `npm test` then checks the
-TypeScript against it. The command exits with a `make-vectors:` error when one of its checks fails. It then
-writes no vectors file. Three of the checks concern the checkout and the run:
+TypeScript against it. When one of its checks fails, the command exits with a `make-vectors:`
+error and writes no vectors file. Three of the errors concern the checkout and the run:
 
 - the checkout has changes under `src/`, `script/`, `lib/` or `foundry.toml`;
 - its `src/` differs from the instance's `sourceCommit`;
 - the forge run did not pass.
 
-The other checks cover the arguments, the instance's file in `src/generated/` and the lines the
-test printed.
+The other errors concern the arguments, the instance's file in `src/generated/` and the lines
+the test printed.
 
 The same commit gives the same file, because nothing in the test depends on the time or on
 randomness.
