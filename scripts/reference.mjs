@@ -123,6 +123,10 @@ function functionsOf(file) {
     const contract = paragraphs.find((paragraph) => paragraph.startsWith("Contract:"));
     if (!contract && !NO_CONTRACT.has(name)) fail(`${file}: ${name} does not say which contract function it rests on (a "Contract:" paragraph)`);
     const notes = paragraphs.slice(1).filter((paragraph) => !paragraph.startsWith("Contract:") && !paragraph.startsWith("@"));
+    // The comment is split at blank lines, so a code block with a blank line inside would be cut in two.
+    for (const note of notes) {
+      if ((note.match(/```/g) ?? []).length % 2 === 1) fail(`${file}: a code block in ${name}'s comment holds a blank line; the page cannot show it. Remove the blank line.`);
+    }
     found.push({ name, summary: cell(summary), notes, contract: contract ? cell(contract.slice("Contract:".length)) : "none: a local helper" });
   }
   return found;
