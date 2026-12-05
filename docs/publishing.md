@@ -26,23 +26,23 @@ for the whole library.
 
 The workflow holds no npm token. npm accepts its upload because the package's settings name this
 repository's workflow as a trusted publisher. That was set up for this package on 2 December 2026.
-npm lists two versions from before 0.1.0. Step 1 publishes `0.1.0-bootstrap.0`. `0.0.0-stage`
-appeared at 08:22 UTC, two minutes before it, and nothing in this repository says what published
-it.
+npm lists two versions from before 0.1.0. `0.1.0-bootstrap.0` is the prerelease that step 1
+below publishes. `0.0.0-stage` appeared at 08:22 UTC on 2 December 2026, two minutes before it.
+No file in this repository publishes it.
 
 For a package under a new name, the owner of the npm scope does steps 1 and 2. Step 3 is optional.
 
-1. A trusted publisher is added in the package's settings on npmjs.com, as npm's
-   [trusted publishing page](https://docs.npmjs.com/trusted-publishers) describes, so the package
-   must exist first. Publish a bootstrap prerelease once by hand, in the `@6529-collections`
-   organization. From a clean checkout of
-   `main`, run `npm ci`, `npm run build`,
+1. Publish a bootstrap prerelease once by hand, in the `@6529-collections` organization. The
+   package must exist first, because you add a trusted publisher in the package's settings on
+   npmjs.com, as npm's [trusted publishing page](https://docs.npmjs.com/trusted-publishers)
+   describes. From a clean checkout of `main`, run `npm ci`, `npm run build`,
    `npm version 0.1.0-bootstrap.0 --no-git-tag-version` and
    `npm publish --access public --tag bootstrap`. Do not commit the version change.
 2. In the package's settings, add a trusted publisher: GitHub Actions, organization
    `6529-Collections`, repository `6529-stream-sdk`, workflow file `publish.yml`, environment
    `npm-publish`.
-3. Require two-factor authentication and disallow tokens for the package.
+3. In the package's settings, under Publishing access, select "Require two-factor authentication
+   and disallow tokens".
 
 Until step 2 is done, the workflow's last step fails and nothing is published.
 
