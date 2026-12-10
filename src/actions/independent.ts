@@ -75,7 +75,7 @@ async function deployArtistId(clients: StreamClients, instance: StreamInstance, 
  * 23,025,226.
  *
  * Contract:
- * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamDeployer.sol)
+ * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependent721Config`.
  */
 export async function deployIndependentContract(
@@ -102,7 +102,7 @@ export async function deployIndependentContract(
  * only to sell editions of the artist's works, and must be listed too.
  *
  * Contract:
- * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamDeployer.sol)
+ * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependentEditionsConfig`.
  */
 export async function deployIndependentEditions(
@@ -149,7 +149,7 @@ export async function deployIndependentEditions(
  * chain's latest block.
  *
  * Contract:
- * [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol);
+ * [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol);
  * messages `ArtistRegistration` and `Consent` in the accounts domain.
  *
  * @returns the transaction, or null when the contract was listed already (also when it was
@@ -227,7 +227,7 @@ export async function listIndependentContract(
  * approved at this rate already.
  *
  * Contract: [`IndependentStreamRegistry.approveItem`,
- * `itemOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol).
+ * `itemOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol).
  *
  * @throws FlowError `ITEM_NOT_APPROVED` when the item was minted already.
  */
@@ -254,7 +254,7 @@ export async function approveIndependentItem(
  *
  * Contract: message `Consent` with subject `token` and what `independentConsent(itemHash,
  * royaltyRate)`, checked by
- * [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol)
+ * [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol)
  * when the item is minted.
  */
 export async function signIndependentConsent(
@@ -288,7 +288,7 @@ export async function signIndependentConsent(
  * content (`readMintedToken`). The record is opened afterwards with `openRecord`.
  *
  * Contract: [`EnglishAuction.start`,
- * `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol)
+ * `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol)
  * with `encodeIndependentMint`.
  */
 export async function startIndependentSale(
@@ -325,7 +325,7 @@ export async function startIndependentSale(
  * when it is open already.
  *
  * Contract:
- * [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentEditionAuction.sol)
+ * [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentEditionAuction.sol)
  * with `encodeIndependentEditionOpen(item)`.
  */
 export async function openIndependentEditionSale(

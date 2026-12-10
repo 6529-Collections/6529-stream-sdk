@@ -51,7 +51,6 @@ import {
   releaseAuthorizationTypedData,
   replacementAcceptanceTypedData,
   saleId,
-  sepoliaR10,
   signingDomains,
   statementAuthorizationTypedData,
   statementSubjectKey,
@@ -59,15 +58,20 @@ import {
 } from "../../src/index.js";
 import { sepoliaTransport } from "../../examples/rpc.js";
 import { SAMPLE_TOKEN_ID } from "../../examples/sample.js";
+import { instance } from "../helpers/instance.js";
 
 /**
- * Read-only checks against the deployed Sepolia r10 contracts: each digest this library
- * computes equals what the contract's own view function answers, and a real work verifies.
- * Not part of CI (it needs an RPC):
+ * Read-only checks against the deployed contracts of one Sepolia instance: each digest this
+ * library computes equals what the contract's own view function answers, and a real work
+ * verifies. vitest.live.config.ts runs the file once for each instance of the library. Not
+ * part of CI (it needs an RPC):
  *
  *   npm run test:live
  */
-const instance = sepoliaR10;
+/** The work the checks read on each instance when none is named. The newest instance's is the examples' sample. */
+const SAMPLE_TOKEN: Record<string, bigint> = { "sepolia-r10": 2n, "sepolia-r12": SAMPLE_TOKEN_ID };
+const sampleTokenId = SAMPLE_TOKEN[instance.name];
+if (sampleTokenId === undefined) throw new Error(`test/live/instance.test.ts names no sample work for ${instance.name}`);
 const protocol = instance.protocol;
 const client = createPublicClient({
   chain: sepolia,
@@ -81,7 +85,7 @@ const other: Address = "0x8ad6488f23176914FA2B43ccfd4FA99B07d50fa7";
 const h = (label: string): Hex => keccak256(toBytes(label));
 const identity = { root: other, payout: wallet, profileId: h("profile"), profileDocHash: h("document") };
 
-describe("digests against r10's own view functions", () => {
+describe(`digests against the view functions of ${instance.name}`, () => {
   it("every contract code hash is deployed code, on Sepolia", async () => {
     expect(await client.getChainId()).toBe(instance.chainId);
     for (const address of [...Object.values(a), instance.openGate ?? zeroAddress]) {
@@ -211,7 +215,7 @@ describe("digests against r10's own view functions", () => {
 
   it("the gate's oneItemPackage and mediaHashOf agree with the local hashes", async () => {
     const gate = instance.openGate;
-    if (!gate) throw new Error("r10 has a gate");
+    if (!gate) throw new Error(`${instance.name} has a gate`);
     const { item, media } = buildItem(protocol, {
       artist: wallet,
       artistId: BigInt(wallet),
@@ -230,23 +234,55 @@ describe("digests against r10's own view functions", () => {
 });
 
 /**
- * The work the checks below read: `SAMPLE_TOKEN_ID` of examples/sample.ts, or the token
- * `STREAM_LIVE_TOKEN` names. The checks are derived from the work's own state, so they hold
- * for a work whose file cannot be fetched too (token 1: registered, never stored, no locator).
- * What the documents say about the sample work itself is checked at the end.
+ * The work the checks below read: the instance's sample work, or the token `STREAM_LIVE_TOKEN`
+ * names. The checks are derived from the work's own state, so they hold for a work whose file
+ * cannot be fetched too (token 1 of r10: registered, never stored, no locator). What the
+ * documents say about each sample work itself is checked first.
  */
-describe("a real work on r10", () => {
-  const tokenId = process.env["STREAM_LIVE_TOKEN"] ? BigInt(process.env["STREAM_LIVE_TOKEN"]) : SAMPLE_TOKEN_ID;
+describe(`a real work on ${instance.name}`, () => {
+  const tokenId = process.env["STREAM_LIVE_TOKEN"] ? BigInt(process.env["STREAM_LIVE_TOKEN"]) : sampleTokenId;
   const ref = { tokenId };
+  const allChecks = { itemMatchesToken: true, contentMatchesPrimaryFile: true, filesMatchItem: true, splitMatchesMint: true, filesVerified: true };
+  const svgOnChain = { mimeType: "image/svg+xml", onChain: true, check: { status: "verified", source: "onchain" }, display: { kind: "svg" } };
 
-  it("the sample work is what the README and examples/sample.ts say it is", async () => {
-    const page = await readWorkPage(client, instance, { tokenId: SAMPLE_TOKEN_ID }, { fetchFiles: "all" });
+  // r12's sample is the work the README's first example and examples/sample.ts name.
+  it.runIf(instance.name === "sepolia-r12")("the sample work of r12 is what the README and examples/sample.ts say it is", async () => {
+    const page = await readWorkPage(client, instance, { tokenId: sampleTokenId }, { fetchFiles: "all" });
+    expect(page.record.parsed).toMatchObject({ name: "Harbor Lights", artists: ["Mara Lindqvist"] });
+    expect(page.work).toMatchObject({ kind: ITEM_KIND.ORIGINAL, curated: true, collection: { id: 1n, name: "Sepolia Test Works" } });
+    // It verifies in full: every check, and the art's bytes from the chain.
+    expect(page.checks).toEqual(allChecks);
+    expect(page.files).toHaveLength(1);
+    expect(page.files[0]).toMatchObject(svgOnChain);
+    expect(page.files[0]?.bytes?.length).toBe(4425);
+    // It is a 1/1 with no edition, sold in a 24-hour sale that took two bids in its first minutes.
+    expect(page.edition).toBeNull();
+    expect(page.editionSale).toBeNull();
+    expect(page.sale.config.duration).toBe(86_400);
+    expect(page.sale.bid).toBeGreaterThanOrEqual(parseEther("0.0525"));
+    expect(page.saleHistory?.bids.length).toBeGreaterThanOrEqual(2);
+    expect(page.saleHistory?.bids.at(-1)).toMatchObject({ amount: parseEther("0.05"), blockNumber: 12_310_818n });
+    // The sale ends on 11 December 2026 (later if a late bid extends it), and anyone can then
+    // settle it. Until that settlement the token records no first sale; after it, a sale to the top bidder.
+    if (page.sale.state === "settled") {
+      expect(page.work.firstSale).toBe("sold");
+      expect(page.saleHistory?.settlement).toMatchObject({ buyer: page.work.owner, price: page.sale.bid });
+    } else {
+      expect(["active", "ended"]).toContain(page.sale.state);
+      expect(page.work).toMatchObject({ firstSale: "none", owner: a.englishAuction });
+      expect(page.saleHistory?.settlement).toBeNull();
+    }
+  });
+
+  // r10's sample is an edition master whose two sales are over: the reads of a settled work.
+  it.runIf(instance.name === "sepolia-r10")("the sample work of r10 is the settled edition master it was when r10 was the newest instance", async () => {
+    const page = await readWorkPage(client, instance, { tokenId: sampleTokenId }, { fetchFiles: "all" });
     expect(page.record.parsed?.name).toBe("Tidal Lines");
     expect(page.work).toMatchObject({ kind: ITEM_KIND.EDITION_MASTER, firstSale: "sold" });
     // It verifies in full: every check, and the art's bytes from the chain.
-    expect(page.checks).toEqual({ itemMatchesToken: true, contentMatchesPrimaryFile: true, filesMatchItem: true, splitMatchesMint: true, filesVerified: true });
+    expect(page.checks).toEqual(allChecks);
     expect(page.files).toHaveLength(1);
-    expect(page.files[0]).toMatchObject({ mimeType: "image/svg+xml", onChain: true, check: { status: "verified", source: "onchain" }, display: { kind: "svg" } });
+    expect(page.files[0]).toMatchObject(svgOnChain);
     expect(page.files[0]?.bytes?.length).toBe(10229);
     // The 1/1 sold for 0.05 ETH; the edition sale is over: 1 minted, sealed maximum 1, cap 5.
     expect(page.sale.state).toBe("settled");

@@ -35,7 +35,7 @@ function assertAuction(instance: StreamInstance, ref: Pick<EditionSaleRef, "auct
  * the bid is claimed.
  *
  * Contract: [`UniformEditionAuction.bid`,
- * `stepPrice`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * `stepPrice`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuction.sol).
  *
  * @returns the transaction, the bid's ID (needed to raise and to claim) and what was paid.
  */
@@ -69,7 +69,7 @@ export async function bidEdition(
  * unit. A raised bid joins the back of its new step.
  *
  * Contract: [`UniformEditionAuction.raise`, `bidOf`,
- * `stepPrice`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * `stepPrice`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuction.sol).
  */
 export async function raiseEditionBid(
   clients: StreamClients,
@@ -103,7 +103,7 @@ export async function raiseEditionBid(
  * It can settle only after the sale closed and its 1/1 was settled or cancelled.
  *
  * Contract: [`UniformEditionAuction.settle`,
- * `settlementOrderFor`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * `settlementOrderFor`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuction.sol).
  *
  * @returns the transactions sent, whether the sale is settled now, and whether it ended void
  * instead (its 1/1 was cancelled: every bidder takes their ETH back with `claimEditionBid`).
@@ -137,7 +137,7 @@ export async function settleEditionSale(
  * the wallet itself), and the ETH it did not spend is paid back.
  *
  * Contract:
- * [`UniformEditionAuction.claimBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * [`UniformEditionAuction.claimBid`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuction.sol).
  *
  * @returns the transaction, the copies won and the ETH returned.
  */
@@ -160,7 +160,7 @@ export async function claimEditionBid(
  * is credited to the bidder, who withdraws it with `claimEditionCredit`.
  *
  * Contract:
- * [`UniformEditionAuction.claimBidFor`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * [`UniformEditionAuction.claimBidFor`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuction.sol).
  */
 export async function claimEditionBidFor(
   clients: StreamClients,
@@ -185,7 +185,7 @@ function claimedOf(sent: Sent, args: EditionSaleRef & { readonly bidId: bigint }
  * credited instead of paid), to `to` (default: the wallet itself).
  *
  * Contract:
- * [`UniformEditionAuction.claim`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol)
+ * [`UniformEditionAuction.claim`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuction.sol)
  * with the ETH currency (the zero address).
  */
 export async function claimEditionCredit(
@@ -207,7 +207,7 @@ export async function claimEditionCredit(
  * every bidder can take their ETH back. Anyone can.
  *
  * Contract:
- * [`UniformEditionAuction.abandon`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * [`UniformEditionAuction.abandon`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuction.sol).
  */
 export async function abandonEditionSale(clients: StreamClients, instance: StreamInstance, args: EditionSaleRef): Promise<Sent> {
   assertAuction(instance, args);

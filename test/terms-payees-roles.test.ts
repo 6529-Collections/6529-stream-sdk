@@ -9,12 +9,11 @@ import {
   readRoleGrants,
   readSaleTerms,
   readSplit,
-  sepoliaR10,
   vaultAddress,
   type LogSource,
   type Payee,
-  type StreamInstance,
 } from "./helpers/exports.js";
+import { instance } from "./helpers/instance.js";
 import { MockRevert, mockChain } from "./helpers/mockChain.js";
 import { accessManagerAbi } from "../src/generated/abis/AccessManager.js";
 import { assetAllowlistAbi } from "../src/generated/abis/AssetAllowlist.js";
@@ -22,7 +21,6 @@ import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
 import { splitLedgerAbi } from "../src/generated/abis/SplitLedger.js";
 import { uniformEditionAuctionAbi } from "../src/generated/abis/UniformEditionAuction.js";
 
-const instance: StreamInstance = sepoliaR10;
 const a = instance.addresses;
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
 const NOW = 1_800_000_000n;

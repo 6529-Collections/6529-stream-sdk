@@ -77,9 +77,9 @@ export interface ItemProblem {
  * address need not be a party.
  *
  * Contract: `_checkItem` of
- * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol)
+ * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol)
  * and the payee order of
- * [`Splits`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/Splits.sol).
+ * [`Splits`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/Splits.sol).
  */
 export function itemProblems(item: PackageItem, options: { readonly independent?: boolean } = {}): ItemProblem[] {
   const problems: ItemProblem[] = [];
@@ -132,7 +132,7 @@ export function itemProblems(item: PackageItem, options: { readonly independent?
  * address. The order carries no meaning, and the same payee twice is refused.
  *
  * Contract:
- * [`Splits`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/Splits.sol)
+ * [`Splits`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/Splits.sol)
  * (`PayeesNotCanonical`), and `PackageRegistry`'s check of an item's payees.
  */
 export function canonicalPayees(payees: readonly Payee[]): Payee[] {
@@ -163,7 +163,7 @@ export function canonicalPayees(payees: readonly Payee[]): Payee[] {
  * the start of the sale otherwise.
  *
  * Contract: the `PackageItem` struct of
- * [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/interfaces/types/PackageTypes.sol).
+ * [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/PackageTypes.sol).
  */
 export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem {
   const media: MediaFile[] = [

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * How the Sepolia r10 instance is governed right now, read from the chain. Read-only.
+ * How the Sepolia r12 instance is governed right now, read from the chain. Read-only.
  *
  *   npm run example:network
  *   SEPOLIA_RPC_URL=https://... npm run example:network
@@ -8,7 +8,7 @@
 import { createPublicClient } from "viem";
 import { sepolia } from "viem/chains";
 
-import { readNetwork, sepoliaR10 } from "../src/index.js";
+import { readNetwork, sepoliaR12 } from "../src/index.js";
 import { sepoliaTransport } from "./rpc.js";
 
 const client = createPublicClient({
@@ -20,8 +20,8 @@ const client = createPublicClient({
 const wait = (seconds: number) => (seconds === 0 ? "at once" : seconds % 86_400 === 0 ? `after ${seconds / 86_400} days` : `after ${seconds} seconds`);
 
 async function main(): Promise<void> {
-  const state = await readNetwork(client, sepoliaR10);
-  console.log(`Instance ${sepoliaR10.name}: governed by ${state.network}${state.networkUnchanged ? "" : " (CHANGED since genesis)"}`);
+  const state = await readNetwork(client, sepoliaR12);
+  console.log(`Instance ${sepoliaR12.name}: governed by ${state.network}${state.networkUnchanged ? "" : " (CHANGED since genesis)"}`);
   if (state.pendingNetwork) console.log(`  proposed successor: ${state.pendingNetwork}`);
 
   console.log("\nModules in force");

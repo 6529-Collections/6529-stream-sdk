@@ -1,6 +1,6 @@
 {
   "name": "@6529-collections/stream-sdk",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Reference TypeScript library for 6529 Stream: read a work, verify it, and use the contracts. Pre-audit, test networks only.",
   "license": "Apache-2.0",
   "type": "module",

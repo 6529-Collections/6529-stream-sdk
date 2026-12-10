@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFileSync } from "node:fs";
-
 import { decodeAbiParameters, encodeFunctionData, zeroAddress, type Address, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
@@ -32,29 +30,46 @@ import {
   readArtistId,
   readMintedToken,
   royaltyPayees,
-  sepoliaR10,
   streamAbiForTests,
-  type StreamInstance,
 } from "./helpers/exports.js";
+import { instance, vectors } from "./helpers/instance.js";
 import { MockRevert, mockChain } from "./helpers/mockChain.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
 import { saleStarterAbi } from "../src/generated/abis/SaleStarter.js";
 
-const vectors: any = JSON.parse(readFileSync(new URL("./vectors/sepolia-r10.json", import.meta.url), "utf8"));
-const instance: StreamInstance = sepoliaR10;
 const protocol = instance.protocol;
 const artist = vectors.independent.artist as Address;
 const other = vectors.accounts.next.root as Address;
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
 
+/** What each instance of this release is, typed here by hand from the contracts repository's Sepolia page (deployments/11155111/README.md). */
+const KNOWN: Record<string, { record: string; startBlock: bigint; stream: Address; accessManager: Address; openGate: Address }> = {
+  "sepolia-r10": {
+    record: "deployments/11155111/core-1795871904.json",
+    startBlock: 12_230_273n,
+    stream: "0x697bF4f9B1894d9769Dd5A1c160F22fcFb62A5FC",
+    accessManager: "0xc29A7DE2599c645eb8788531CCd4AfaED9fd0912",
+    openGate: "0xD40A02677136bd5F147775FC2C143d90c42A424F",
+  },
+  "sepolia-r12": {
+    record: "deployments/11155111/core-1796927916.json",
+    startBlock: 12_310_651n,
+    stream: "0xe9B7c6c35cd89020328Ce0e2E1054717d1F5d551",
+    accessManager: "0xCdf5C7FEa9721F2A7214C43Dd1459955A00ef1Fd",
+    openGate: "0x247c07467B9bcEC064b7cC9E0836381DC96DCE02",
+  },
+};
+
 describe("the generated instance", () => {
-  it("is Sepolia r10, from its deployment record", () => {
-    expect(instance.name).toBe("sepolia-r10");
+  it("is the Sepolia instance its name says, from its deployment record", () => {
+    const known = KNOWN[instance.name];
+    expect(known, instance.name).toBeDefined();
     expect(instance.chainId).toBe(11_155_111);
-    expect(instance.record).toBe("deployments/11155111/core-1795871904.json");
-    expect(instance.addresses.stream).toBe("0x697bF4f9B1894d9769Dd5A1c160F22fcFb62A5FC");
-    expect(instance.addresses.accessManager).toBe("0xc29A7DE2599c645eb8788531CCd4AfaED9fd0912");
-    expect(instance.openGate).toBe("0xD40A02677136bd5F147775FC2C143d90c42A424F");
+    expect(instance.record).toBe(known?.record);
+    expect(instance.startBlock).toBe(known?.startBlock);
+    expect(instance.addresses.stream).toBe(known?.stream);
+    expect(instance.addresses.accessManager).toBe(known?.accessManager);
+    expect(instance.openGate).toBe(known?.openGate);
     expect(instance.sourceCommit).toMatch(/^[0-9a-f]{40}$/);
     expect(instance.openGate).not.toBeNull();
     const addresses = Object.values(instance.addresses);

@@ -25,7 +25,7 @@ const PAYEES = [
  *
  * Use this, not an RPC's answer, for any vault address that goes into a signature.
  *
- * Contract: [`SplitLedger.walletFor`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol)
+ * Contract: [`SplitLedger.walletFor`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
  * (`_walletSalt`, `walletInitCodeHash`).
  */
 export function vaultAddress(instance: Pick<StreamInstance, "addresses" | "protocol">, payees: readonly Payee[], salt: Hex = ZERO_HASH): Address {

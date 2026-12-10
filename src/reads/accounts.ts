@@ -32,7 +32,7 @@ export interface ArtistIdRead {
  * root still reads that ID here: `readIsWallet` says who acts for it now.
  *
  * Contract:
- * [`Accounts.artistIdOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
+ * [`Accounts.artistIdOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
  */
 export async function readArtistId(client: Client, instance: StreamInstance, wallet: Address): Promise<ArtistIdRead> {
   await assertInstanceChain(client, instance);
@@ -56,7 +56,7 @@ export async function readArtistId(client: Client, instance: StreamInstance, wal
  * null, which does not prove it acts for nobody.
  *
  * Contract: [`Accounts.artistIdOf`,
- * `isWallet`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
+ * `isWallet`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
  */
 export async function readAccountOf(
   client: Client,
@@ -94,7 +94,7 @@ export interface Account {
  * An account's identity, authority and payout address, or null when no account has this ID.
  *
  * Contract: [`Accounts.artist`, `activeAuthorityOf`, `payoutAddress`,
- * `changeNonce`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
+ * `changeNonce`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
  */
 export async function readAccount(client: Client, instance: StreamInstance, artistId: bigint): Promise<Account | null> {
   await assertInstanceChain(client, instance);
@@ -115,7 +115,7 @@ export async function readAccount(client: Client, instance: StreamInstance, arti
  * Whether `wallet` acts for the account `artistId` (its root, or a wallet consolidated with it).
  *
  * Contract:
- * [`Accounts.isWallet`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
+ * [`Accounts.isWallet`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
  */
 export async function readIsWallet(client: Client, instance: StreamInstance, artistId: bigint, wallet: Address): Promise<boolean> {
   await assertInstanceChain(client, instance);
@@ -142,8 +142,8 @@ export interface Claimable {
  * refunds are credited, never pushed, and wait to be withdrawn.
  *
  * Contract:
- * [`EnglishAuction.claimable`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol),
- * [`UniformEditionAuction.claimable`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * [`EnglishAuction.claimable`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol),
+ * [`UniformEditionAuction.claimable`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuction.sol).
  */
 export async function readClaimable(client: Client, instance: StreamInstance, account: Address): Promise<Claimable> {
   await assertInstanceChain(client, instance);

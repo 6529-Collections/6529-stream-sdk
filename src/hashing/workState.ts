@@ -31,7 +31,7 @@ export interface WorkState {
  * Rule: `keccak256(abi.encode(STATE_DOMAIN, rules, token, tokenId, version, recordFileId,
  * licenseKey(licenseId), licenseTextFileId, royaltyRate, renderer))`.
  *
- * Contract: [`WorkRules.workStateHash`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
+ * Contract: [`WorkRules.workStateHash`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol).
  */
 export function workStateHash(protocol: StreamProtocol, state: WorkState): Hex {
   return keccak256(

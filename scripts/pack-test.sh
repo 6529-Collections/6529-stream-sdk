@@ -34,7 +34,8 @@ const sdk = await import("@6529-collections/stream-sdk");
 const testing = await import("@6529-collections/stream-sdk/testing");
 const abis = await import("@6529-collections/stream-sdk/abis");
 const one = await import("@6529-collections/stream-sdk/abis/Stream6529");
-if (sdk.sepoliaR10.chainId !== 11155111 || sdk.latestInstance !== sdk.instances["sepolia-r10"]) throw new Error("wrong instance");
+if (sdk.sepoliaR12.chainId !== 11155111 || sdk.sepoliaR10.chainId !== 11155111) throw new Error("wrong instance");
+if (sdk.latestInstance !== sdk.sepoliaR12 || sdk.instances["sepolia-r12"] !== sdk.sepoliaR12 || sdk.instances["sepolia-r10"] !== sdk.sepoliaR10) throw new Error("wrong list of instances");
 if (typeof sdk.readWorkPage !== "function" || typeof testing.testProfile !== "function") throw new Error("missing export");
 if (one.stream6529Abi !== abis.stream6529Abi || !Array.isArray(one.stream6529Abi)) throw new Error("the per-contract ABI is not the same module");
 console.log(`pack-test: ${Object.keys(sdk).length} exports import from the packed library`);
@@ -51,6 +52,7 @@ import {
   readSaleTerms,
   readWorkPage,
   sepoliaR10,
+  sepoliaR12,
   instanceFromRecord,
   settleSale,
   type SaleTerms,
@@ -65,14 +67,14 @@ import { englishAuctionAbi } from "@6529-collections/stream-sdk/abis";
 import { testProfile } from "@6529-collections/stream-sdk/testing";
 import type { Client } from "viem";
 
-export async function page(client: Client, instance: StreamInstance = sepoliaR10): Promise<WorkPage> {
-  return readWorkPage(client, instance, { tokenId: 2n });
+export async function page(client: Client, instance: StreamInstance = sepoliaR12): Promise<WorkPage> {
+  return readWorkPage(client, instance, { tokenId: 1n });
 }
 export async function cachedPage(client: Client): Promise<WorkPage> {
-  return readWorkPage(client, sepoliaR10, { tokenId: 2n }, { logSource: createLogCache(), logClient: client });
+  return readWorkPage(client, sepoliaR12, { tokenId: 1n }, { logSource: createLogCache(), logClient: client });
 }
 export async function terms(client: Client): Promise<SaleTerms> {
-  return readSaleTerms(client, sepoliaR10);
+  return readSaleTerms(client, sepoliaR12);
 }
 export async function settle(client: Client, sent: StreamTxRequest[]): Promise<Sent> {
   const clients: StreamClients = {
@@ -83,9 +85,9 @@ export async function settle(client: Client, sent: StreamTxRequest[]): Promise<S
       return Promise.resolve("0x");
     },
   };
-  return settleSale(clients, sepoliaR10, { tokenId: 2n });
+  return settleSale(clients, sepoliaR12, { tokenId: 1n });
 }
-export const used = [stream6529Abi.length, englishAuctionAbi.length, testProfile, instanceFromRecord, defineInstance, describeError, isSignedBy];
+export const used = [stream6529Abi.length, englishAuctionAbi.length, testProfile, instanceFromRecord, defineInstance, describeError, isSignedBy, sepoliaR10];
 TS
 for resolution in NodeNext Bundler; do
   module=$([ "$resolution" = NodeNext ] && echo NodeNext || echo ESNext)

@@ -3,7 +3,7 @@
 /**
  * Produces the Solidity test vectors of one instance, in one command:
  *
- *   npm run vectors -- --contracts ../6529-stream --name sepolia-r10
+ *   npm run vectors -- --contracts ../6529-stream --name sepolia-r12
  *
  * It copies vectors/SdkVectors.t.sol into the contracts checkout (test/sdk/), runs it with
  * forge, removes the copy again, and writes test/vectors/<name>.json from what the test

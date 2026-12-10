@@ -84,7 +84,7 @@ const IPFS_URI = /^ipfs:\/\/(baf(?:krei|ybei)[a-z2-7]{52})$/;
  * RPC).
  *
  * Contract: [`ContentStore.fileInfo`,
- * `chunkHash`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
+ * `chunkHash`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
  */
 export async function readManifest(client: Client, instance: StreamInstance, fileId: Hex): Promise<ChainManifest> {
   await assertInstanceChain(client, instance);
@@ -185,9 +185,9 @@ function reason(error: unknown): string {
  * gateways are public services: they see the IP address of whoever fetches.
  *
  * Contract: [`ContentStore.readChunk`,
- * `isComplete`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol);
+ * `isComplete`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol);
  * locators from
- * [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/stream/WorkDelivery.sol).
+ * [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/stream/WorkDelivery.sol).
  */
 export async function fetchFile(client: Client, instance: StreamInstance, fileId: Hex, options: FetchFileOptions = {}): Promise<VerifiedFile> {
   const manifest = await readManifest(client, instance, fileId);
@@ -256,7 +256,7 @@ export async function fetchWorkFile(
  * as untrusted text.
  *
  * Contract: `factsOf(token, tokenId).recordFileId` in
- * [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamWorkFacts6529.sol).
+ * [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol).
  */
 export async function fetchRecord(client: Client, instance: StreamInstance, recordFileId: Hex, options: FetchFileOptions = {}): Promise<unknown> {
   // A record is at most 12,288 bytes (`Limits.MAX_RECORD_BYTES`); a caller's larger limit for media does not apply.

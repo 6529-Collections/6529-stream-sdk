@@ -23,7 +23,7 @@ export interface EditionVenue {
  * for `Stream6529`, or the artist's listed editions contract and the Independent edition
  * auction. Returns null for an artist's contract with no editions contract listed.
  *
- * Contract: [`IndependentStreamRegistry.listingOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol).
+ * Contract: [`IndependentStreamRegistry.listingOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol).
  */
 export async function readEditionVenue(client: Client, instance: StreamInstance, token?: Address): Promise<EditionVenue | null> {
   await assertInstanceChain(client, instance);
@@ -106,7 +106,7 @@ export interface EditionSale extends EditionVenue {
  * so far. Returns null when the 1/1 contract has no editions contract. A sale nobody opened
  * yet comes back with status `"notOpened"`.
  *
- * Contract: [`UniformEditionAuction.auction`, `endTimes`, `clearing`, `ladder`, `stepTotals`, `abandonable`, `paused`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuctionLens.sol)
+ * Contract: [`UniformEditionAuction.auction`, `endTimes`, `clearing`, `ladder`, `stepTotals`, `abandonable`, `paused`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuctionLens.sol)
  * (the auction forwards its read functions to its lens; call them on the auction's address).
  */
 export async function readEditionSale(client: Client, instance: StreamInstance, ref: WorkRef): Promise<EditionSale | null> {
@@ -205,7 +205,7 @@ export interface EditionBid {
  * One edition bid and its outcome. Returns null once the bid was claimed (the contract
  * deletes it) or if it never existed.
  *
- * Contract: [`UniformEditionAuction.bidOf`, `bidOutcome`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuctionLens.sol).
+ * Contract: [`UniformEditionAuction.bidOf`, `bidOutcome`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuctionLens.sol).
  */
 export async function readEditionBid(
   client: Client,
@@ -251,7 +251,7 @@ export interface EditionBidRecord {
  * Every bid of an edition sale, from its events, optionally only one bidder's. Use it to find
  * a wallet's bid IDs for `claimEditionBid`.
  *
- * Contract: the `BidPlaced`, `BidRaised` and `BidClaimed` events of [`UniformEditionAuction`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/UniformEditionAuction.sol).
+ * Contract: the `BidPlaced`, `BidRaised` and `BidClaimed` events of [`UniformEditionAuction`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuction.sol).
  */
 export async function readEditionBids(
   client: Client,

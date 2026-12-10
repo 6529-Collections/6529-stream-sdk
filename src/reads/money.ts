@@ -28,7 +28,7 @@ export interface EscrowCredit {
  * unclaimed period (180 days at launch) can be moved to the network.
  *
  * Contract: [`RevenueEscrow.owed`,
- * `expirableAt`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/RevenueEscrow.sol).
+ * `expirableAt`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/RevenueEscrow.sol).
  */
 export async function readEscrow(client: Client, instance: StreamInstance, wallet: Address, asset: Address = CURRENCY_ETH): Promise<EscrowCredit> {
   await assertInstanceChain(client, instance);
@@ -60,7 +60,7 @@ export interface NetworkVault {
  * (`forwardVault`).
  *
  * Contract:
- * [`GovernedVault.destination`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/GovernedVault.sol),
+ * [`GovernedVault.destination`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/GovernedVault.sol),
  * and `RevenueEscrow.owed`.
  */
 export async function readNetworkVaults(client: Client, instance: StreamInstance): Promise<NetworkVault[]> {
@@ -90,7 +90,7 @@ export async function readNetworkVaults(client: Client, instance: StreamInstance
  * these contracts.
  *
  * Contract:
- * [`ConsolidationAdapter.isConsolidated`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/ConsolidationAdapter.sol).
+ * [`ConsolidationAdapter.isConsolidated`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/ConsolidationAdapter.sol).
  */
 export async function readIsConsolidated(client: Client, instance: StreamInstance, root: Address, wallet: Address): Promise<boolean> {
   await assertInstanceChain(client, instance);

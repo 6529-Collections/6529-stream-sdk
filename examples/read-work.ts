@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 /**
- * Reads one work from the Sepolia r10 test instance and prints what the chain says about it.
+ * Reads one work from the Sepolia r12 test instance and prints what the chain says about it.
  * Read-only: no wallet, no transaction.
  *
- *   npm run example:read-work            # token 2 of the curated Stream contract
+ *   npm run example:read-work            # token 1 of the curated Stream contract
  *   npm run example:read-work -- 5       # another token
  *   SEPOLIA_RPC_URL=https://... npm run example:read-work
  *
@@ -28,11 +28,11 @@ import {
   readWork,
   readWorkFiles,
   readWorkItem,
-  sepoliaR10,
+  sepoliaR12,
   type StreamInstance,
 } from "../src/index.js";
 
-const instance: StreamInstance = sepoliaR10;
+const instance: StreamInstance = sepoliaR12;
 const tokenId = process.argv[2] ? BigInt(process.argv[2]) : SAMPLE_TOKEN_ID;
 
 const client = createPublicClient({ chain: sepolia, transport: sepoliaTransport(), batch: { multicall: true } });

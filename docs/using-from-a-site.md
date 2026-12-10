@@ -4,15 +4,14 @@ A site builds its work page on a viem client and on `readWorkPage`, the read tha
 a page about one work shows. It builds its create flow and its bidding flow on the actions,
 which [`reference.md`](reference.md) describes along with every other function.
 
-On 5 December 2026, version 0.2.0 is on `main` and not on npm. It adds `defineInstance`, `logSource`, `logClient`,
-`createLogCache`, `readSaleTerms`, `describeError`, the request decoders, the `paused` and
-`heldFor` fields of a payee, and the `sendTransaction` and `signTypedData` hooks. To use them
-before 0.2.0 is published, install from GitHub with
+On 10 December 2026, npm had version 0.2.0, and `main` is version 0.3.0. Version 0.3.0 adds the
+Sepolia r12 instance, `sepoliaR12`, which the examples here read. `npm ls @6529-collections/stream-sdk`
+prints the version you installed. If it prints 0.2.0, install from GitHub with
 `npm install github:6529-Collections/6529-stream-sdk viem`.
 
 ## Clients
 
-The reads of the chain take a viem client and an instance (`sepoliaR10`). The actions take two
+The reads of the chain take a viem client and an instance (`sepoliaR12`). The actions take two
 clients and an instance.
 
 A read takes any client. Use one with an explicit RPC and `batch: { multicall: true }`, so that
@@ -55,11 +54,11 @@ lacks.
 ### Other deployments
 
 For a deployment of other code that you still want to read, such as an older test instance,
-call `defineInstance(sepoliaR10, { name, chainId, startBlock, network, addresses, protocol })`.
+call `defineInstance(sepoliaR12, { name, chainId, startBlock, network, addresses, protocol })`.
 Give `protocol` the names that deployment's contracts were compiled with, only the parts that
 differ. The ABIs stay this release's, so a call that deployment lacks fails. `defineInstance`
 has unit tests and has not been run against a second deployment. For another deployment of the
-same code, call `instanceFromRecord(sepoliaR10, record, { name, network })`.
+same code, call `instanceFromRecord(sepoliaR12, record, { name, network })`.
 
 ## Sale terms and request decoders
 
@@ -77,7 +76,7 @@ gives the limits. The library does not verify `metadata`, and it takes the owner
 state from your RPC.
 
 ```ts
-const page = await readWorkPage(client, sepoliaR10, { tokenId }, { fetchFiles: "primary" });
+const page = await readWorkPage(client, sepoliaR12, { tokenId }, { fetchFiles: "primary" });
 ```
 
 | Field | What it holds | Notes for display |

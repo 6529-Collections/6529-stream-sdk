@@ -1,6 +1,4 @@
 // SPDX-License-Identifier: Apache-2.0
-import { readFileSync } from "node:fs";
-
 import { createWalletClient, custom, decodeAbiParameters, decodeFunctionData, encodeFunctionData, toHex, zeroAddress, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
 import { describe, expect, it } from "vitest";
@@ -18,23 +16,20 @@ import {
   mediaHash,
   mediaMatchesItem,
   saleId,
-  sepoliaR10,
   settleSale,
   signIndependentConsent,
   signingDomains,
   txRequest,
   walletProof,
   type StreamClients,
-  type StreamInstance,
   type StreamSignRequest,
   type StreamTxRequest,
 } from "./helpers/exports.js";
+import { instance, vectors } from "./helpers/instance.js";
 import { MockRevert, mockChain } from "./helpers/mockChain.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
 import { independentStreamRegistryAbi } from "../src/generated/abis/IndependentStreamRegistry.js";
 
-const vectors: any = JSON.parse(readFileSync(new URL("./vectors/sepolia-r10.json", import.meta.url), "utf8"));
-const instance: StreamInstance = sepoliaR10;
 const protocol = instance.protocol;
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
 // A throwaway key that exists only in this test: anvil's well-known first account.

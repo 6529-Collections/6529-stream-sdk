@@ -6,12 +6,15 @@ import { StreamSdkError, UnsupportedChainError, WrongChainError } from "./errors
 
 /** One deployment of the 6529 Stream contracts, as its deployment record states it. */
 export interface StreamInstance {
-  /** The instance's name in the contracts repository, for example `sepolia-r10`. */
+  /** The instance's name in the contracts repository, for example `sepolia-r12`. */
   readonly name: string;
   readonly chainId: number;
   /** The first block of the deployment: scan events from here. */
   readonly startBlock: bigint;
-  /** The commit of 6529-stream the instance was built from. The ABIs here are that commit's. */
+  /**
+   * The commit of 6529-stream the instance was built from. The library's ABIs are those of its
+   * newest instance (`latestInstance.sourceCommit`), which an older instance's calls still fit.
+   */
   readonly sourceCommit: string;
   /** The deployment record in 6529-stream, and the commit it was read at. */
   readonly record: string;

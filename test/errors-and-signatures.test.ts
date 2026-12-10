@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { BaseError, ContractFunctionRevertedError, UserRejectedRequestError, parseSignature, serializeCompactSignature, serializeSignature, signatureToCompactSignature, type Address, type Hex } from "viem";
 import { privateKeyToAccount } from "viem/accounts";
+import { simulateContract } from "viem/actions";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -13,6 +14,7 @@ import {
   consentTypedData,
   describeError,
   ecdsaSignatureProblem,
+  isContractRevert,
   isEcdsaSignature,
   isSignedBy,
   isStreamSdkError,
@@ -21,16 +23,16 @@ import {
   readContentState,
   recoverTypedDataSigner,
   revertName,
-  sepoliaR10,
   signingDomains,
   streamAbiForTests,
-  type StreamInstance,
 } from "./helpers/exports.js";
+import { instance } from "./helpers/instance.js";
 import { MockRevert, mockChain } from "./helpers/mockChain.js";
 import * as abis from "../src/generated/abis/index.js";
 import { packageRegistryAbi } from "../src/generated/abis/PackageRegistry.js";
+import { streamTermsAbi } from "../src/generated/abis/StreamTerms.js";
+import { workRulesAbi } from "../src/generated/abis/WorkRules.js";
 
-const instance: StreamInstance = sepoliaR10;
 const protocol = instance.protocol;
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
 // A throwaway key that exists only in this test: anvil's well-known first account.
@@ -99,6 +101,44 @@ describe("contract error names", () => {
   it("a refusal by the wallet's user is told apart", () => {
     expect(describeError(new BaseError("no", { cause: new UserRejectedRequestError(new Error("User rejected")) }))).toMatchObject({ userRejected: true, code: null, contractError: null });
     expect(describeError("not an error")).toEqual({ code: null, contractError: null, contractArgs: null, userRejected: false });
+  });
+
+  it("the ABIs name the two errors the code of sepolia-r12 added, so a revert with one is described by name", async () => {
+    // The library carries the ABIs of its newest instance. Earlier code has neither error:
+    // with its ABIs the mock chain could not encode them, and viem could not decode them.
+    const token = instance.addresses.stream;
+    const rules = instance.addresses.workRules;
+    const terms = instance.addresses.streamTerms;
+    const client = mockChain({
+      chainId: instance.chainId,
+      contracts: {
+        [rules]: {
+          abi: workRulesAbi,
+          functions: {
+            finalize: () => {
+              throw new MockRevert("NotRecordsModule", [token, rules]);
+            },
+          },
+        },
+        [terms]: {
+          abi: streamTermsAbi,
+          functions: {
+            setRoyaltyRate: () => {
+              throw new MockRevert("IndependentStreamModuleMissing", [token]);
+            },
+          },
+        },
+      },
+    });
+    const finalize: unknown = await simulateContract(client, { address: rules, abi: workRulesAbi, functionName: "finalize", args: [token, 1n, hash("aa")], account: signer.address }).catch(
+      (caught: unknown) => caught
+    );
+    expect(describeError(finalize)).toEqual({ code: null, contractError: "NotRecordsModule", contractArgs: [token, rules], userRejected: false });
+    expect(isContractRevert(finalize, "NotRecordsModule")).toBe(true);
+    const setRate: unknown = await simulateContract(client, { address: terms, abi: streamTermsAbi, functionName: "setRoyaltyRate", args: [token, 1n, 5_000], account: signer.address }).catch(
+      (caught: unknown) => caught
+    );
+    expect(describeError(setRate)).toEqual({ code: null, contractError: "IndependentStreamModuleMissing", contractArgs: [token], userRejected: false });
   });
 });
 
