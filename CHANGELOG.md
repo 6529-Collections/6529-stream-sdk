@@ -59,6 +59,19 @@ start with "Result type" name what a site that uses 0.3.0 will notice in types a
   only their own modules exported them.
 - The development dependencies that `npm audit fix` updates in place are updated in the
   lockfile: cross-spawn, minimatch, ws and viem. The package has no runtime dependency.
+- `fetchFile`, `fetchWorkFile`, `verifyStored` and `verifyFetched` return no bytes for a
+  manifest whose chunks and declared SHA-256 disagree. Before, bytes with the declared SHA-256
+  from a gateway verified for such a file. A gateway's bytes for a file stored as it is must
+  now match the chunk hashes as well.
+- `readWorkMint`, `readWorkItem` and `readWorkPage` answer for a burned work whose content was
+  released and minted again as another token. Before, they threw `MISMATCH`.
+- `releaseFromVault`, `releaseFromVaultTo`, `releaseSigned` and `collectRoyalties` create a
+  vault nobody has created before they release from it. A sale started with a first bid creates
+  neither of a work's vaults, and every release from them reverted with `WalletNotDeployed`.
+  The new `createVault` creates a vault on its own. `claimMany` creates none.
+- `readRoyaltyVault` and `readWorkPage` find the payees of a royalty vault nobody has created,
+  from the work's sale. Before, they answered `split: null` for it, and `collectRoyalties`
+  answered null while royalties waited at the address.
 - Result type: `Sent` gains the required `submittedHash`, and `Sent.hash` is the hash of the
   transaction that was mined. A site that builds a `Sent` of its own must add the field.
 - Result type: `attestFileComplete` returns `FileAttestation`, which adds `completeThrough` and
@@ -70,6 +83,10 @@ start with "Result type" name what a site that uses 0.3.0 will notice in types a
   that was complete already from one whose files are not all stored yet.
 - Result type: `fetchFile` and `fetchWorkFile` return `manifest`, the manifest the bytes were
   checked against.
+- Result type: `Split` gains the required `created`, whether the ledger has created the vault.
+  A site that builds a `Split` of its own must add the field. `releaseFromVault`,
+  `releaseFromVaultTo`, `releaseSigned` and `collectRoyalties` return `vaultCreated`: the
+  transaction that created the vault first, or null.
 - Result type: `WorkPage` gains `blockNumber` and `royaltyVaultError`. On `WorkPageFile`, the
   attributes `sha256`, `length`, `chunkCount`, `encoding`, `mimeType`, `digestKind`, `onChain`
   and `locators` can be null, and an `unavailable` check can carry `cause`. A file whose

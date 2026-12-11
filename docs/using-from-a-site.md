@@ -52,7 +52,8 @@ Two codes say that a transaction's story did not end with its receipt:
   `attestFileComplete` stopped after at least one of its transactions was mined. The error holds
   the mined hashes (`transactions`), the contract function that failed (`failedStep`) and the
   failure (`cause`), and `describeError` reads the contract's error name from `cause`. Show the
-  mined transactions as done, and call the action again to go on.
+  mined transactions as done, and call the action again to go on. A release that created its
+  vault first throws it too when the release then fails.
 
 ### Logs and the RPC provider
 
@@ -108,9 +109,9 @@ const page = await readWorkPage(client, sepoliaR12, { tokenId }, { fetchFiles: "
 | `metadata` | `tokenURI`, parsed: what marketplaces and wallets show | Not verified. Compare it with the page; do not build the page from it. `recordStatus` set means the renderer did not use the record |
 | `license` | `spdxId`, `textFileId`, `key`, `locked`, `canChange`, `atMint` | Use `canChange` for "can this still change": it is false for CC0 and for a locked license |
 | `royalty` | `receiver`, `rate` (of 100,000), `percent`, `locked` | |
-| `royaltyVault` | The second vault royalties are paid to, and the seller vault's part waiting there | `collectRoyalties` moves that part on, and anyone can send it. Null when the read of the vault failed |
+| `royaltyVault` | The second vault royalties are paid to, and the seller vault's part waiting there | `collectRoyalties` moves that part on, and anyone can send it. `split.created` is false for a vault nobody has created yet, and `collectRoyalties` then creates it first. Null when the read of the vault failed |
 | `royaltyVaultError` | Why `royaltyVault` is null: the error of its read. Null when the vault was read | Say that the vault was not read. `royalty.receiver` still names the address royalties are paid to |
-| `split` | The seller vault, and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released` | Show `paidTo` as the address being paid. See [Payees](#payees) |
+| `split` | The seller vault, whether the ledger has created it (`created`), and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released` | Show `paidTo` as the address being paid. See [Payees](#payees) |
 | `sale`, `saleHistory` | The 1/1 auction now, and its bids and settlement | `sale.bid` is 0 and `bidder` null when nobody holds a bid. `minimumBid` is null when the sale takes no bids |
 | `editionSale`, `edition` | An edition master's edition sale, and the edition (`minted`, `sealedMaximum`, `cap`) | Null for an original. Show the three numbers separately. See [Editions](#editions) |
 | `checks` | What was checked | Each is `true`, `false` or `null`. See [`checks`](#checks) |
@@ -182,6 +183,11 @@ payee, that is only the wallet that equals `paidTo`. The artist's other wallets 
 `signReleaseAuthorization` and `releaseSigned`. For an address payee, any connected wallet can
 send the release, and the money goes to `paidTo`. To call `releaseFromVault`, pass
 `split.payees.map((payee) => payee.listed)` as the payee list.
+
+`split.created` is false while nobody has created the vault, as after a sale started with a
+first bid. The amounts are still owed. The first release then sends two transactions: one
+creates the vault and one pays. Tell the user before the wallet asks twice. The result carries
+the first as `vaultCreated`.
 
 ### Options
 

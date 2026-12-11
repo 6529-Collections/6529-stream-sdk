@@ -192,6 +192,16 @@ The library therefore does not trust a gateway (Arweave, IPFS) for a file's byte
 wrong answer and skips it. A gateway can still fail to serve the file, and it sees the address of
 whoever fetches.
 
+A file ID commits to a manifest, and the content store does not recompute the SHA-256 a manifest
+declares. A manifest can therefore list the chunks of one file and declare the SHA-256 of
+another. Once a source shows that, the library returns no bytes for the file and tries no
+further source.
+
+The chain's chunks are checked against the chunk hashes and against the SHA-256. So are a
+gateway's bytes for a file stored as it is. The decoded media of a gzip or base64 file from a
+gateway is checked against the SHA-256 alone. The default order reads the chain first, and
+`sources: ["onchain"]` reads nothing else.
+
 The library takes from your RPC which file IDs, item hash, owner, sale state and locators belong
 to a token. An RPC that lies about those can present a different, self-consistent work, and every
 check above still passes. Only a light client removes that trust, and the library has none.
@@ -413,6 +423,16 @@ later sales go to a second vault, the royalty vault, which splits them between t
 the seller vault. `readRoyaltyVault` shows it, and `collectRoyalties`, which anyone can send,
 moves the seller vault's part on. The payees then take their shares as before.
 
+A sale started with a first bid (`startCuratedSale` with `firstBid`) creates neither vault.
+Proceeds and royalties are paid to the two addresses all the same and wait there. The ledger
+releases nothing from an address before its vault is created, and `created` on the answers of
+`readSplit` and `readRoyaltyVault` says whether it is.
+
+`releaseFromVault`, `releaseFromVaultTo`, `releaseSigned` and `collectRoyalties` create the vault
+first, in a transaction of its own, and return that transaction as `vaultCreated`. `createVault`
+creates a vault on its own. `claimMany` creates none: its item of such a vault fails with
+`WalletNotDeployed`.
+
 ### 4. Files
 
 `fetchFile` and `fetchWorkFile` return a file only after its bytes were checked against its
@@ -427,6 +447,10 @@ file ID.
 
 `fetchFile` also returns the manifest the bytes were checked against (`manifest`). Take a file's
 length and MIME type from it. `readWorkPage` describes a verified file by that manifest.
+
+A manifest whose chunks and declared SHA-256 disagree verifies no bytes. `fetchFile` then throws
+a `FileVerificationError` and tries no further source. See
+[What verified means](#what-verified-means).
 
 `fetchRecord` does the same for a work's descriptive record and parses it. At most 8 RPC calls
 run at once for one file, so a large file does not flood a public RPC.
@@ -452,7 +476,8 @@ run.
 them fails after an earlier one was mined, the action throws an `IncompleteActionError`
 (`ACTION_INCOMPLETE`). It holds the hashes mined so far (`transactions`), the contract function
 that failed (`failedStep`) and the failure itself (`cause`). The mined transactions stand. Call
-the action again and it skips what is done.
+the action again and it skips what is done. A release that created its vault first throws the
+same error when the release then fails.
 
 Three results need reading before a page reports success:
 
@@ -471,7 +496,7 @@ Three results need reading before a page reports success:
 | Independent Stream | `deployIndependentContract`, `deployIndependentEditions`, `listIndependentContract`, `approveIndependentItem`, `signIndependentConsent`, `startIndependentSale`, `openIndependentEditionSale`, `openRecord` |
 | The 1/1 sale | `placeBid`, `settleSale`, `claimAuctionCredit`, `claimDelivery`, `restartSale`, `settleOrRefund`, `withdrawBid`, `sendRescuedToMuseum` |
 | The edition sale | `bidEdition`, `raiseEditionBid`, `settleEditionSale`, `claimEditionBid`, `claimEditionBidFor`, `claimEditionCredit`, `abandonEditionSale` |
-| The vaults | `releaseFromVault`, `releaseFromVaultTo`, `collectRoyalties`, `claimMany` (batch, through the claim router), `signReleaseAuthorization` and `releaseSigned` (a payee lets someone else send its share), `flushEscrow`, `expireEscrow`, `forwardVault` |
+| The vaults | `createVault`, `releaseFromVault`, `releaseFromVaultTo`, `collectRoyalties`, `claimMany` (batch, through the claim router), `signReleaseAuthorization` and `releaseSigned` (a payee lets someone else send its share), `flushEscrow`, `expireEscrow`, `forwardVault` |
 | A work's record | `setRecord`, `finalizeRecord`, `addLocator` |
 | Changes that need every party | `signRelicenseConsent`, `signRoyaltyRateConsent` (the network then makes the call), `signRenounce`, `renouncePowers` |
 | Accounts | `stageIdentityChange`, `executeIdentityChange`, `cancelIdentityChange` (also contests a replacement), `signReplacementAcceptance` (the new root accepts a replacement by the network) |
@@ -590,6 +615,9 @@ network has released it, for the artist the release names, and never from the bu
 `readContentState` reads that rule. `readMintedToken` only says whether this item is minted now.
 Both read a burn only from the token's own `ERC721NonexistentToken` error, and `readWork` reads
 `owner: null` the same way. Any other failure of that read is thrown as it is.
+
+A burned work keeps its reads. `readWorkMint`, `readWorkItem` and `readWorkPage` answer for a
+burned token also after its content was released and minted again as another token.
 
 ### 6. The network
 

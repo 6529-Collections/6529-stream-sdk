@@ -207,7 +207,7 @@ What the chain says about a work.
 | [`readWorkFiles`](../src/reads/work.ts) | The files of a work with their hashes, sizes, types and where copies can be fetched. The record must be open (`readWork(...).record.opened`), or the list is empty. | [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol), [`ContentStore.fileInfo`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol), [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/stream/WorkDelivery.sol). |
 | [`readRoyalty`](../src/reads/work.ts) | The ERC-2981 royalty for a sale of `salePrice`. | [`Stream6529.royaltyInfo`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol). |
 | [`canRelease`](../src/reads/work.ts) | Whether `viewer` can send the plain release (`releaseFromVault`) for this payee: the "take out" button. For an `"artist"` payee only the wallet that is the payout address can (the artist's other wallets cannot; they need `signReleaseAuthorization` and `releaseSigned`). | the caller rule of [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol); nothing is read here. |
-| [`readSplit`](../src/reads/work.ts) | The seller vault of a work's payees: its address, and what each payee has released and can release now, in ETH. `payees` is the item's payee list (`readWorkItem(...).item.payees`). | [`SplitLedger.walletFor`, `releasable`, `released`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol), with salt zero, as the terms module derives a work's seller vault; [`Accounts.payoutAddress`, `artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol). |
+| [`readSplit`](../src/reads/work.ts) | The seller vault of a work's payees: its address, and what each payee has released and can release now, in ETH. `payees` is the item's payee list (`readWorkItem(...).item.payees`). | [`SplitLedger.walletFor`, `isWallet`, `releasable`, `released`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol), with salt zero, as the terms module derives a work's seller vault; [`Accounts.payoutAddress`, `artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol). |
 | [`readCollections`](../src/reads/work.ts) | The collections of a token contract, newest first, at most `limit` (default 100). Collection names are free text from the chain: clean them before display. | [`Stream6529.collectionCount`, `collectionOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol). |
 | [`readCc0TextFileId`](../src/reads/work.ts) | The file ID of the CC0 1.0 legal text this instance stores: the `textFileId` of a CC0 license (`cc0License`). | [`StreamWorkFacts6529.cc0TextFileId`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol). |
 | [`parseRecord`](../src/reads/metadata.ts) | Reads the known keys out of a record's JSON (as `fetchRecord` returns it): name, description, artists, year, medium, dimensions, attributes, dependencies. A key that is missing or of another type comes back null or empty; nothing throws. | the keys [`Renderer`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/Renderer.sol) reads from a record for `tokenURI`. |
@@ -237,7 +237,9 @@ What the chain says about a work.
 
 - `readWork`: With `options.blockNumber` every read is made at that block, so the facts describe one state of the chain. Without it each read is answered at the latest block of its own request.
 
-- `readWorkMint`: Checked before it is returned: the event's item hash is the token's `itemHashOf`, and the token contract maps the content hash back to this token (`tokenOfContent`).
+- `readWorkMint`: Checked before it is returned: the event's item hash is the one the token stores (`workOf`), and the token contract maps the content hash back to this token (`tokenOfContent`).
+
+  A burned work keeps its mint. The contract can mint its content again, and `tokenOfContent` then names the new token, so for a burned work that mapping is not compared.
 
 - `readWorkItem`: The chain stores only the item's hash. The item itself is in the `RecordOpened` event once the record is open. Before that it is in the calldata of the transaction that started the first sale.
 
@@ -246,6 +248,8 @@ What the chain says about a work.
 - `canRelease`: For an `"address"` payee any connected wallet can, and the money still goes only to `paidTo`. False with no viewer, and for an artist account that does not exist yet.
 
 - `readSplit`: Each payee comes with where its money goes and who can send its release. A payee named by artist ID is paid at its account's payout address, and only that address can call `release` for it. While an account is frozen, or a change that moves its payout is pending, nobody is paid for it (`paused`, `heldFor`): the vault keeps its share.
+
+  `created` says whether the ledger has created the vault. The ledger counts what an address holds as releasable before that, and releases nothing from it until the vault is created (`createVault`).
 
 - `parseRecord`: Every string is the artist's own text: escape it for display.
 
@@ -263,7 +267,7 @@ Where sale proceeds and royalties wait, what the escrow holds, and whether a wal
 | --- | --- | --- |
 | [`royaltyPayees`](../src/reads/vault.ts) | The payee list of a work's royalty vault: the work's seller vault takes everything but the network's share, and the network's fee recipient takes that share, both as fixed payees in address order. | [`Splits.royaltyPayees`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/Splits.sol). |
 | [`readVault`](../src/reads/vault.ts) | A vault (split wallet) by its address: its payees, and what each has released and can release now in ETH. | the `WalletCreated` event and `walletFor`, `releasable`, `released` of [`SplitLedger`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol). |
-| [`readRoyaltyVault`](../src/reads/vault.ts) | The royalty vault of a work. Royalties are not paid to the seller vault: they go to a second vault that splits them between the network and the seller vault. | [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol) (`royaltyReceiver`), and `readVault`. |
+| [`readRoyaltyVault`](../src/reads/vault.ts) | The royalty vault of a work. Royalties are not paid to the seller vault: they go to a second vault that splits them between the network and the seller vault. | [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol) (`royaltyReceiver`), and `readVault`. For a vault nobody has created: [`EnglishAuction.auction`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol), [`SplitLedger.network`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol) and [`EconomicsResolver.networkFeeRecipient`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/EconomicsResolver.sol). |
 | [`readEscrow`](../src/reads/money.ts) | What the revenue escrow holds for an account. | [`RevenueEscrow.owed`, `expirableAt`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/RevenueEscrow.sol). |
 | [`readNetworkVaults`](../src/reads/money.ts) | The network's fee vault and museum vault: where each forwards to, and the ETH each holds. Neither vault can send anywhere but its destination; anyone can trigger the forward (`forwardVault`). | [`GovernedVault.destination`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/GovernedVault.sol), and `RevenueEscrow.owed`. |
 | [`readIsConsolidated`](../src/reads/money.ts) | Whether `wallet` is consolidated with `root` in the 6529 delegation contract (use case 999, all collections, registered in both directions and not expired). A consolidated wallet acts for the root's account with the same rights. | [`ConsolidationAdapter.isConsolidated`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/ConsolidationAdapter.sol). |
@@ -272,7 +276,13 @@ Where sale proceeds and royalties wait, what the escrow holds, and whether a wal
 
 - `readVault`: The payee list is not stored on chain; it is read from the event the ledger emitted when the vault was created, and checked: the list must derive this address. Returns null for a vault nobody has created yet (ETH sent to its address is still held for it; build its payee list from the work's item and use `readSplit`).
 
+  A sale started on the auction itself leaves both of a work's vaults in that state (`startCuratedSale` with `firstBid`). `readRoyaltyVault` finds the payees of such a royalty vault, and `createVault` creates a vault from its payee list.
+
 - `readRoyaltyVault`: Anyone can move the seller vault's part on (`collectRoyalties`), and the work's payees then take their shares from the seller vault as they do for sale proceeds (`releaseFromVault`).
+
+  The payees of a vault the ledger has created come from its `WalletCreated` event. A sale started on the auction itself creates no vault (`startCuratedSale` with `firstBid`), and no event names the payees. They are then rebuilt from the work's sale: the seller vault and the network's share the auction keeps, and the network's fee recipient.
+
+  A rebuilt list is answered only when it derives the receiver's address. When the share or the fee recipient changed after the mint, `split` is null.
 
 - `readEscrow`: A payment that could not be delivered is credited here instead, so the sale still settles. A wallet that refused ETH and a token that blocks an address are two causes. The credit waits for anyone to flush it to the wallet it was made for. A credit nobody flushes for the unclaimed period (180 days at launch) can be moved to the network.
 
@@ -438,9 +448,15 @@ Fetching files and verifying them.
 
   Sources are tried in order until one passes. If none does, a `FileVerificationError` lists what was tried. Bytes that do not match the file ID are never returned. The default gateways are public services: they see the IP address of whoever fetches.
 
+  The content store does not recompute the SHA-256 a manifest declares, so a manifest can list the chunks of one file and declare the SHA-256 of another. When a source shows that, no bytes are returned and no further source is tried: bytes that match the chunk hashes do not have the declared SHA-256, so nothing can match the file ID. A gateway's bytes for a file stored as it is are checked against the chunk hashes as well as the SHA-256. The decoded media of a packed or base64 file from a gateway is checked against the SHA-256 alone.
+
 - `fetchWorkFile`: The work's registered Arweave and IPFS copies are used when the chain does not hold the file.
 
 - `verifyStored`: The stored length and every chunk's keccak256 must be the manifest's. The content store does not recompute the SHA-256 a registrant declared, so the last check is the one that proves the declaration honest.
+
+  Bytes that pass the chunk checks are the file's stored form. If they do not decode in the encoding the manifest declares, or decode to media with another SHA-256, the manifest contradicts itself, and the error says so.
+
+- `verifyFetched`: Decoded media is checked against the SHA-256 the manifest declares. For a file stored as it is (`ENCODING.IDENTITY`) the media is also the stored form, so it must match the chunk hashes too. The decoded media of a packed or base64 file can be checked against the SHA-256 alone: its stored form cannot be rebuilt from it.
 
 ## Actions: files
 
@@ -486,6 +502,8 @@ The curated flow, through the test gate on a test instance.
 - `startCuratedSale`: Anyone can send it; the artist's signed move is what authorizes it.
 
   Without `firstBid` it goes through `SaleStarter.start`, which also deploys the payout vaults and opens the work's record in the same transaction. With `firstBid` (wei, at least the opening bid) it is `EnglishAuction.startWithBid`, and the record is opened afterwards with `openRecord`.
+
+  `startWithBid` creates neither the seller vault nor the royalty vault. Proceeds and royalties are paid to the two addresses all the same and wait there. The release actions create a vault before its first release (`releaseFromVault`, `collectRoyalties`), and `createVault` creates one on its own.
 
   If the item is minted already nothing is sent and its token is returned. The check compares item hashes as well as the content (`readMintedToken`).
 
@@ -578,6 +596,7 @@ Taking proceeds out of vaults, the escrow and the network's vaults, and signing 
 
 | Function | What it does | Contract |
 | --- | --- | --- |
+| [`createVault`](../src/actions/vault.ts) | Creates a vault (split wallet) nobody has created yet, so that what its address holds can be released. Anyone can send it, and nothing is sent for a vault that exists. | [`SplitLedger.createWallet`, `isWallet`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol), with salt zero. |
 | [`releaseFromVault`](../src/actions/vault.ts) | Pays a payee its share of what a vault holds. Sale proceeds are held in a work's seller vault until each payee takes its part; royalties arrive there through the royalty vault (`collectRoyalties`). | [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol) with salt zero, as a work's seller vault is derived. `readSplit` shows what is releasable. |
 | [`releaseFromVaultTo`](../src/actions/vault.ts) | As `releaseFromVault`, but the payee sends its share to `recipient` instead of its own address. Only the payee itself can: the account's payout address, or the fixed address. | [`SplitLedger.releaseTo`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol). |
 | [`collectRoyalties`](../src/actions/vault.ts) | Moves a work's royalties on from its royalty vault to its seller vault. | [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol) on the royalty vault, whose payees are `Splits.royaltyPayees(sellerVault, feeRecipient, feeShare)`. |
@@ -589,17 +608,29 @@ Taking proceeds out of vaults, the escrow and the network's vaults, and signing 
 | [`releaseSigned`](../src/actions/money.ts) | Sends a release a payee signed (`signReleaseAuthorization`). Anyone can; the money goes to the recipient the payee named. | [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol). |
 | [`signReplacementAcceptance`](../src/actions/money.ts) | The new root of an account signs its acceptance of a replacement of the root by the network. | message `ReplacementAcceptance` (`replacementAcceptanceTypedData`), checked by [`Accounts.stageReplacement`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol). |
 
+- `createVault`: `SaleStarter.start` creates a work's seller vault and its royalty vault. A sale started on the auction itself (`startCuratedSale` with `firstBid`) creates neither. The proceeds and the royalties are still paid to the two addresses and wait there, and the ledger refuses every release with `WalletNotDeployed` until the vault is created. The release actions create it first, so this action is for a site that wants the step on its own.
+
+  `payees` is the vault's payee list: a work's seller vault has its item's payees (`readWorkItem(...).item.payees`), and its royalty vault the payees `readRoyaltyVault` answers. `readSplit(...).created` says whether a vault exists.
+
 - `releaseFromVault`: The money goes to the payee: an artist account's payout address, or the fixed address. For a payee named by artist ID the call must come from that account's payout address; a payee named by a fixed address can be paid out by anyone.
+
+  A vault nobody has created yet is created first, in a transaction of its own (`createVault`): the ledger releases only from a vault it has created. A release the ledger would refuse for another reason creates nothing.
 
 - `collectRoyalties`: Royalties from marketplaces are paid to the royalty vault, which splits them between the network and the work's seller vault; this pays out the seller vault's part (and the network's with it). Anyone can call it. The work's payees then take their shares with `releaseFromVault`.
 
+  A royalty vault nobody has created yet is created first, as `releaseFromVault` does. The seller vault needs no creation to be paid: its address holds what is moved on.
+
 - `claimMany`: Only payees named by a fixed address can be paid this way (a payee named by artist ID must call `releaseFromVault` from its payout address, or sign with `signReleaseAuthorization`). With `continueOnFailure` an item that fails is skipped; without it one failure reverts the batch.
+
+  The router creates no vault. An item of a vault nobody has created fails with `WalletNotDeployed`: create the vault first (`createVault`).
 
   A mined batch can have paid only some of its items, so the result is read from the receipt's events, item by item. The ledger emits `Released` for an item that was paid, and the router emits `ClaimFailed` for one that was skipped.
 
 - `signReleaseAuthorization`: Every field of the signed message comes from the caller or is computed here. The vault address is derived locally from the payee list (`vaultAddress`) and never read from an RPC. The caller states the amount, `"all"` included. Only the deadline rests on the chain's clock (`chainDeadline`). The result carries the message, so a page can show the vault, recipient and amount before the wallet is asked.
 
   The ledger reads the largest `uint256` as "everything releasable", so that number is refused as an exact amount: a page that shows a figure signs that figure, and `"all"` is asked for by name. `releaseAuthorizationTypedData` builds the message from any amount, as the contract hashes it.
+
+- `releaseSigned`: A vault nobody has created yet is created first, in a transaction of its own (`createVault`), as `releaseFromVault` does.
 
 - `signReplacementAcceptance`: The network stages the replacement with this proof; it takes effect after its notice period unless a wallet of the account contests it (`cancelIdentityChange`).
 
