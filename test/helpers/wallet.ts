@@ -8,10 +8,13 @@ export const testAccount = privateKeyToAccount("0xac0974bec39a17e36ba4a6b4d238ff
 /**
  * A wallet that can say its chain and nothing else: an attempt to send or sign through it
  * rejects, and the method asked is pushed to `asked` when a test passes the list.
+ *
+ * The account is named by its address alone. With the key at hand viem would sign typed data
+ * itself, ask the wallet nothing, and leave a signature the test meant to rule out unseen.
  */
 export function chainOnlyWallet(chainId: number | (() => number), asked: string[] = []): WalletClient {
   return createWalletClient({
-    account: testAccount,
+    account: testAccount.address,
     transport: custom({
       request: ({ method }: { method: string }) => {
         if (method === "eth_chainId") return Promise.resolve(toHex(typeof chainId === "function" ? chainId() : chainId));
