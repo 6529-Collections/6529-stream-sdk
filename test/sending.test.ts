@@ -22,7 +22,7 @@ import {
 } from "./helpers/exports.js";
 import { instance } from "./helpers/instance.js";
 import { minedRpc, rpcReceipt, rpcTransaction } from "./helpers/mined.js";
-import { MockRevert, mockBlock, mockChain } from "./helpers/mockChain.js";
+import { MockRevert, mockBlock, mockChain, type MockCall } from "./helpers/mockChain.js";
 import { chainOnlyWallet, testAccount } from "./helpers/wallet.js";
 import { mockWork } from "./helpers/work.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
@@ -59,11 +59,12 @@ describe("attesting that a file is complete", () => {
    * is true from the start, and whose attested prefix moves only when `attestComplete` is sent.
    */
   const setup = (chunkCount: bigint, attested: bigint) => {
-    const state = { attested, sent: [] as bigint[] };
+    const state = { attested, sent: [] as bigint[], calls: [] as MockCall[] };
     const clients: StreamClients = {
       public: mockChain({
         chainId: instance.chainId,
         pollingInterval: 20,
+        calls: state.calls,
         contracts: {
           [store]: {
             abi: contentStoreAbiForTests,
@@ -110,6 +111,14 @@ describe("attesting that a file is complete", () => {
     const result = await attestFileComplete(clients, instance, { fileId, chunksPerCall: 2 });
     expect(state.sent).toEqual([2n, 2n]);
     expect(result).toMatchObject({ complete: true, completeThrough: 5n, chunkCount: 5n });
+  });
+
+  it("reads the prefix after a send at the block of its receipt, not from a node that is behind", async () => {
+    const { state, clients } = setup(5n, 1n);
+    await attestFileComplete(clients, instance, { fileId, chunksPerCall: 2 });
+    const prefixReads = state.calls.filter((call) => call.functionName === "completeThrough").map((call) => call.block);
+    // The first read is before any send; each later one follows a receipt in block 16.
+    expect(prefixReads).toEqual(["latest", "0x10", "0x10"]);
   });
 
   it("says how far it got when the transactions allowed run out", async () => {
@@ -431,6 +440,31 @@ describe("being told of each transaction as it is submitted", () => {
       },
     };
     expect((await settleSale(clients, instance, { tokenId: 2n })).hash).toBe(submitted);
+  });
+
+  it("a listener that answers a promise is not waited for, and its rejection is ignored the same way", async () => {
+    const unhandled: unknown[] = [];
+    const note = (reason: unknown): void => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", note);
+    try {
+      const clients: StreamClients = {
+        public: chain(false),
+        wallet: chainOnlyWallet(instance.chainId),
+        sendTransaction: () => Promise.resolve(submitted),
+        onTransactionSubmitted: async () => {
+          await Promise.resolve();
+          throw new Error("the record of the site failed later");
+        },
+      };
+      expect((await settleSale(clients, instance, { tokenId: 2n })).hash).toBe(submitted);
+      // A rejection nobody handles is reported once the event loop has turned.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", note);
+    }
   });
 });
 

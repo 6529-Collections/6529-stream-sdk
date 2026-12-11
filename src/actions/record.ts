@@ -13,6 +13,7 @@ import { licenseKey } from "../hashing/items.js";
 import { workStateHash, type WorkState } from "../hashing/workState.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import { chainDeadline } from "../reads/chain.js";
+import { readAt } from "../reads/pinned.js";
 import type { WorkRef } from "../reads/work.js";
 import { relicenseTypedData, renouncePowersTypedData, royaltyRateChangeTypedData, signingDomains, walletProof } from "../signing/messages.js";
 import type { License } from "../types.js";
@@ -339,7 +340,9 @@ export async function attestFileComplete(
   const store = { address: instance.addresses.contentStore, abi: contentStoreAbi } as const;
   // `fileInfo` reverts for a file the store does not know; `completeThrough` answers 0 for it.
   const { chunkCount } = await readContract(clients.public, { ...store, functionName: "fileInfo", args: [args.fileId] });
-  const attested = () => readContract(clients.public, { ...store, functionName: "completeThrough", args: [args.fileId] });
+  // After a send the prefix is read at the block of its receipt. A public RPC is many nodes,
+  // and one that is a block behind would answer the old prefix and have the step sent again.
+  const attested = (blockNumber?: bigint) => readAt(clients.public, blockNumber, { ...store, functionName: "completeThrough", args: [args.fileId] });
   const transactions: Sent[] = [];
   let completeThrough = await attested();
   const progress: Progress = { action: "attestFileComplete", transactions: [], step: null, context: { fileId: args.fileId, completeThrough, chunkCount } };
@@ -350,7 +353,7 @@ export async function attestFileComplete(
       transactions.push(sent);
       progress.transactions.push(sent.hash);
       progress.step = null;
-      completeThrough = await attested();
+      completeThrough = await attested(sent.receipt.blockNumber);
       progress.context = { fileId: args.fileId, completeThrough, chunkCount };
     }
     return { complete: completeThrough === chunkCount, completeThrough, chunkCount, transactions };

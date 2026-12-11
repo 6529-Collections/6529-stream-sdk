@@ -82,9 +82,11 @@ export interface StreamClients {
    * has it when the wait fails or the page closes.
    *
    * It is told, not asked: the action does not wait for it, and an error it throws is ignored,
-   * so that a failed record cannot stop the wait for a transaction already sent.
+   * so that a failed record cannot stop the wait for a transaction already sent. A listener
+   * that is async is not waited for either, and a promise of it that rejects is ignored the
+   * same way.
    */
-  readonly onTransactionSubmitted?: (submitted: { readonly hash: Hex; readonly request: StreamTxRequest }) => void;
+  readonly onTransactionSubmitted?: (submitted: { readonly hash: Hex; readonly request: StreamTxRequest }) => void | Promise<void>;
 }
 
 /** A transaction that was sent, mined and succeeded. */
@@ -191,7 +193,9 @@ export async function send<const TAbi extends Abi, TName extends ContractFunctio
     submittedHash = await writeContract(clients.wallet, { ...request, account, chain: chainOf(clients, instance) } as never);
   }
   try {
-    clients.onTransactionSubmitted?.({ hash: submittedHash, request: described });
+    // An async listener answers a promise. Nobody waits for it, and its rejection is handled
+    // here, so that it is no unhandled rejection of the site's process.
+    void Promise.resolve(clients.onTransactionSubmitted?.({ hash: submittedHash, request: described })).catch(() => undefined);
   } catch {
     // The transaction is sent: a listener that fails must not leave it unwatched.
   }
