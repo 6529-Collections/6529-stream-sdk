@@ -149,11 +149,13 @@ export async function claimMany(
     args: [args.claims.map((claim) => ({ payees: claim.payees, salt: ZERO_HASH, asset: claim.asset ?? CURRENCY_ETH, payee: BigInt(claim.index) })), args.continueOnFailure ?? false],
   });
   const skipped = parseEventLogs({ abi: claimRouterAbi, logs: sent.receipt.logs, eventName: "ClaimFailed" }).filter((log) => isAddressEqual(log.address, instance.addresses.claimRouter));
-  // The ledger's releases in the order they happened. Each item takes the first one for its
-  // vault, asset and payee that no earlier item took. A release of another payee of the same
-  // vault (the network's share, paid along) matches no item and is left out.
+  // The ledger's releases in the order they happened. The router runs the items in order, and
+  // a release emits its own event before the one of the network's share it pays along. So an
+  // item's release is the first one for its vault, asset and payee after the release of the
+  // paid item before it. A share paid along comes before that point for every later item: it
+  // is the amount of none of them, also when a later item claims the same payee itself.
   const releases = parseEventLogs({ abi: splitLedgerAbi, logs: sent.receipt.logs, eventName: "Released" }).filter((log) => isAddressEqual(log.address, instance.addresses.splitLedger));
-  const taken = new Set<number>();
+  let from = 0;
   const amounts: bigint[] = [];
   const failed: FailedClaim[] = [];
   for (const [index, item] of items.entries()) {
@@ -164,11 +166,11 @@ export async function claimMany(
       continue;
     }
     const at = releases.findIndex(
-      (log, position) => !taken.has(position) && isAddressEqual(log.args.wallet, item.wallet) && isAddressEqual(log.args.asset, item.asset) && log.args.payee === BigInt(item.payee)
+      (log, position) => position >= from && isAddressEqual(log.args.wallet, item.wallet) && isAddressEqual(log.args.asset, item.asset) && log.args.payee === BigInt(item.payee)
     );
     const release = releases[at];
     if (!release) throw new FlowError("MISSING_EVENT", `Transaction ${sent.hash} emitted neither Released nor ClaimFailed for item ${index} of the batch.`);
-    taken.add(at);
+    from = at + 1;
     amounts.push(release.args.amount);
   }
   return { ...sent, amounts, failed };
