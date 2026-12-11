@@ -315,12 +315,17 @@ export async function startCuratedSale(
  *
  * Contract: [`StreamWorkFacts6529.open`,
  * `markOnChainComplete`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol).
+ *
+ * @returns `opened` and `completed`, the transaction of each step, null for a step that was
+ * not sent; and `onChainComplete`, whether the record is complete on chain now. With
+ * `completed` null it tells the two reasons apart: true when the record was complete already,
+ * false when a file is not stored in full yet and the record cannot be marked.
  */
 export async function openRecord(
   clients: StreamClients,
   instance: StreamInstance,
   args: { readonly token?: Address; readonly tokenId: bigint; readonly item: PackageItem; readonly media: readonly MediaFile[] }
-): Promise<{ opened: Sent | null; completed: Sent | null }> {
+): Promise<{ opened: Sent | null; completed: Sent | null; onChainComplete: boolean }> {
   await assertReady(clients, instance);
   const token = args.token ?? instance.addresses.stream;
   const facts = { address: instance.addresses.workFacts, abi: streamWorkFacts6529Abi } as const;
@@ -333,14 +338,19 @@ export async function openRecord(
   }
   // Read again: someone may have completed it in between, and completion needs every chunk stored.
   let completed: Sent | null = null;
-  if (!(await read()).onChainComplete) {
+  let onChainComplete = (await read()).onChainComplete;
+  if (!onChainComplete) {
     const possible = await orOnRevert(
       simulateContract(clients.public, { ...facts, functionName: "markOnChainComplete", args: [token, args.tokenId], account: accountOf(clients) }),
       null
     );
-    if (possible) completed = await send(clients, instance, { ...facts, functionName: "markOnChainComplete", args: [token, args.tokenId] });
+    if (possible) {
+      completed = await send(clients, instance, { ...facts, functionName: "markOnChainComplete", args: [token, args.tokenId] });
+      // A mined `markOnChainComplete` returns with the record complete, whoever completed it.
+      onChainComplete = true;
+    }
   }
-  return { opened, completed };
+  return { opened, completed, onChainComplete };
 }
 
 /**

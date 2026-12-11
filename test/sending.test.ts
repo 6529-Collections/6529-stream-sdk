@@ -9,6 +9,7 @@ import {
   contentStoreAbiForTests,
   describeError,
   isStreamSdkError,
+  openRecord,
   prepareFile,
   saleId,
   settleEditionSale,
@@ -23,7 +24,9 @@ import { instance } from "./helpers/instance.js";
 import { minedRpc, rpcReceipt, rpcTransaction } from "./helpers/mined.js";
 import { MockRevert, mockBlock, mockChain } from "./helpers/mockChain.js";
 import { chainOnlyWallet, testAccount } from "./helpers/wallet.js";
+import { mockWork } from "./helpers/work.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
+import { streamWorkFacts6529Abi } from "../src/generated/abis/StreamWorkFacts6529.js";
 import { uniformEditionAuctionAbi } from "../src/generated/abis/UniformEditionAuction.js";
 
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
@@ -454,5 +457,71 @@ describe("settleEditionSale on another chain", () => {
     };
     await expect(settleEditionSale(clients, instance, { auction: editionAuction, saleId: 9n })).rejects.toMatchObject({ name: "WrongChainError", code: "WRONG_CHAIN" });
     expect(asked).toEqual([]);
+  });
+});
+
+describe("whether a work's record is complete on chain after openRecord", () => {
+  const facts = instance.addresses.workFacts;
+  const item = mockWork().item;
+  const media = [{ fileId: item.contentHash, sha256Hash: item.contentHash, role: 0 }];
+  /** An open record, complete or not, whose files are all stored (`completable`) or not. */
+  const setup = (state: { complete: boolean; completable: boolean }) => {
+    const asked: string[] = [];
+    const record = () => ({
+      recordFileId: hash("31"),
+      licenseTextFileId: hash("32"),
+      renderer: zeroAddress,
+      opened: true,
+      finalized: false,
+      onChainComplete: state.complete,
+      licenseLocked: false,
+      repinLocked: false,
+      rendererCodeHash: hash("00"),
+      licenseId: "CC0-1.0",
+      media: [],
+    });
+    const clients: StreamClients = {
+      public: mockChain({
+        chainId: instance.chainId,
+        pollingInterval: 20,
+        contracts: {
+          [facts]: {
+            abi: streamWorkFacts6529Abi,
+            functions: {
+              factsOf: record,
+              markOnChainComplete: () => {
+                if (!state.completable) throw new MockRevert("NotOnChainComplete", [instance.addresses.stream, 1n]);
+              },
+            },
+          },
+        },
+        rpc: minedRpc({ to: facts }),
+      }),
+      wallet: chainOnlyWallet(instance.chainId),
+      sendTransaction: (request) => {
+        asked.push(request.functionName);
+        state.complete = true;
+        return Promise.resolve(hash("0c"));
+      },
+    };
+    return { asked, read: () => openRecord(clients, instance, { tokenId: 1n, item, media }) };
+  };
+
+  it("a record that was complete already: nothing is sent, and the result says it is complete", async () => {
+    const { asked, read } = setup({ complete: true, completable: true });
+    expect(await read()).toEqual({ opened: null, completed: null, onChainComplete: true });
+    expect(asked).toEqual([]);
+  });
+
+  it("a record whose files are not all stored yet: nothing is sent, and the result says it is not complete", async () => {
+    const { asked, read } = setup({ complete: false, completable: false });
+    expect(await read()).toEqual({ opened: null, completed: null, onChainComplete: false });
+    expect(asked).toEqual([]);
+  });
+
+  it("a record that can be completed: the transaction is sent, and the result says it is complete", async () => {
+    const { asked, read } = setup({ complete: false, completable: true });
+    expect(await read()).toMatchObject({ opened: null, completed: { hash: hash("0c") }, onChainComplete: true });
+    expect(asked).toEqual(["markOnChainComplete"]);
   });
 });
