@@ -29,6 +29,25 @@ import { uniformEditionAuctionAbi } from "../src/generated/abis/UniformEditionAu
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
 const store = instance.addresses.contentStore;
 const auction = instance.addresses.englishAuction;
+const editionAuction = instance.addresses.editionAuction;
+/** An edition sale as `UniformEditionAuction.auction` answers it, in the status given. */
+const editionSale = (status: number) => ({
+  token: instance.addresses.streamEditions,
+  id: 2n,
+  master: instance.addresses.stream,
+  oneOfOneSaleId: 1n,
+  status,
+  maxCount: 5,
+  terms: { basePrice: 1n, stepsPerDecade: 1, stepCount: 1, marginShare: 0, softWindow: 0, maxExtension: 0 },
+  seller: testAccount.address,
+  feeRecipient: testAccount.address,
+  feeShare: 0,
+  openedAt: 1n,
+  bidCount: 3,
+  liveUnits: 3,
+  lowStep: 0,
+  highStep: 0,
+});
 
 describe("attesting that a file is complete", () => {
   const fileId = hash("f1");
@@ -314,24 +333,7 @@ describe("an action of several transactions that stops part way", () => {
 
   it("settleEditionSale keeps the settlement it sent when the next one fails", async () => {
     const asked: string[] = [];
-    const editionAuction = instance.addresses.editionAuction;
-    const sale = {
-      token: instance.addresses.streamEditions,
-      id: 2n,
-      master: instance.addresses.stream,
-      oneOfOneSaleId: 1n,
-      status: EDITION_STATUS.SETTLING,
-      maxCount: 5,
-      terms: { basePrice: 1n, stepsPerDecade: 1, stepCount: 1, marginShare: 0, softWindow: 0, maxExtension: 0 },
-      seller: testAccount.address,
-      feeRecipient: testAccount.address,
-      feeShare: 0,
-      openedAt: 1n,
-      bidCount: 3,
-      liveUnits: 3,
-      lowStep: 0,
-      highStep: 0,
-    };
+    const sale = editionSale(EDITION_STATUS.SETTLING);
     const clients: StreamClients = {
       public: mockChain({
         chainId: instance.chainId,
@@ -426,5 +428,31 @@ describe("being told of each transaction as it is submitted", () => {
       },
     };
     expect((await settleSale(clients, instance, { tokenId: 2n })).hash).toBe(submitted);
+  });
+});
+
+describe("settleEditionSale on another chain", () => {
+  it("is refused before the sale is read, also when nothing would be sent", async () => {
+    const asked: string[] = [];
+    // A local chain that has a settled sale at the same address: the read alone would answer "settled".
+    const clients: StreamClients = {
+      public: mockChain({
+        chainId: 31_337,
+        contracts: {
+          [editionAuction]: {
+            abi: uniformEditionAuctionAbi,
+            functions: {
+              auction: () => {
+                asked.push("auction");
+                return editionSale(EDITION_STATUS.SETTLED);
+              },
+            },
+          },
+        },
+      }),
+      wallet: chainOnlyWallet(instance.chainId),
+    };
+    await expect(settleEditionSale(clients, instance, { auction: editionAuction, saleId: 9n })).rejects.toMatchObject({ name: "WrongChainError", code: "WRONG_CHAIN" });
+    expect(asked).toEqual([]);
   });
 });

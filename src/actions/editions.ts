@@ -7,7 +7,7 @@ import { FlowError } from "../errors.js";
 import { uniformEditionAuctionAbi } from "../generated/abis/UniformEditionAuction.js";
 import type { StreamInstance } from "../instance.js";
 import type { EditionVenue } from "../reads/editionSale.js";
-import { accountOf, send, type Sent, type StreamClients } from "./shared.js";
+import { accountOf, assertReady, send, type Sent, type StreamClients } from "./shared.js";
 import { tracked, type Progress } from "./steps.js";
 
 /** Which edition sale: the auction contract (`readEditionSale(...).auction`) and the sale ID. */
@@ -117,7 +117,8 @@ export async function settleEditionSale(
   args: EditionSaleRef & { readonly maxTransactions?: number }
 ): Promise<{ settled: boolean; voided: boolean; transactions: Sent[] }> {
   assertAuction(instance, args);
-  const account = accountOf(clients);
+  // Checked before the first read: a sale that is settled already returns without a send.
+  const account = await assertReady(clients, instance);
   const transactions: Sent[] = [];
   const progress: Progress = { action: "settleEditionSale", transactions: [], step: null, context: { saleId: args.saleId } };
   const state = async () => {
