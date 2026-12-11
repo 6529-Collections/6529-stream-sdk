@@ -17,13 +17,16 @@ start with "Result type" name what a site that uses 0.3.0 will notice in types a
   and the content store's `MAX_CHUNKS` and `MAX_MIME_LENGTH`.
 - `buildItem` refuses a media list of more than 32 files. `startCuratedSale`,
   `startIndependentSale` and `openRecord` refuse, before anything is signed or sent, a media
-  list that no record can list for the item.
+  list that no record can list for the item. The starts refuse it also for an item that is
+  minted already.
 - `prepareFile` refuses a file of more than 100,659,200 bytes. `storeFile` checks the prepared
   file against the content store's rules, checks the chain first, and simulates
-  `registerManifest` before it writes the first chunk.
+  `registerManifest` before it writes the first chunk. It refuses a chunk that does not hash
+  to its chunk hash: the store would keep it, and the file would never be complete.
 - `attestFileComplete` sends `attestComplete` for a file whose chunks are all stored and that
   nobody attested yet. Before, it sent nothing for such a file and answered `complete: true`.
-  It refuses a `chunksPerCall` or `maxTransactions` that is not a whole number in range.
+  It refuses a `chunksPerCall` or `maxTransactions` that is not a whole number in range. After
+  each transaction it reads the attested prefix at the block of that receipt.
 - `previewCuratedItem` refuses a proof of more than 32 nodes, as the package registry does when
   the sale starts. `signMove` and `acceptPackage` use that preview.
 - An action follows a transaction that the wallet's user replaced while it was pending. The same
@@ -37,7 +40,8 @@ start with "Result type" name what a site that uses 0.3.0 will notice in types a
   `describeError` and `revertName` read the contract's error from `cause`, and
   `isContractRevert` is false for the error itself.
 - `StreamClients` takes `onTransactionSubmitted`, which is told of every transaction's hash
-  before the action waits for the receipt.
+  before the action waits for the receipt. The action does not wait for it, and ignores an
+  error it throws and a promise of it that rejects.
 - `scanEvents` checks the chain of the client it scans, also without a `logClient`.
   `settleEditionSale` checks both clients before its first read, so it needs a wallet on the
   instance's chain also for a sale that is settled already.
@@ -62,23 +66,27 @@ start with "Result type" name what a site that uses 0.3.0 will notice in types a
 - `fetchFile`, `fetchWorkFile`, `verifyStored` and `verifyFetched` return no bytes for a
   manifest whose chunks and declared SHA-256 disagree. Before, bytes with the declared SHA-256
   from a gateway verified for such a file. A gateway's bytes for a file stored as it is must
-  now match the chunk hashes as well.
+  now match the chunk hashes as well. The decoded media of a gzip or base64 file from a
+  gateway is checked against the SHA-256 alone, as before.
 - `readWorkMint`, `readWorkItem` and `readWorkPage` answer for a burned work whose content was
   released and minted again as another token. Before, they threw `MISMATCH`.
 - `releaseFromVault`, `releaseFromVaultTo`, `releaseSigned` and `collectRoyalties` create a
   vault nobody has created before they release from it. A sale started with a first bid creates
-  neither of a work's vaults, and every release from them reverted with `WalletNotDeployed`.
-  The new `createVault` creates a vault on its own. `claimMany` creates none.
+  neither of a work's vaults, and a release of what they hold reverted with
+  `WalletNotDeployed`. The new `createVault` creates a vault on its own. `claimMany` creates
+  none.
 - `readRoyaltyVault` and `readWorkPage` find the payees of a royalty vault nobody has created,
   from the work's sale. Before, they answered `split: null` for it, and `collectRoyalties`
-  answered null while royalties waited at the address.
+  answered null while royalties waited at the address. The seller vault among a royalty
+  vault's payees is the one the work's sale names.
 - Result type: `Sent` gains the required `submittedHash`, and `Sent.hash` is the hash of the
   transaction that was mined. A site that builds a `Sent` of its own must add the field.
 - Result type: `attestFileComplete` returns `FileAttestation`, which adds `completeThrough` and
   `chunkCount` to `complete` and `transactions`.
 - Result type: `claimMany` returns `amounts`, what each item paid, and `failed`, the items the
   router skipped with the ledger's reason (`FailedClaim`). It throws `MISSING_EVENT` when the
-  receipt has neither event for an item.
+  receipt has neither event for an item. An amount is the item's own release: the network's
+  share that the ledger pays along with another item is the amount of no item.
 - Result type: `openRecord` returns `onChainComplete`. With `completed: null` it tells a record
   that was complete already from one whose files are not all stored yet.
 - Result type: `fetchFile` and `fetchWorkFile` return `manifest`, the manifest the bytes were

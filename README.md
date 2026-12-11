@@ -581,7 +581,8 @@ cannot see what your sender does with the request: the sender must send exactly 
 
 Add `onTransactionSubmitted` to record each transaction as soon as its hash is answered, before
 the action waits for the receipt. A site that keeps the hash there still has it when the wait
-fails or the page closes:
+fails or the page closes. The action does not wait for the listener, also when it is async, and
+a failure of it does not stop the action:
 
 ```ts
 const clients: StreamClients = {

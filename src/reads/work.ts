@@ -215,7 +215,8 @@ export interface WorkMint {
  * the range scanned.
  *
  * Checked before it is returned: the event's item hash is the one the token stores (`workOf`),
- * and the token contract maps the content hash back to this token (`tokenOfContent`).
+ * and the token contract's mapping of the content hash names no other token
+ * (`tokenOfContent`).
  *
  * A burned work keeps its mint. The contract can mint its content again, and `tokenOfContent`
  * then names the new token, so for a burned work that mapping is not compared.

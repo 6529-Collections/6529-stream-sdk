@@ -237,7 +237,7 @@ What the chain says about a work.
 
 - `readWork`: With `options.blockNumber` every read is made at that block, so the facts describe one state of the chain. Without it each read is answered at the latest block of its own request.
 
-- `readWorkMint`: Checked before it is returned: the event's item hash is the one the token stores (`workOf`), and the token contract maps the content hash back to this token (`tokenOfContent`).
+- `readWorkMint`: Checked before it is returned: the event's item hash is the one the token stores (`workOf`), and the token contract's mapping of the content hash names no other token (`tokenOfContent`).
 
   A burned work keeps its mint. The contract can mint its content again, and `tokenOfContent` then names the new token, so for a burned work that mapping is not compared.
 
@@ -282,7 +282,7 @@ Where sale proceeds and royalties wait, what the escrow holds, and whether a wal
 
   The payees of a vault the ledger has created come from its `WalletCreated` event. A sale started on the auction itself creates no vault (`startCuratedSale` with `firstBid`), and no event names the payees. They are then rebuilt from the work's sale: the seller vault and the network's share the auction keeps, and the network's fee recipient.
 
-  A rebuilt list is answered only when it derives the receiver's address. When the share or the fee recipient changed after the mint, `split` is null.
+  A rebuilt list is answered only when it derives the receiver's address. The share is the one the auction keeps, and the fee recipients tried are the ledger's and the product's current one. When neither list derives the address, `split` is null.
 
 - `readEscrow`: A payment that could not be delivered is credited here instead, so the sale still settles. A wallet that refused ETH and a token that blocks an address are two causes. The credit waits for anyone to flush it to the wallet it was made for. A credit nobody flushes for the unclaimed period (180 days at launch) can be moved to the network.
 
@@ -470,7 +470,7 @@ Putting files into the content store.
 
   Every work needs its own primary bytes: a token contract mints a content hash once.
 
-  The prepared file is checked against the store's rules before anything is sent, also with `upload: false`. The rules are 1 to `MAX_CHUNKS` (4,096) chunks, a length that fits them, a SHA-256, a MIME type the store takes, and a file ID that is the manifest's. With the upload, every chunk but the last must hold exactly `CHUNK_SIZE` bytes, and `registerManifest` is simulated before the first chunk is written, so a manifest the store refuses costs no chunk.
+  The prepared file is checked against the store's rules before anything is sent, also with `upload: false`. The rules are 1 to `MAX_CHUNKS` (4,096) chunks, a length that fits them, a SHA-256, a MIME type the store takes, and a file ID that is the manifest's. With the upload, every chunk but the last must hold exactly `CHUNK_SIZE` bytes, and every chunk must hash to its chunk hash. `registerManifest` is simulated before the first chunk is written, so a manifest the store refuses costs no chunk.
 
   `registerManifest` stores one word for each chunk hash, in one transaction. The contract's interface registers a large manifest in pieces with `registerManifestList`, which this library does not call.
 
@@ -608,7 +608,7 @@ Taking proceeds out of vaults, the escrow and the network's vaults, and signing 
 | [`releaseSigned`](../src/actions/money.ts) | Sends a release a payee signed (`signReleaseAuthorization`). Anyone can; the money goes to the recipient the payee named. | [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol). |
 | [`signReplacementAcceptance`](../src/actions/money.ts) | The new root of an account signs its acceptance of a replacement of the root by the network. | message `ReplacementAcceptance` (`replacementAcceptanceTypedData`), checked by [`Accounts.stageReplacement`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol). |
 
-- `createVault`: `SaleStarter.start` creates a work's seller vault and its royalty vault. A sale started on the auction itself (`startCuratedSale` with `firstBid`) creates neither. The proceeds and the royalties are still paid to the two addresses and wait there, and the ledger refuses every release with `WalletNotDeployed` until the vault is created. The release actions create it first, so this action is for a site that wants the step on its own.
+- `createVault`: `SaleStarter.start` creates a work's seller vault and its royalty vault. A sale started on the auction itself (`startCuratedSale` with `firstBid`) creates neither. The proceeds and the royalties are still paid to the two addresses and wait there, and the ledger refuses to release them (`WalletNotDeployed`) until the vault is created. The release actions create it first, so this action is for a site that wants the step on its own.
 
   `payees` is the vault's payee list: a work's seller vault has its item's payees (`readWorkItem(...).item.payees`), and its royalty vault the payees `readRoyaltyVault` answers. `readSplit(...).created` says whether a vault exists.
 
