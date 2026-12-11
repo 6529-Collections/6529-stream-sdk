@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import { bytesToHex, encodeAbiParameters, keccak256, sha256, type Hex } from "viem";
 
-import { CHUNK_SIZE, ENCODING } from "../constants.js";
+import { CHUNK_SIZE, ENCODING, MAX_MIME_LENGTH } from "../constants.js";
 import { FlowError } from "../errors.js";
 
 /** What a content-store manifest states about a file. */
@@ -46,9 +46,6 @@ export function splitChunks(bytes: Uint8Array): Uint8Array[] {
   }
   return chunks;
 }
-
-/** `ContentStore.MAX_MIME_LENGTH`. */
-const MAX_MIME_LENGTH = 64;
 
 /** A file ready to store: its chunks, its manifest and the file ID it gets. */
 export interface PreparedFile extends Manifest {

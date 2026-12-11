@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Address, Client, Hex } from "viem";
 
-import { CC0_LICENSE_KEY, FILE_ROLE, ITEM_KIND } from "../constants.js";
+import { CC0_LICENSE_KEY, FILE_ROLE, ITEM_KIND, MAX_RECORD_BYTES } from "../constants.js";
 import { displayAdvice, type DisplayAdvice } from "../display.js";
 import { fetchFile, type FetchFileOptions, type FileSource } from "../files/fetch.js";
 import { mediaHash } from "../hashing/items.js";
@@ -146,9 +146,6 @@ export interface WorkPageOptions extends FetchFileOptions, LogScanOptions {
   /** A holder whose edition balance to include. */
   readonly holder?: Address;
 }
-
-/** A record is at most this large: the contracts' own limit (`Limits.MAX_RECORD_BYTES`). */
-const MAX_RECORD_BYTES = 12_288;
 
 function reasonOf(error: unknown): readonly string[] {
   const attempts = (error as { attempts?: unknown }).attempts;

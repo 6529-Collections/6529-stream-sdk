@@ -2,8 +2,10 @@
 import { keccak256, toBytes, zeroAddress, type Address, type Hex } from "viem";
 
 /**
- * Constants of the 6529 Stream contracts. Each one is checked in the tests against the value
- * the Solidity code produces (`test/vectors/<instance>.json`).
+ * Constants of the 6529 Stream contracts. The tests check each one against the value the
+ * Solidity code produces (`test/vectors/<instance>.json`), except the size limits at the end
+ * of the file. The vectors do not hold those, so `test/limits.test.ts` compares them with the
+ * numbers of the Solidity source, typed by hand.
  *
  * Source: https://github.com/6529-Collections/6529-stream/tree/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types
  */
@@ -73,3 +75,34 @@ export const SLOT_RENDERER: Hex = "0x52454e4445524552000000000000000000000000000
 
 /** `ContentStore.CHUNK_SIZE`: the most bytes one stored chunk holds. */
 export const CHUNK_SIZE = 24_575;
+/** `ContentStore.MAX_CHUNKS`: the most chunks one file has, so a stored file holds at most 100,659,200 bytes. */
+export const MAX_CHUNKS = 4_096;
+/** `ContentStore.MAX_MIME_LENGTH`: the most bytes of a file's MIME type. */
+export const MAX_MIME_LENGTH = 64;
+
+// The bounds of `Limits.sol`. A contract refuses an input above its bound, except
+// `MAX_PREVIEW_BYTES`, which only the renderer applies. Both instances of this library hold
+// the same values.
+
+/** `Limits.MAX_PARTIES`: the most parties (the lead artist and collaborators) of one item, and so the most payees. */
+export const MAX_PARTIES = 16;
+/** `Limits.MAX_MEDIA_FILES`: the most media files of one work, the primary file included. */
+export const MAX_MEDIA_FILES = 32;
+/** `Limits.MAX_LICENSE_ID_BYTES`: the most bytes of a license's SPDX identifier. */
+export const MAX_LICENSE_ID_BYTES = 64;
+/** `Limits.MAX_LOCATORS_PER_FILE`: the most locators one file of a work has. */
+export const MAX_LOCATORS_PER_FILE = 16;
+/** `Limits.MAX_URI_BYTES`: the most bytes of a locator URI the renderer prints. */
+export const MAX_URI_BYTES = 2_048;
+/** `Limits.MAX_RECORD_BYTES`: the most bytes of a descriptive record file. */
+export const MAX_RECORD_BYTES = 12_288;
+/** `Limits.MAX_ARTISTS`: the most artists a descriptive record lists. */
+export const MAX_ARTISTS = 16;
+/**
+ * `Limits.MAX_PREVIEW_BYTES`: the most stored bytes of a preview file the renderer puts inside
+ * the token's metadata, a file stored as it is counting eight times. No contract refuses a
+ * larger preview; the renderer serves it by locator.
+ */
+export const MAX_PREVIEW_BYTES = 16_384;
+/** `Limits.MAX_PROOF_DEPTH`: the most nodes of a Merkle proof (package items and allowlists). */
+export const MAX_PROOF_DEPTH = 32;

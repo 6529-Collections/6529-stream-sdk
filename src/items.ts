@@ -1,7 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 import { isAddressEqual, zeroAddress, type Address, type Hex } from "viem";
 
-import { CC0_SPDX_ID, CURRENCY_DEFAULT, CURRENCY_ETH, DENOMINATOR, FILE_ROLE, ITEM_KIND, PARTY_ROLE, SALE_KIND, SEED_POLICY, ZERO_HASH } from "./constants.js";
+import {
+  CC0_SPDX_ID,
+  CURRENCY_DEFAULT,
+  CURRENCY_ETH,
+  DENOMINATOR,
+  FILE_ROLE,
+  ITEM_KIND,
+  MAX_LICENSE_ID_BYTES,
+  MAX_PARTIES,
+  PARTY_ROLE,
+  SALE_KIND,
+  SEED_POLICY,
+  ZERO_HASH,
+} from "./constants.js";
 import { FlowError } from "./errors.js";
 import type { StreamProtocol } from "./instance.js";
 import { mediaHash } from "./hashing/items.js";
@@ -39,11 +52,6 @@ export interface BuiltItem {
   readonly item: PackageItem;
   readonly media: readonly MediaFile[];
 }
-
-/** The most parties one item names (`Limits.MAX_PARTIES`). */
-const MAX_PARTIES = 16;
-/** The longest SPDX identifier (`Limits.MAX_LICENSE_ID_BYTES`). */
-const MAX_LICENSE_ID_BYTES = 64;
 
 /** One rule an item breaks: a stable name, and a sentence for people. */
 export interface ItemProblem {

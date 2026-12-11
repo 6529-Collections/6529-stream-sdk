@@ -2,7 +2,7 @@
 import { hexToBytes, type Client, type Hex } from "viem";
 import { readContract } from "viem/actions";
 
-import { CHUNK_SIZE, FILE_ROLE, LOCATOR_KIND } from "../constants.js";
+import { CHUNK_SIZE, FILE_ROLE, LOCATOR_KIND, MAX_CHUNKS, MAX_RECORD_BYTES } from "../constants.js";
 import { FileVerificationError, StreamSdkError } from "../errors.js";
 import { contentStoreAbi } from "../generated/abis/ContentStore.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
@@ -67,9 +67,6 @@ async function mapLimit<T, R>(items: readonly T[], limit: number, task: (item: T
   return results;
 }
 
-/** `ContentStore.MAX_CHUNKS`: the most chunks one file has. */
-const MAX_CHUNKS = 4_096n;
-
 /** The contracts accept exactly these two shapes: nothing may follow the content address. */
 const ARWEAVE_URI = /^ar:\/\/([A-Za-z0-9_-]{43})$/;
 const IPFS_URI = /^ipfs:\/\/(baf(?:krei|ybei)[a-z2-7]{52})$/;
@@ -91,7 +88,7 @@ export async function readManifest(client: Client, instance: StreamInstance, fil
   const store = { address: instance.addresses.contentStore, abi: contentStoreAbi } as const;
   const info = await readContract(client, { ...store, functionName: "fileInfo", args: [fileId] });
   // Nothing is verified yet, so the chunk count is only an RPC's word: bound the work it can cause.
-  if (info.chunkCount > MAX_CHUNKS || info.length > info.chunkCount * BigInt(CHUNK_SIZE)) {
+  if (info.chunkCount > BigInt(MAX_CHUNKS) || info.length > info.chunkCount * BigInt(CHUNK_SIZE)) {
     throw new StreamSdkError("MISMATCH", `The manifest the RPC answered for ${fileId} is not one the content store can hold.`);
   }
   const chunkHashes = await mapLimit(Array.from({ length: Number(info.chunkCount) }, (_, index) => index), RPC_CONCURRENCY, (index) =>
@@ -259,8 +256,8 @@ export async function fetchWorkFile(
  * [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol).
  */
 export async function fetchRecord(client: Client, instance: StreamInstance, recordFileId: Hex, options: FetchFileOptions = {}): Promise<unknown> {
-  // A record is at most 12,288 bytes (`Limits.MAX_RECORD_BYTES`); a caller's larger limit for media does not apply.
-  const file = await fetchFile(client, instance, recordFileId, { ...options, maxBytes: Math.min(options.maxBytes ?? 12_288, 12_288) });
+  // A record is at most `MAX_RECORD_BYTES`; a caller's larger limit for media does not apply.
+  const file = await fetchFile(client, instance, recordFileId, { ...options, maxBytes: Math.min(options.maxBytes ?? MAX_RECORD_BYTES, MAX_RECORD_BYTES) });
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(file.bytes)) as unknown;
   } catch {
