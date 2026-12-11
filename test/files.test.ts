@@ -200,3 +200,68 @@ describe("fetchFile", () => {
     await expect(fetchRecord(storeWith({ ...notJson, digestKind: 0 }, toBytes("not json")), instance, notJson.fileId)).rejects.toThrow(/not JSON/);
   });
 });
+
+describe("a manifest whose chunks and declared SHA-256 disagree", () => {
+  // The content store does not recompute the SHA-256 a manifest declares, so a manifest can
+  // list the chunks of one file and declare the SHA-256 of another. Its file ID commits to both.
+  const onChain = toBytes("<svg xmlns='http://www.w3.org/2000/svg'><text>the bytes the chain holds</text></svg>");
+  const other = toBytes("<svg xmlns='http://www.w3.org/2000/svg'><text>another picture</text></svg>");
+  const arweave = { kind: LOCATOR_KIND.ARWEAVE, uri: `ar://${"a".repeat(43)}` };
+  const serving = (bytes: Uint8Array, seen: string[] = []) =>
+    ((url: string | URL | Request) => {
+      seen.push(url instanceof Request ? url.url : url.toString());
+      return Promise.resolve(new Response(bytes as BodyInit));
+    }) as typeof fetch;
+  /** The manifest of `stored`, declaring the SHA-256 of `other`. */
+  const contradictory = (stored: Uint8Array, encoding: number) => manifestOf(stored, other, encoding, "image/svg+xml");
+
+  it("fetchFile returns no bytes once the chain has shown the disagreement, and asks no gateway", async () => {
+    const manifest = contradictory(onChain, ENCODING.IDENTITY);
+    const seen: string[] = [];
+    const error = await fetchFile(storeWith(manifest, onChain), instance, chainManifestId(manifest), { locators: [arweave], fetch: serving(other, seen) }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(FileVerificationError);
+    expect((error as FileVerificationError).message).toMatch(/contradicts itself/);
+    expect((error as FileVerificationError).attempts.at(-1)).toMatch(/^chain: .*SHA-256/);
+    expect(seen).toEqual([]);
+  });
+
+  it("the same holds for a file stored packed", async () => {
+    const packed = new Uint8Array(gzipSync(onChain));
+    const manifest = contradictory(packed, ENCODING.GZIP);
+    await expect(fetchFile(storeWith(manifest, packed), instance, chainManifestId(manifest), { locators: [arweave], fetch: serving(other) })).rejects.toThrow(/contradicts itself/);
+  });
+
+  it("and for stored bytes that match every chunk hash and are not in the encoding the manifest declares", async () => {
+    // The manifest says gzip, and the chunks are plain text.
+    const manifest = contradictory(onChain, ENCODING.GZIP);
+    await expect(fetchFile(storeWith(manifest, onChain), instance, chainManifestId(manifest), { locators: [arweave], fetch: serving(other) })).rejects.toThrow(/contradicts itself/);
+  });
+
+  it("a gateway's bytes for a file stored as it is must match the chunk hashes too, also when the chain holds no chunk", async () => {
+    const manifest = contradictory(onChain, ENCODING.IDENTITY);
+    const offChain = storeWith(manifest, onChain, { complete: false });
+    await expect(fetchFile(offChain, instance, chainManifestId(manifest), { locators: [arweave], fetch: serving(other) })).rejects.toThrow(/contradicts itself/);
+    await expect(verifyFetched(manifest, other)).rejects.toThrow(FileVerificationError);
+    // The stored form a gateway serves proves the same disagreement.
+    await expect(fetchFile(offChain, instance, chainManifestId(manifest), { locators: [arweave], fetch: serving(onChain) })).rejects.toThrow(/contradicts itself/);
+  });
+
+  it("a manifest that agrees with itself is served from a gateway as before", async () => {
+    const honest = manifestOf(onChain, onChain, ENCODING.IDENTITY, "image/svg+xml");
+    const offChain = storeWith(honest, onChain, { complete: false });
+    const fetched = await fetchFile(offChain, instance, chainManifestId(honest), { locators: [arweave], fetch: serving(onChain) });
+    expect(fetched).toMatchObject({ source: "arweave", bytes: onChain });
+    // A gateway that answers other bytes is skipped, and the next source is tried: nothing is wrong with the file.
+    const error = await fetchFile(offChain, instance, chainManifestId(honest), { locators: [arweave], fetch: serving(other) }).catch((caught: unknown) => caught);
+    expect((error as FileVerificationError).message).toMatch(/No source served/);
+  });
+
+  it("a file larger than the caller's limit is a limit of the call, and its manifest is not blamed", async () => {
+    const zeros = new Uint8Array(2_000_000);
+    const packed = new Uint8Array(gzipSync(zeros));
+    const manifest = manifestOf(packed, zeros, ENCODING.GZIP);
+    const error = await fetchFile(storeWith(manifest, packed), instance, chainManifestId(manifest), { maxBytes: 100_000 }).catch((caught: unknown) => caught);
+    expect((error as FileVerificationError).message).toMatch(/No source served/);
+    expect((error as FileVerificationError).attempts[0]).toMatch(/larger/);
+  });
+});

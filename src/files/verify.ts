@@ -11,6 +11,23 @@ export interface ChainManifest extends Manifest {
 }
 
 /**
+ * A manifest that contradicts itself: bytes that match every chunk hash it lists are not the
+ * media whose SHA-256 it declares. The content store registers such a manifest, because it
+ * does not recompute the declared SHA-256, and its file ID commits to both. No bytes can then
+ * match the file ID, from any source.
+ *
+ * A caller of the library sees a `FileVerificationError`. `fetchFile` tells this one apart to
+ * stop at once: another source cannot serve the file either.
+ */
+export class ManifestContradiction extends FileVerificationError {}
+
+/** The file is larger than the limit of this call. Nothing is wrong with the file. */
+class TooLarge extends FileVerificationError {}
+
+/** The encodings `decodeStored` decodes. */
+const DECODABLE: ReadonlySet<number> = new Set(Object.values(ENCODING));
+
+/**
  * The file ID a manifest must have. For `digestKind` 0 this is `manifestId`; a file
  * registered with another digest kind appends the kind.
  *
@@ -55,7 +72,7 @@ async function gunzip(bytes: Uint8Array, maxBytes: number): Promise<Uint8Array> 
     total += value.length;
     if (total > maxBytes) {
       await reader.cancel();
-      throw new FileVerificationError(`The file is larger than ${maxBytes} bytes once unpacked.`);
+      throw new TooLarge(`The file is larger than ${maxBytes} bytes once unpacked.`);
     }
     parts.push(value);
   }
@@ -92,15 +109,8 @@ export function assertDecoded(manifest: ChainManifest, decoded: Uint8Array): voi
   }
 }
 
-/**
- * Checks stored bytes against a manifest, chunk by chunk, and returns the decoded media after
- * checking it against the manifest's SHA-256. Throws `FileVerificationError` on any mismatch.
- *
- * The stored length and every chunk's keccak256 must be the manifest's. The content store does
- * not recompute the SHA-256 a registrant declared, so the last check is the one that proves
- * the declaration honest.
- */
-export async function verifyStored(manifest: ChainManifest, stored: Uint8Array, maxBytes = 64 * 1024 * 1024): Promise<Uint8Array> {
+/** Refuses bytes that are not a manifest's stored form: its length, and every chunk's keccak256. */
+function assertStoredForm(manifest: ChainManifest, stored: Uint8Array): void {
   if (BigInt(stored.length) !== manifest.length) {
     throw new FileVerificationError(`The stored length is ${stored.length} bytes, but the manifest declares ${manifest.length}.`);
   }
@@ -114,20 +124,69 @@ export async function verifyStored(manifest: ChainManifest, stored: Uint8Array, 
       throw new FileVerificationError(`Chunk ${index} does not match its hash in the manifest.`);
     }
   });
-  const decoded = await decodeStored(stored, manifest.encoding, maxBytes);
-  assertDecoded(manifest, decoded);
+}
+
+/**
+ * Checks stored bytes against a manifest, chunk by chunk, and returns the decoded media after
+ * checking it against the manifest's SHA-256. Throws `FileVerificationError` on any mismatch.
+ *
+ * The stored length and every chunk's keccak256 must be the manifest's. The content store does
+ * not recompute the SHA-256 a registrant declared, so the last check is the one that proves
+ * the declaration honest.
+ *
+ * Bytes that pass the chunk checks are the file's stored form. If they do not decode in the
+ * encoding the manifest declares, or decode to media with another SHA-256, the manifest
+ * contradicts itself, and the error says so.
+ */
+export async function verifyStored(manifest: ChainManifest, stored: Uint8Array, maxBytes = 64 * 1024 * 1024): Promise<Uint8Array> {
+  assertStoredForm(manifest, stored);
+  // From here `stored` is proven: a failure below is the manifest's own, unless it is a limit
+  // of this call or of this release.
+  let decoded: Uint8Array;
+  try {
+    decoded = await decodeStored(stored, manifest.encoding, maxBytes);
+  } catch (error) {
+    if (error instanceof TooLarge || !DECODABLE.has(manifest.encoding)) throw error;
+    throw new ManifestContradiction(
+      `The stored bytes match every chunk hash of the manifest, and they do not decode in the encoding it declares (${manifest.encoding}): ${error instanceof Error ? error.message : String(error)}`
+    );
+  }
+  if (manifest.digestKind !== 0) assertDecoded(manifest, decoded);
+  const actual = sha256(decoded);
+  if (actual !== manifest.sha256.toLowerCase()) {
+    throw new ManifestContradiction(`The stored bytes match every chunk hash of the manifest, and their SHA-256 once decoded is ${actual}, but the manifest declares ${manifest.sha256}.`);
+  }
   return decoded;
 }
 
 /**
  * Checks bytes fetched from outside the chain against a manifest: they may be the decoded
  * media (the usual case) or the stored form. Returns the decoded media, or throws.
+ *
+ * Decoded media is checked against the SHA-256 the manifest declares. For a file stored as it
+ * is (`ENCODING.IDENTITY`) the media is also the stored form, so it must match the chunk
+ * hashes too. The decoded media of a packed or base64 file can be checked against the SHA-256
+ * alone: its stored form cannot be rebuilt from it.
  */
 export async function verifyFetched(manifest: ChainManifest, bytes: Uint8Array, maxBytes = 64 * 1024 * 1024): Promise<Uint8Array> {
-  if (manifest.digestKind === 0 && sha256(bytes) === manifest.sha256.toLowerCase()) return bytes;
+  if (manifest.digestKind === 0 && sha256(bytes) === manifest.sha256.toLowerCase()) {
+    if (manifest.encoding === ENCODING.IDENTITY) {
+      try {
+        assertStoredForm(manifest, bytes);
+      } catch (error) {
+        // These bytes are the only ones with the declared SHA-256, and the chunk hashes are of others.
+        throw new ManifestContradiction(
+          `Bytes with the SHA-256 the manifest declares do not match its chunk hashes, in a file stored as it is: ${error instanceof Error ? error.message : String(error)}`
+        );
+      }
+    }
+    return bytes;
+  }
   try {
     return await verifyStored(manifest, bytes, maxBytes);
-  } catch {
+  } catch (error) {
+    // The stored form, proven chunk by chunk, shows a manifest that contradicts itself.
+    if (error instanceof ManifestContradiction) throw error;
     throw new FileVerificationError(`The bytes (SHA-256 ${bytesToHex(sha256(bytes, "bytes"))}) are not the file the manifest declares.`);
   }
 }

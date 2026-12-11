@@ -7,7 +7,7 @@ import { FileVerificationError, StreamSdkError } from "../errors.js";
 import { contentStoreAbi } from "../generated/abis/ContentStore.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import { readWorkFiles, type WorkRef } from "../reads/work.js";
-import { chainManifestId, concatBytes, verifyFetched, verifyStored, type ChainManifest } from "./verify.js";
+import { ManifestContradiction, chainManifestId, concatBytes, verifyFetched, verifyStored, type ChainManifest } from "./verify.js";
 
 /** Where a verified file came from. */
 export type FileSource = "onchain" | "arweave" | "ipfs";
@@ -186,6 +186,13 @@ function reason(error: unknown): string {
  * what was tried. Bytes that do not match the file ID are never returned. The default
  * gateways are public services: they see the IP address of whoever fetches.
  *
+ * The content store does not recompute the SHA-256 a manifest declares, so a manifest can list
+ * the chunks of one file and declare the SHA-256 of another. When a source shows that, no
+ * bytes are returned and no further source is tried: bytes that match the chunk hashes do not
+ * have the declared SHA-256, so nothing can match the file ID. A gateway's bytes for a file
+ * stored as it is are checked against the chunk hashes as well as the SHA-256. The decoded
+ * media of a packed or base64 file from a gateway is checked against the SHA-256 alone.
+ *
  * Contract: [`ContentStore.readChunk`,
  * `isComplete`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol);
  * locators from
@@ -204,12 +211,19 @@ export async function fetchFile(client: Client, instance: StreamInstance, fileId
     source,
     locator,
   });
+  // A manifest that contradicts itself ends the fetch: no other source can serve its file.
+  const failed = (from: string, error: unknown): void => {
+    attempts.push(`${from}: ${reason(error)}`);
+    if (error instanceof ManifestContradiction) {
+      throw new FileVerificationError(`The manifest of file ${fileId} contradicts itself, so no bytes can be verified as this file.`, attempts);
+    }
+  };
   for (const source of options.sources ?? (["onchain", "arweave", "ipfs"] as const)) {
     if (source === "onchain") {
       try {
         return done(await fromChain(client, instance, fileId, manifest, maxBytes), "onchain", null);
       } catch (error) {
-        attempts.push(`chain: ${reason(error)}`);
+        failed("chain", error);
       }
       continue;
     }
@@ -218,7 +232,7 @@ export async function fetchFile(client: Client, instance: StreamInstance, fileId
         try {
           return done(await verifyFetched(manifest, await download(url, options, maxBytes), maxBytes), source, locator.uri);
         } catch (error) {
-          attempts.push(`${url}: ${reason(error)}`);
+          failed(url, error);
         }
       }
     }
