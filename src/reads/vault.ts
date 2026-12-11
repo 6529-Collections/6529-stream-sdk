@@ -76,8 +76,9 @@ export interface RoyaltyVault {
  * event names the payees. They are then rebuilt from the work's sale: the seller vault and the
  * network's share the auction keeps, and the network's fee recipient.
  *
- * A rebuilt list is answered only when it derives the receiver's address. When the share or
- * the fee recipient changed after the mint, `split` is null.
+ * A rebuilt list is answered only when it derives the receiver's address. The share is the one
+ * the auction keeps, and the fee recipients tried are the ledger's and the product's current
+ * one. When neither list derives the address, `split` is null.
  *
  * Contract:
  * [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol)

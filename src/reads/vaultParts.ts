@@ -106,16 +106,18 @@ export async function royaltyVaultOf(client: Client, instance: StreamInstance, w
   }
   // In a royalty vault both payees are fixed addresses.
   if (created.payees.length !== 2 || !created.payees.every((payee) => payee.artistId === 0n)) return none;
-  // The one that is itself a vault of the ledger is the seller vault.
-  let sellerShare: Split["payees"][number] | null = null;
+  // The work's sale names its seller vault, created or not. That comes first: the fee recipient
+  // can be a vault of the ledger too, so being a vault does not say which payee is the seller.
+  const sale = await saleTermsOf(client, instance, work);
+  const named = sale && created.payees.find((payee) => isAddressEqual(payee.listed.account, sale.seller));
+  if (named) return { receiver, split: created, sellerShare: named };
+  // Without a sale that names one of the two, the seller vault is the payee that is a vault of
+  // the ledger, when exactly one of them is.
+  const vaults: Split["payees"][number][] = [];
   for (const payee of created.payees) {
     const isVault = await readContract(client, { address: instance.addresses.splitLedger, abi: splitLedgerAbi, functionName: "isWallet", args: [payee.listed.account] });
-    if (isVault) sellerShare = payee;
+    if (isVault) vaults.push(payee);
   }
-  if (!sellerShare) {
-    // A seller vault nobody has created is no vault of the ledger yet: the work's sale names it.
-    const sale = await saleTermsOf(client, instance, work);
-    sellerShare = (sale && created.payees.find((payee) => isAddressEqual(payee.listed.account, sale.seller))) ?? null;
-  }
-  return sellerShare ? { receiver, split: created, sellerShare } : none;
+  const [only] = vaults;
+  return only && vaults.length === 1 ? { receiver, split: created, sellerShare: only } : none;
 }

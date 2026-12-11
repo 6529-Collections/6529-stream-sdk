@@ -58,8 +58,9 @@ export type VaultReleased = Sent & {
   /** The amount paid, in the asset's smallest unit. */
   readonly amount: bigint;
   /**
-   * The transaction that created the vault before the release, for a vault nobody had created
-   * (`createVault`). Null when the vault existed already.
+   * The `createWallet` transaction sent before the release, for a vault nobody had created
+   * (`createVault`). Null when none was sent. If another transaction created the vault in the
+   * same moment, this one changed nothing and is named all the same: it was mined.
    */
   readonly vaultCreated: Sent | null;
 };
@@ -70,9 +71,9 @@ export type VaultReleased = Sent & {
  *
  * `SaleStarter.start` creates a work's seller vault and its royalty vault. A sale started on
  * the auction itself (`startCuratedSale` with `firstBid`) creates neither. The proceeds and
- * the royalties are still paid to the two addresses and wait there, and the ledger refuses
- * every release with `WalletNotDeployed` until the vault is created. The release actions
- * create it first, so this action is for a site that wants the step on its own.
+ * the royalties are still paid to the two addresses and wait there, and the ledger refuses to
+ * release them (`WalletNotDeployed`) until the vault is created. The release actions create
+ * it first, so this action is for a site that wants the step on its own.
  *
  * `payees` is the vault's payee list: a work's seller vault has its item's payees
  * (`readWorkItem(...).item.payees`), and its royalty vault the payees `readRoyaltyVault`

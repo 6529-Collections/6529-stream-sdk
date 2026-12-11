@@ -71,6 +71,7 @@ function setup(
     releaseLogs?: readonly unknown[];
     ledgerNetwork?: Address;
     productRecipient?: Address;
+    createdMeanwhile?: boolean;
   } = {}
 ) {
   const created = new Set((options.created ?? []).map((vault) => vault.toLowerCase()));
@@ -79,7 +80,11 @@ function setup(
   const releasing = (payees: readonly Payee[]) => {
     const vault = vaultAddress(instance, payees);
     if (due === 0n) throw new MockRevert("NothingToRelease", [zeroAddress, 0n]);
-    if (!created.has(vault.toLowerCase())) throw new MockRevert("WalletNotDeployed", [vault]);
+    if (!created.has(vault.toLowerCase())) {
+      // With `createdMeanwhile`, another transaction creates the vault right after this answer.
+      if (options.createdMeanwhile) created.add(vault.toLowerCase());
+      throw new MockRevert("WalletNotDeployed", [vault]);
+    }
     return due;
   };
   const logSource: LogSource = (query) => Promise.resolve((query.event.name === "WalletCreated" ? (options.walletCreated ?? []) : []) as never);
@@ -184,6 +189,13 @@ describe("a vault nobody has created", () => {
     expect(signed.asked).toEqual(["createWallet", "releaseWithAuthorization"]);
   });
 
+  it("a vault that another transaction created in the meantime is released from, and not created again", async () => {
+    const { clients, asked } = setup({ createdMeanwhile: true });
+    const paid = await releaseFromVault(clients, instance, { payees: sellerPayees, index: 0 });
+    expect(asked).toEqual(["release"]);
+    expect(paid).toMatchObject({ hash: RELEASED, amount: WAITING, vaultCreated: null });
+  });
+
   it("a release that fails after the vault was created keeps the creation's transaction", async () => {
     const { clients, asked } = setup({ refuseSecondSend: true });
     const error: unknown = await releaseFromVault(clients, instance, { payees: sellerPayees, index: 0 }).catch((caught: unknown) => caught);
@@ -231,6 +243,14 @@ describe("a royalty vault nobody has created", () => {
     const { clients, logSource } = setup({ created: [royaltyVault], walletCreated });
     const vault = await readRoyaltyVault(clients.public, instance, { tokenId: 1n }, { logSource });
     expect(vault.split).toMatchObject({ wallet: royaltyVault, created: true });
+    expect(vault.sellerShare).toMatchObject({ index: sellerIndex, account: sellerVault });
+  });
+
+  it("the seller vault is the one the sale names, also when the fee recipient is a vault of the ledger itself", async () => {
+    const walletCreated = [{ blockNumber: 5n, logIndex: 0, transactionHash: hash("d5"), args: { wallet: royaltyVault, configHash: hash("01"), salt: hash("00"), payees: royaltyList } }];
+    // The seller vault is not created, and the fee recipient is: being a vault does not say which payee is the seller.
+    const { clients, logSource } = setup({ created: [royaltyVault, network], walletCreated });
+    const vault = await readRoyaltyVault(clients.public, instance, { tokenId: 1n }, { logSource });
     expect(vault.sellerShare).toMatchObject({ index: sellerIndex, account: sellerVault });
   });
 });

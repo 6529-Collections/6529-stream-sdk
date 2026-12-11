@@ -17,7 +17,11 @@ import { tracked, type Progress } from "./steps.js";
 /** A release that was sent, and the transaction that created its vault first, if one had to. */
 export interface Released {
   readonly sent: Sent;
-  /** The `createWallet` transaction, or null when the vault existed already. */
+  /**
+   * The `createWallet` transaction sent before the release, or null when none was sent. If
+   * another transaction created the vault in the same moment, this one changed nothing and is
+   * returned all the same: it was mined.
+   */
   readonly vaultCreated: Sent | null;
 }
 
@@ -44,8 +48,9 @@ export async function releasing(
     if (!isContractRevert(error, "WalletNotDeployed")) throw error;
     const ledger = { address: instance.addresses.splitLedger, abi: splitLedgerAbi } as const;
     const vault = vaultAddress(instance, of.payees);
-    // The revert is about another address when this vault exists: creating it would change nothing.
-    if (await readContract(clients.public, { ...ledger, functionName: "isWallet", args: [vault] })) throw error;
+    // Another transaction can have created the vault since the simulation. The release then
+    // needs no creation: it is tried once more as it is.
+    if (await readContract(clients.public, { ...ledger, functionName: "isWallet", args: [vault] })) return { sent: await release(), vaultCreated: null };
     const progress: Progress = { action: of.action, transactions: [], step: "createWallet", context: { vault } };
     return tracked(progress, async () => {
       const vaultCreated = await send(clients, instance, { ...ledger, functionName: "createWallet", args: [of.payees, ZERO_HASH] });
