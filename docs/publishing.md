@@ -1,8 +1,8 @@
 # Publishing to npm
 
 The library is on npm as `@6529-collections/stream-sdk`. The "Publish to npm" workflow published
-version 0.1.0 on 2 December 2026 and version 0.2.0 on 5 December 2026, each with a provenance
-statement. A maintainer starts each release by hand, and no push, tag or merge publishes. A version number says nothing about maturity: the
+version 0.1.0 on 2 December 2026, version 0.2.0 on 5 December 2026 and version 0.3.0 on
+11 December 2026, each with a provenance statement. A maintainer starts each release by hand, and no push, tag or merge publishes. A version number says nothing about maturity: the
 package is pre-audit and for test networks only.
 
 ## What gets published
@@ -51,16 +51,25 @@ Until step 2 is done, the workflow's last step fails and nothing is published.
 1. In a pull request, raise the version with `npm version <new> --no-git-tag-version`, which
    changes `package.json` and `package-lock.json`, and date the entry in `CHANGELOG.md`. In the
    same pull request, update each place that says which version is on npm. `README.md` has two,
-   the status line and the paragraph above the install from GitHub.
+   the status line and the paragraph under the `npm ls` command.
    `docs/using-from-a-site.md` has one, its second paragraph. The first paragraph of
    `docs/publishing.md` lists the versions already published. Add the last one if it is missing.
+   Until the publish, these places say that npm has the older version and that
+   `npm install github:6529-Collections/6529-stream-sdk viem` installs `main`.
 2. After the merge, open Actions on GitHub, choose "Publish to npm", choose Run workflow on `main`
    and type the version.
+3. After the publish, open a second pull request that says, in the same places, that npm has the
+   new version.
 
 The job runs only on `main`. It stops when the version you typed differs from `package.json`, or
 when that version is already on npm. Otherwise it runs the type check, the lint, the unit tests and
 the reference check, builds, runs `scripts/pack-test.sh` and publishes with a provenance statement.
 `npm view @6529-collections/stream-sdk version` then prints the new version.
+
+If the last step fails with `TLOG_CREATE_ENTRY_ERROR`, the public transparency log did not record
+the provenance statement, and nothing was uploaded. Run the workflow again without changes. On
+11 December 2026 three runs failed this way while the log had an outage, and the fourth published
+0.3.0.
 
 ## A new instance
 

@@ -4,10 +4,9 @@ A site builds its work page on a viem client and on `readWorkPage`, the read tha
 a page about one work shows. It builds its create flow and its bidding flow on the actions,
 which [`reference.md`](reference.md) describes along with every other function.
 
-On 10 December 2026, npm had version 0.2.0, and `main` is version 0.3.0. Version 0.3.0 adds the
-Sepolia r12 instance, `sepoliaR12`, which the examples here read. `npm ls @6529-collections/stream-sdk`
-prints the version you installed. If it prints 0.2.0, install from GitHub with
-`npm install github:6529-Collections/6529-stream-sdk viem`.
+Version 0.3.0, on npm since 11 December 2026, adds the Sepolia r12 instance, `sepoliaR12`, which
+the examples here read. `npm ls @6529-collections/stream-sdk` prints the version you installed. If
+it prints 0.2.0, update with `npm install @6529-collections/stream-sdk@latest`.
 
 ## Clients
 

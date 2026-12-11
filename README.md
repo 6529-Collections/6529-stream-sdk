@@ -5,8 +5,8 @@ shows it, verifies it and uses the contracts. It is built on [viem](https://viem
 React, Next.js or website code.
 
 > **Status:** the library and the contracts it targets are pre-audit and run on the Sepolia test
-> network only, and the library refuses a chain that is not a test network. On 10 December 2026
-> npm had version 0.2.0. `main` is 0.3.0, which adds the Sepolia r12 instance.
+> network only, and the library refuses a chain that is not a test network. npm has version 0.3.0,
+> published on 11 December 2026, which adds the Sepolia r12 instance.
 
 ## What the library is for
 
@@ -39,11 +39,11 @@ The example below reads Sepolia r12, the instance that version 0.3.0 adds
 npm ls @6529-collections/stream-sdk
 ```
 
-If it prints 0.2.0, npm does not have 0.3.0 yet, and the example stops with an error that names
-`sepoliaR12`. Install from GitHub instead, which builds the library during the install:
+If it prints 0.2.0, the example stops with an error that names `sepoliaR12`. Update to the latest
+version:
 
 ```sh
-npm install github:6529-Collections/6529-stream-sdk viem
+npm install @6529-collections/stream-sdk@latest viem
 ```
 
 Save this as `work.mjs` and run `node work.mjs`:
