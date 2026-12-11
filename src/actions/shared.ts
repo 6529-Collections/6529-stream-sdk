@@ -7,13 +7,14 @@ import type {
   ContractFunctionArgs,
   ContractFunctionName,
   Hex,
+  Transaction,
   TransactionReceipt,
   TypedDataDefinition,
 } from "viem";
-import { encodeFunctionData } from "viem";
+import { encodeFunctionData, isAddressEqual } from "viem";
 import { getChainId, signTypedData, simulateContract, waitForTransactionReceipt, writeContract } from "viem/actions";
 
-import { NoAccountError, StreamSdkError, WrongChainError } from "../errors.js";
+import { NoAccountError, StreamSdkError, TransactionReplacedError, WrongChainError } from "../errors.js";
 import { assertInstanceChain, contractAt, type StreamInstance } from "../instance.js";
 
 /**
@@ -60,8 +61,13 @@ export interface StreamClients {
   readonly wallet: Client;
   /**
    * Sends one transaction in place of the wallet client and answers its hash. It must send
-   * exactly this request from `request.account`; the action waits for the receipt on the
-   * public client and fails if the transaction reverted. An error thrown here ends the action.
+   * exactly this request from `request.account` on chain `request.chainId`, and check both
+   * itself as it sends. The action asks the wallet client for its chain once more immediately
+   * before it hands the request over, but cannot see what the sender does with it.
+   *
+   * The action waits for the receipt on the public client and fails if the transaction
+   * reverted, was cancelled or was replaced by a different one. An error thrown here ends the
+   * action.
    */
   readonly sendTransaction?: (request: StreamTxRequest) => Promise<Hex>;
   /**
@@ -74,8 +80,15 @@ export interface StreamClients {
 
 /** A transaction that was sent, mined and succeeded. */
 export interface Sent {
+  /** The hash of the transaction that was mined: the one `receipt` belongs to. */
   readonly hash: Hex;
   readonly receipt: TransactionReceipt;
+  /**
+   * The hash the wallet or `sendTransaction` answered when the transaction was sent. It is
+   * `hash`, unless the wallet's user raised the fee while the transaction was pending: the
+   * same call was then mined under a new hash, and this is the old one.
+   */
+  readonly submittedHash: Hex;
 }
 
 /** The address of the wallet client's account. */
@@ -92,9 +105,20 @@ export function accountOf(clients: StreamClients): Address {
 export async function assertReady(clients: StreamClients, instance: StreamInstance): Promise<Address> {
   const account = accountOf(clients);
   await assertInstanceChain(clients.public, instance);
-  const walletChain = await getChainId(clients.wallet);
-  if (walletChain !== instance.chainId) throw new WrongChainError(instance.chainId, walletChain);
+  await assertWalletChain(clients, instance.chainId);
   return account;
+}
+
+/** Asks the wallet which chain it is on now, and refuses any chain but `chainId`. */
+async function assertWalletChain(clients: StreamClients, chainId: number): Promise<void> {
+  const walletChain = await getChainId(clients.wallet);
+  if (walletChain !== chainId) throw new WrongChainError(chainId, walletChain);
+}
+
+/** Whether two transactions make the same call: the same destination, value and calldata. Fees and gas may differ. */
+function sameCall(a: Transaction, b: Transaction): boolean {
+  const sameTo = a.to && b.to ? isAddressEqual(a.to, b.to) : a.to === b.to;
+  return sameTo && a.value === b.value && a.input.toLowerCase() === b.input.toLowerCase();
 }
 
 type Writes = "nonpayable" | "payable";
@@ -115,6 +139,11 @@ function chainOf(clients: StreamClients, instance: StreamInstance): Chain {
  * Simulates a contract call as the wallet's account, sends it, waits for it to be mined and
  * checks that it succeeded. A call that would revert is never sent: the simulation throws
  * first, with the contract's own error.
+ *
+ * The wait follows a transaction that the wallet's user replaced while it was pending. The
+ * same call at a higher fee counts as the transaction sent: `hash` is then the mined hash and
+ * `submittedHash` the one first answered. Any other replacement, a cancellation included,
+ * throws a `TransactionReplacedError` with both hashes, because the call did not run.
  */
 export async function send<const TAbi extends Abi, TName extends ContractFunctionName<TAbi, Writes>>(
   clients: StreamClients,
@@ -140,16 +169,38 @@ export async function send<const TAbi extends Abi, TName extends ContractFunctio
     account,
     ...(call.value === undefined ? {} : { value: call.value }),
   });
-  // Naming the chain makes viem check the wallet's chain once more as it sends, so a switch
-  // between the check above and the send is refused too.
-  const hash = clients.sendTransaction
-    ? await clients.sendTransaction(txRequest(instance, account.address, call as unknown as Parameters<typeof txRequest>[2]))
-    : await writeContract(clients.wallet, { ...request, account, chain: chainOf(clients, instance) } as never);
-  const receipt = await waitForTransactionReceipt(clients.public, { hash });
+  let submittedHash: Hex;
+  if (clients.sendTransaction) {
+    // A site's own sender gets the request as it is. The simulation took time, so the wallet
+    // is asked for its chain again here, immediately before the hand-over.
+    await assertWalletChain(clients, instance.chainId);
+    submittedHash = await clients.sendTransaction(txRequest(instance, account.address, call as unknown as Parameters<typeof txRequest>[2]));
+  } else {
+    // Naming the chain makes viem check the wallet's chain once more as it sends, so a switch
+    // between the check above and the send is refused too.
+    submittedHash = await writeContract(clients.wallet, { ...request, account, chain: chainOf(clients, instance) } as never);
+  }
+  // viem resolves the wait with the receipt of whatever was mined with this sender and nonce,
+  // and says through `onReplaced` when that is not the transaction waited for.
+  let replacement: { readonly replacedTransaction: Transaction; readonly transaction: Transaction } | undefined;
+  const receipt = await waitForTransactionReceipt(clients.public, {
+    hash: submittedHash,
+    onReplaced: (response) => {
+      replacement = response;
+    },
+  });
+  const replaced = replacement as { readonly replacedTransaction: Transaction; readonly transaction: Transaction } | undefined;
+  // The comparison is made here: an older viem calls a replacement "repriced" without comparing the calldata.
+  if (replaced && !sameCall(replaced.replacedTransaction, replaced.transaction)) {
+    const mined = replaced.transaction;
+    const cancelled = mined.to !== null && isAddressEqual(mined.from, mined.to) && mined.value === 0n && mined.input === "0x";
+    throw new TransactionReplacedError(submittedHash, mined.hash, cancelled ? "cancelled" : "replaced");
+  }
+  const hash = receipt.transactionHash;
   if (receipt.status !== "success") {
     throw new StreamSdkError("TRANSACTION_REVERTED", `Transaction ${hash} was mined but reverted.`);
   }
-  return { hash, receipt };
+  return { hash, receipt, submittedHash };
 }
 
 /**
@@ -178,12 +229,19 @@ export function txRequest(
   };
 }
 
-/** Asks the wallet to sign an EIP-712 message as its account. */
+/**
+ * Asks the wallet to sign an EIP-712 message as its account.
+ *
+ * The wallet is asked for its chain immediately before, and the message is not handed over
+ * unless that chain is the one the message's domain names. An action checks the chain when it
+ * starts, then reads; the wallet can change network in between.
+ */
 export async function sign(clients: StreamClients, typedData: TypedDataDefinition): Promise<Hex> {
   const account = clients.wallet.account;
   if (!account) throw new NoAccountError();
+  const chainId = typedData.domain?.chainId;
+  if (chainId !== undefined) await assertWalletChain(clients, Number(chainId));
   if (clients.signTypedData) {
-    const chainId = typedData.domain?.chainId;
     return clients.signTypedData({ chainId: chainId === undefined ? 0 : Number(chainId), account: account.address, typedData });
   }
   return signTypedData(clients.wallet, { ...typedData, account });

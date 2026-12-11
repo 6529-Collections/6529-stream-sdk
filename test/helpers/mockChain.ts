@@ -33,11 +33,33 @@ export class MockRevert extends Error {
   }
 }
 
+/** A block as a node answers it: block 1 unless `number` says otherwise, holding the transactions given. */
+export function mockBlock(options: { readonly timestamp?: bigint; readonly number?: bigint; readonly transactions?: readonly unknown[] } = {}): Record<string, unknown> {
+  return {
+    number: toHex(options.number ?? 1n),
+    hash: `0x${"11".repeat(32)}`,
+    parentHash: `0x${"00".repeat(32)}`,
+    timestamp: toHex(options.timestamp ?? 1_800_000_000n),
+    transactions: options.transactions ?? [],
+    uncles: [],
+    gasLimit: "0x1",
+    gasUsed: "0x0",
+    size: "0x0",
+    difficulty: "0x0",
+    totalDifficulty: "0x0",
+    logsBloom: "0x",
+    nonce: "0x0000000000000000",
+  };
+}
+
 export function mockChain(options: {
   readonly chainId: number | (() => number);
   readonly timestamp?: bigint;
   readonly contracts: Record<Address, MockContract>;
-  /** Answers for any other RPC method (`eth_getLogs`, `eth_blockNumber`, ...), by method name. */
+  /**
+   * Answers for any other RPC method (`eth_getLogs`, `eth_blockNumber`, ...), by method name.
+   * An answer for `eth_getBlockByNumber` replaces the fixed block (`mockBlock`).
+   */
   readonly rpc?: Record<string, (params: any) => unknown>;
   /** How often viem polls (for a receipt, say), in milliseconds. Default: viem's 4 seconds. */
   readonly pollingInterval?: number;
@@ -51,21 +73,8 @@ export function mockChain(options: {
           case "eth_chainId":
             return Promise.resolve(toHex(typeof options.chainId === "function" ? options.chainId() : options.chainId));
           case "eth_getBlockByNumber":
-            return Promise.resolve({
-              number: "0x1",
-              hash: `0x${"11".repeat(32)}`,
-              parentHash: `0x${"00".repeat(32)}`,
-              timestamp: toHex(options.timestamp ?? 1_800_000_000n),
-              transactions: [],
-              uncles: [],
-              gasLimit: "0x1",
-              gasUsed: "0x0",
-              size: "0x0",
-              difficulty: "0x0",
-              totalDifficulty: "0x0",
-              logsBloom: "0x",
-              nonce: "0x0000000000000000",
-            });
+            if (options.rpc?.["eth_getBlockByNumber"]) return Promise.resolve(options.rpc["eth_getBlockByNumber"](params));
+            return Promise.resolve(mockBlock(options.timestamp === undefined ? {} : { timestamp: options.timestamp }));
           case "eth_call": {
             const call = params[0] as { to: Address; data: Hex };
             const contract = contracts.get(call.to.toLowerCase());
