@@ -18,6 +18,7 @@ import {
 import { FlowError } from "./errors.js";
 import type { StreamProtocol } from "./instance.js";
 import { mediaHash } from "./hashing/items.js";
+import { assertMediaCount } from "./media.js";
 import type { License, MediaFile, PackageItem, Party, Payee } from "./types.js";
 
 /** What a work by one artist needs before it can be approved and minted. */
@@ -164,7 +165,9 @@ export function canonicalPayees(payees: readonly Payee[]): Payee[] {
  * fields to the artist before any signature.
  *
  * Payees are put in the order the contracts accept, and the item is checked with
- * `itemProblems`: the first broken rule is thrown as a `FlowError` whose message names it.
+ * `itemProblems`: the first broken rule is thrown as a `FlowError` whose message names it. A
+ * media list of more than `MAX_MEDIA_FILES` (32) files, the primary one included, is refused
+ * the same way: no record can list it.
  *
  * Not checked here, because it needs the chain: that a payee named by artist ID is the account
  * of one of the parties, and that the files are registered. The registry refuses the item at
@@ -181,6 +184,7 @@ export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem
   if (media.slice(1).some((file) => file.role === FILE_ROLE.PRIMARY)) {
     throw new FlowError("INVALID_INPUT", "A work has exactly one primary file, and it comes first.");
   }
+  assertMediaCount(media);
   const parties: Party[] = [
     { account: draft.artist, role: PARTY_ROLE.ARTIST },
     ...(draft.collaborators ?? []).map((account) => ({ account, role: PARTY_ROLE.COLLABORATOR })),

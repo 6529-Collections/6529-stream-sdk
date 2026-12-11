@@ -12,8 +12,9 @@ import { independentStreamDeployerAbi } from "../generated/abis/IndependentStrea
 import { independentStreamRegistryAbi } from "../generated/abis/IndependentStreamRegistry.js";
 import { uniformEditionAuctionAbi } from "../generated/abis/UniformEditionAuction.js";
 import { artistIdAddress, independentConsent, listingSubject, saleId as saleIdOf } from "../hashing/ids.js";
-import { itemHash, mediaHash } from "../hashing/items.js";
+import { itemHash } from "../hashing/items.js";
 import { type StreamInstance } from "../instance.js";
+import { assertMediaList } from "../media.js";
 import { readArtistId, readIsWallet } from "../reads/accounts.js";
 import { chainDeadline, orOnRevert } from "../reads/chain.js";
 import { artistRegistrationTypedData, consentTypedData, signingDomains, walletProof } from "../signing/messages.js";
@@ -287,6 +288,10 @@ export async function signIndependentConsent(
  * If the item is minted already nothing is sent. The check compares item hashes as well as the
  * content (`readMintedToken`). The record is opened afterwards with `openRecord`.
  *
+ * The media list is checked first against the rules the registry applies to it: 1 to
+ * `MAX_MEDIA_FILES` (32) files, one primary file that comes first and carries the item's
+ * `contentHash`, and a list that hashes to the item's `mediaHash`.
+ *
  * Contract: [`EnglishAuction.start`,
  * `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol)
  * with `encodeIndependentMint`.
@@ -304,9 +309,8 @@ export async function startIndependentSale(
   }
 ): Promise<StartedSale> {
   await assertReady(clients, instance);
-  if (mediaHash(instance.protocol, args.media) !== args.item.mediaHash) {
-    throw new FlowError("INVALID_INPUT", "The media list does not hash to the item's mediaHash.");
-  }
+  // The registry reverts for such a list with `InvalidMintRequest`, which names no reason.
+  assertMediaList(instance.protocol, args.item, args.media);
   const minted = await readMintedToken(clients.public, instance, args.token, args.item);
   if (minted !== null) return { tokenId: minted, saleId: saleIdOf(args.token, minted), sent: null };
   const request = encodeIndependentMint({ item: args.item, media: args.media, consents: args.consents ?? [] });
