@@ -25,8 +25,9 @@ import { tracked, type Progress } from "./steps.js";
  * The prepared file is checked against the store's rules before anything is sent, also with
  * `upload: false`. The rules are 1 to `MAX_CHUNKS` (4,096) chunks, a length that fits them, a
  * SHA-256, a MIME type the store takes, and a file ID that is the manifest's. With the upload,
- * every chunk but the last must hold exactly `CHUNK_SIZE` bytes, and `registerManifest` is
- * simulated before the first chunk is written, so a manifest the store refuses costs no chunk.
+ * every chunk but the last must hold exactly `CHUNK_SIZE` bytes, and every chunk must hash to
+ * its chunk hash. `registerManifest` is simulated before the first chunk is written, so a
+ * manifest the store refuses costs no chunk.
  *
  * `registerManifest` stores one word for each chunk hash, in one transaction. The contract's
  * interface registers a large manifest in pieces with `registerManifestList`, which this

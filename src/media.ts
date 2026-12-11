@@ -32,7 +32,8 @@ export function assertMediaList(protocol: StreamProtocol, item: Pick<PackageItem
   if (first.sha256Hash.toLowerCase() !== item.contentHash.toLowerCase()) {
     throw new FlowError("INVALID_INPUT", `The first file of the media list has SHA-256 ${first.sha256Hash}, and the item's contentHash is ${item.contentHash}: they must be equal.`);
   }
-  if (mediaHash(protocol, media) !== item.mediaHash) {
+  // Hex in upper case is the same 32 bytes, and the contracts compare bytes.
+  if (mediaHash(protocol, media) !== item.mediaHash.toLowerCase()) {
     throw new FlowError("INVALID_INPUT", "The media list does not hash to the item's mediaHash.");
   }
 }

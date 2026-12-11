@@ -99,6 +99,15 @@ describe("a work's media list", () => {
     expect(asked).toEqual([]);
   });
 
+  it("a media hash written in upper case is the same hash", async () => {
+    const built = buildItem(protocol, draft);
+    const upper = { ...built.item, mediaHash: `0x${built.item.mediaHash.slice(2).toUpperCase()}` as const };
+    // The list passes, and the action goes on to contracts this mock does not answer.
+    const error: unknown = await openRecord(clients([]), instance, { tokenId: 1n, item: upper, media: built.media }).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(Error);
+    expect(error).not.toMatchObject({ code: "INVALID_INPUT" });
+  });
+
   it("the starts and openRecord refuse a list whose first file is not the item's content", async () => {
     const swapped = [{ ...media[0], sha256Hash: hash("99") }, ...auxiliary(1)] as MediaFile[];
     const other = { ...item, mediaHash: mediaHash(protocol, swapped) };
@@ -176,6 +185,17 @@ describe("a file the content store cannot register", () => {
     const short = handMade(2);
     await expect(storeFile(clients(asked), instance, { ...short, chunks: [full.subarray(1), full] })).rejects.toMatchObject(invalid);
     await expect(storeFile(clients(asked), instance, { ...short, chunks: [full] })).rejects.toMatchObject(invalid);
+    expect(asked).toEqual([]);
+  });
+
+  it("storeFile asks for no transaction when a chunk is not the bytes its hash names", async () => {
+    const asked: string[] = [];
+    // A chunk of the right size and other bytes: the store would hold it under another hash, and the file would never be complete.
+    const other = new Uint8Array(CHUNK_SIZE).fill(7);
+    await expect(storeFile(clients(asked), instance, { ...handMade(2), chunks: [full, other] })).rejects.toMatchObject({
+      code: "INVALID_INPUT",
+      message: expect.stringMatching(/Chunk 1/) as unknown,
+    });
     expect(asked).toEqual([]);
   });
 

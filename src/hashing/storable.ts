@@ -1,12 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
+import { keccak256 } from "viem";
+
 import { CHUNK_SIZE, MAX_CHUNKS, MAX_MIME_LENGTH } from "../constants.js";
 import { FlowError } from "../errors.js";
 import type { Manifest } from "./content.js";
 
 /**
- * The content store's rules for a file, checked before anything is hashed or sent: the ones
- * `ContentStore._record` enforces when a manifest is registered, and the chunk layout a
- * registered file needs to ever be complete.
+ * The content store's rules for a file, checked before anything is sent: the ones
+ * `ContentStore._record` enforces when a manifest is registered, and the chunks a registered
+ * file needs to ever be complete.
  */
 
 /** The most bytes one stored file holds: `MAX_CHUNKS` chunks of `CHUNK_SIZE` bytes. */
@@ -54,6 +56,10 @@ export function assertStorableManifest(manifest: Pick<Manifest, "chunkHashes" | 
  * exactly `CHUNK_SIZE` bytes, the last 1 to `CHUNK_SIZE`, and together they hold `length`
  * bytes. The store registers a manifest that breaks the layout, but the file is then never
  * complete.
+ *
+ * Each chunk must also be the bytes its chunk hash names. The store keeps a chunk under the
+ * keccak256 of its own bytes, so a chunk of other bytes is written and paid for, and the
+ * chunk the manifest lists stays missing.
  */
 export function assertStorableChunks(file: Pick<Manifest, "chunkHashes" | "length"> & { readonly chunks: readonly Uint8Array[] }): void {
   if (file.chunks.length !== file.chunkHashes.length) {
@@ -73,4 +79,10 @@ export function assertStorableChunks(file: Pick<Manifest, "chunkHashes" | "lengt
   if (total !== file.length) {
     throw new FlowError("INVALID_INPUT", `The chunks hold ${number(total)} bytes together; the manifest states a length of ${number(file.length)}.`);
   }
+  file.chunks.forEach((chunk, index) => {
+    const listed = file.chunkHashes[index];
+    if (keccak256(chunk) !== listed?.toLowerCase()) {
+      throw new FlowError("INVALID_INPUT", `Chunk ${index} does not hash to ${listed}, the chunk hash the manifest lists for it.`);
+    }
+  });
 }
