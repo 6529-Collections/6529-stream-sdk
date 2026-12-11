@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { encodeAbiParameters, encodeErrorResult, encodeEventTopics, maxUint256, zeroAddress, type Address, type Hex } from "viem";
+import { encodeAbiParameters, encodeErrorResult, encodeEventTopics, maxUint256, numberToHex, zeroAddress, type Address, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
 import { claimRouterAbi } from "../src/generated/abis/ClaimRouter.js";
@@ -48,7 +48,8 @@ const claimFailed = (wallet: Address, payee: number, index: number, reason: Hex,
     hash("01"),
     router,
     {
-      topics: encodeEventTopics({ abi: claimRouterAbi, eventName: "ClaimFailed", args: { wallet, asset: zeroAddress, payee: BigInt(payee) } }) as Hex[],
+      // The payee's topic is written by hand: older viem reads a zero argument as "any value" and leaves its topic out.
+      topics: [...(encodeEventTopics({ abi: claimRouterAbi, eventName: "ClaimFailed", args: { wallet, asset: zeroAddress } }) as Hex[]).slice(0, 3), numberToHex(payee, { size: 32 })],
       data: encodeAbiParameters([{ type: "uint256" }, { type: "uint256" }, { type: "bytes" }], [BigInt(index), BigInt((reason.length - 2) / 2), reason]),
     },
     logIndex

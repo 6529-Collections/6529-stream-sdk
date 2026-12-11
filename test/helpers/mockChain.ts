@@ -4,8 +4,9 @@ import {
   custom,
   RpcRequestError,
   decodeFunctionData,
+  encodeAbiParameters,
   encodeErrorResult,
-  encodeFunctionResult,
+  toFunctionSelector,
   toHex,
   type Abi,
   type Address,
@@ -45,6 +46,21 @@ export interface MockCall {
   readonly to: Address;
   readonly functionName: string;
   readonly block: unknown;
+}
+
+/**
+ * A function's answer as the bytes a node returns for its call: nothing for a function with no
+ * output, the answer itself for one output, and an array of answers for several.
+ *
+ * Encoded here and not by viem's `encodeFunctionResult`. Its older versions spread an answer
+ * that is an array over several outputs, so a mock of a function that returns one array would
+ * answer differently under the oldest viem the library supports.
+ */
+function encodeAnswer(abi: Abi, data: Hex, result: unknown): Hex {
+  const called = abi.find((entry) => entry.type === "function" && toFunctionSelector(entry) === data.slice(0, 10));
+  if (called?.type !== "function") throw new Error(`mock chain: no function for ${data.slice(0, 10)}`);
+  const values = called.outputs.length === 0 ? [] : called.outputs.length === 1 ? [result] : (result as readonly unknown[]);
+  return encodeAbiParameters(called.outputs, values);
 }
 
 /** A block as a node answers it: block 1 unless `number` says otherwise, holding the transactions given. */
@@ -105,13 +121,7 @@ export function mockChain(options: {
             const answer = contract.functions[decoded.functionName];
             if (!answer) return Promise.reject(new Error(`mock chain: ${decoded.functionName} has no answer`));
             try {
-              return Promise.resolve(
-                encodeFunctionResult({
-                  abi: contract.abi,
-                  functionName: decoded.functionName,
-                  result: answer(...(decoded.args ?? [])),
-                })
-              );
+              return Promise.resolve(encodeAnswer(contract.abi, call.data, answer(...(decoded.args ?? []))));
             } catch (error) {
               if (error instanceof MockBareRevert) {
                 return Promise.reject(new RpcRequestError({ body: {}, url: "mock://chain", error: { code: 3, message: "execution reverted" } }));
