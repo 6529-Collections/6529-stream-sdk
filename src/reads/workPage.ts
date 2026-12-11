@@ -155,7 +155,10 @@ export interface WorkPage {
    * request that failed). Null when the vault was read.
    */
   readonly royaltyVaultError: Error | null;
-  /** The seller vault and each payee's share and balance; null without the item. */
+  /**
+   * The seller vault and each payee's share and balance; null without the item.
+   * `split.created` is false for a vault nobody has created yet (`createVault`).
+   */
   readonly split: Split | null;
   /** Who is credited: the item's parties, in order, the lead artist first. */
   readonly parties: readonly { readonly account: Address; readonly role: number; readonly lead: boolean }[];
@@ -333,7 +336,7 @@ export async function readWorkPage(
     master ? readEditionSale(client, instance, at) : null,
     // The vault of the receiver this `work` names. Its failure is kept: the page is a page
     // without the vault, and it says why the vault is missing.
-    royaltyVaultOf(client, instance, work.royalty.receiver, options).then(
+    royaltyVaultOf(client, instance, { token, tokenId: ref.tokenId, receiver: work.royalty.receiver }, options).then(
       (vault) => ({ vault, error: null }),
       (error: unknown) => ({ vault: null, error: error instanceof Error ? error : new Error(String(error)) })
     ),
@@ -409,8 +412,13 @@ export async function readWorkPage(
       files: { kind: "contract", contract: "ContentStore", address: a.contentStore, reads: "fileInfo, chunkHash, isComplete, readChunk" },
       locators: { kind: "contract", contract: "WorkDelivery", address: a.workDelivery, reads: "locators" },
       metadata: { kind: "contract", contract: tokenContract, address: token, reads: "tokenURI (answered by the Renderer)" },
-      split: { kind: "contract", contract: "SplitLedger", address: a.splitLedger, reads: "walletFor, releasable, released" },
-      royaltyVault: { kind: "contract", contract: "SplitLedger", address: a.splitLedger, reads: "event WalletCreated, walletFor, releasable, released, isWallet" },
+      split: { kind: "contract", contract: "SplitLedger", address: a.splitLedger, reads: "walletFor, isWallet, releasable, released" },
+      royaltyVault: {
+        kind: "contract",
+        contract: "SplitLedger",
+        address: a.splitLedger,
+        reads: "event WalletCreated, walletFor, releasable, released, isWallet; for a vault nobody has created: network, EnglishAuction.auction, EconomicsResolver.networkFeeRecipient",
+      },
       sale: { kind: "contract", contract: "EnglishAuction", address: a.englishAuction, reads: "auction, auctionClock, minimumBid, pendingDelivery, refusableAt, config, paused" },
       saleHistory: { kind: "contract", contract: "EnglishAuction", address: a.englishAuction, reads: "events SaleStarted, BidPlaced, SaleSettled" },
       editionSale: { kind: "contract",

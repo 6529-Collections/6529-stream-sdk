@@ -7,12 +7,17 @@
 import { getAbiItem, isAddressEqual, zeroAddress, type Address, type Client } from "viem";
 import { readContract } from "viem/actions";
 
-import { ZERO_HASH } from "../constants.js";
+import { DENOMINATOR, PRODUCT, ZERO_HASH } from "../constants.js";
 import { StreamSdkError } from "../errors.js";
+import { economicsResolverAbi } from "../generated/abis/EconomicsResolver.js";
+import { englishAuctionAbi } from "../generated/abis/EnglishAuction.js";
 import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
+import { saleId as saleIdOf } from "../hashing/ids.js";
+import { vaultAddress } from "../hashing/vault.js";
 import type { StreamInstance } from "../instance.js";
-import { scanEvents, type LogScanOptions } from "./chain.js";
-import type { RoyaltyVault } from "./vault.js";
+import type { Payee } from "../types.js";
+import { orOnRevert, scanEvents, type LogScanOptions } from "./chain.js";
+import { royaltyPayees, type RoyaltyVault } from "./vault.js";
 import { readSplit, type Split } from "./work.js";
 
 const WALLET_CREATED = /*#__PURE__*/ getAbiItem({ abi: splitLedgerAbi, name: "WalletCreated" });
@@ -30,17 +35,87 @@ export async function vaultOf(client: Client, instance: StreamInstance, wallet: 
   return split;
 }
 
-/** The royalty vault at `receiver`, the royalty receiver a work's `workOf` answers. */
-export async function royaltyVaultOf(client: Client, instance: StreamInstance, receiver: Address, options: LogScanOptions): Promise<RoyaltyVault> {
-  if (isAddressEqual(receiver, zeroAddress)) return { receiver, split: null, sellerShare: null };
-  const split = await vaultOf(client, instance, receiver, options);
-  // In a royalty vault both payees are fixed addresses, and the one that is itself a vault of the ledger is the seller vault.
-  let sellerShare: Split["payees"][number] | null = null;
-  if (split?.payees.length === 2 && split.payees.every((payee) => payee.artistId === 0n)) {
-    for (const payee of split.payees) {
-      const isVault = await readContract(client, { address: instance.addresses.splitLedger, abi: splitLedgerAbi, functionName: "isWallet", args: [payee.listed.account] });
-      if (isVault) sellerShare = payee;
-    }
+/** The work a royalty vault is read for: its token, and the royalty receiver its `workOf` answers. */
+export interface RoyaltyOf {
+  readonly token: Address;
+  readonly tokenId: bigint;
+  readonly receiver: Address;
+}
+
+/** What the English auction keeps of a work's sale after it settled: the seller vault and the network's share. */
+interface SaleTerms {
+  readonly seller: Address;
+  readonly feeShare: number;
+}
+
+/** The terms of the work's sale on the English auction, or null for a work the auction has no sale of. */
+async function saleTermsOf(client: Client, instance: StreamInstance, work: RoyaltyOf): Promise<SaleTerms | null> {
+  const sale = await orOnRevert(
+    readContract(client, { address: instance.addresses.englishAuction, abi: englishAuctionAbi, functionName: "auction", args: [saleIdOf(work.token, work.tokenId)] }),
+    null
+  );
+  if (!sale || isAddressEqual(sale.seller, zeroAddress)) return null;
+  return { seller: sale.seller, feeShare: Number(sale.feeShare) };
+}
+
+/**
+ * The payee list of a royalty vault nobody has created, which no event carries. It is built as
+ * the terms module built it at the mint: the sale's seller vault, the network's share of the
+ * sale, and the network's fee recipient.
+ *
+ * A list is answered only when it derives `work.receiver`. So a share or a fee recipient that
+ * changed after the mint answers null and never the payees of another vault.
+ */
+async function rebuiltRoyaltyPayees(client: Client, instance: StreamInstance, work: RoyaltyOf, sale: SaleTerms): Promise<Payee[] | null> {
+  // With no share there is no royalty vault, and the terms module sets no share of everything.
+  if (sale.feeShare <= 0 || sale.feeShare >= DENOMINATOR) return null;
+  const product = isAddressEqual(work.token, instance.addresses.stream) ? PRODUCT.STREAM : PRODUCT.INDEPENDENT;
+  // The ledger's network vault first; the product's own fee recipient is read only when that one does not fit.
+  const recipients = [
+    () => readContract(client, { address: instance.addresses.splitLedger, abi: splitLedgerAbi, functionName: "network" }),
+    () => readContract(client, { address: instance.addresses.economics, abi: economicsResolverAbi, functionName: "networkFeeRecipient", args: [product] }),
+  ];
+  for (const read of recipients) {
+    const recipient = await read();
+    if (isAddressEqual(recipient, sale.seller)) continue;
+    const payees = royaltyPayees(sale.seller, recipient, sale.feeShare);
+    if (isAddressEqual(vaultAddress(instance, payees), work.receiver)) return payees;
   }
-  return { receiver, split: sellerShare ? split : null, sellerShare };
+  return null;
+}
+
+/**
+ * The royalty vault of `work`, at the royalty receiver its `workOf` answers.
+ *
+ * The payees of a vault the ledger has created are read from its `WalletCreated` event. A sale
+ * started on the auction itself creates no vault, so the payees of a vault nobody has created
+ * are rebuilt from the work's sale (`rebuiltRoyaltyPayees`).
+ */
+export async function royaltyVaultOf(client: Client, instance: StreamInstance, work: RoyaltyOf, options: LogScanOptions): Promise<RoyaltyVault> {
+  const { receiver } = work;
+  const none: RoyaltyVault = { receiver, split: null, sellerShare: null };
+  if (isAddressEqual(receiver, zeroAddress)) return none;
+  const created = await vaultOf(client, instance, receiver, options);
+  if (!created) {
+    const sale = await saleTermsOf(client, instance, work);
+    const payees = sale ? await rebuiltRoyaltyPayees(client, instance, work, sale) : null;
+    if (!sale || !payees) return none;
+    const split = await readSplit(client, instance, payees);
+    const sellerShare = split.payees.find((payee) => isAddressEqual(payee.listed.account, sale.seller)) ?? null;
+    return sellerShare ? { receiver, split, sellerShare } : none;
+  }
+  // In a royalty vault both payees are fixed addresses.
+  if (created.payees.length !== 2 || !created.payees.every((payee) => payee.artistId === 0n)) return none;
+  // The one that is itself a vault of the ledger is the seller vault.
+  let sellerShare: Split["payees"][number] | null = null;
+  for (const payee of created.payees) {
+    const isVault = await readContract(client, { address: instance.addresses.splitLedger, abi: splitLedgerAbi, functionName: "isWallet", args: [payee.listed.account] });
+    if (isVault) sellerShare = payee;
+  }
+  if (!sellerShare) {
+    // A seller vault nobody has created is no vault of the ledger yet: the work's sale names it.
+    const sale = await saleTermsOf(client, instance, work);
+    sellerShare = (sale && created.payees.find((payee) => isAddressEqual(payee.listed.account, sale.seller))) ?? null;
+  }
+  return sellerShare ? { receiver, split: created, sellerShare } : none;
 }

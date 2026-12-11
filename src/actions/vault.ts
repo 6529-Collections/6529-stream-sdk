@@ -6,10 +6,12 @@ import { CURRENCY_ETH, ZERO_HASH } from "../constants.js";
 import { FlowError } from "../errors.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
 import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
+import { vaultAddress } from "../hashing/vault.js";
 import type { StreamInstance } from "../instance.js";
 import { readRoyaltyVault } from "../reads/vault.js";
 import type { Payee } from "../types.js";
-import { accountOf, send, type Sent, type StreamClients } from "./shared.js";
+import { releasing } from "./releases.js";
+import { accountOf, assertReady, send, type Sent, type StreamClients } from "./shared.js";
 
 /** Which payee of which vault: the vault's payee list and the payee's position in it. */
 export interface VaultRelease {
@@ -51,6 +53,45 @@ function amountOf(sent: Sent, instance: StreamInstance, index: number): bigint {
     .reduce((sum, log) => sum + log.args.amount, 0n);
 }
 
+/** A release that was mined: its transaction, the amount paid, and the vault's creation if the release needed one. */
+export type VaultReleased = Sent & {
+  /** The amount paid, in the asset's smallest unit. */
+  readonly amount: bigint;
+  /**
+   * The transaction that created the vault before the release, for a vault nobody had created
+   * (`createVault`). Null when the vault existed already.
+   */
+  readonly vaultCreated: Sent | null;
+};
+
+/**
+ * Creates a vault (split wallet) nobody has created yet, so that what its address holds can be
+ * released. Anyone can send it, and nothing is sent for a vault that exists.
+ *
+ * `SaleStarter.start` creates a work's seller vault and its royalty vault. A sale started on
+ * the auction itself (`startCuratedSale` with `firstBid`) creates neither. The proceeds and
+ * the royalties are still paid to the two addresses and wait there, and the ledger refuses
+ * every release with `WalletNotDeployed` until the vault is created. The release actions
+ * create it first, so this action is for a site that wants the step on its own.
+ *
+ * `payees` is the vault's payee list: a work's seller vault has its item's payees
+ * (`readWorkItem(...).item.payees`), and its royalty vault the payees `readRoyaltyVault`
+ * answers. `readSplit(...).created` says whether a vault exists.
+ *
+ * Contract: [`SplitLedger.createWallet`,
+ * `isWallet`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol),
+ * with salt zero.
+ *
+ * @returns the vault's address and the transaction, null when the vault existed already.
+ */
+export async function createVault(clients: StreamClients, instance: StreamInstance, args: { readonly payees: readonly Payee[] }): Promise<{ vault: Address; sent: Sent | null }> {
+  await assertReady(clients, instance);
+  const ledger = { address: instance.addresses.splitLedger, abi: splitLedgerAbi } as const;
+  const vault = vaultAddress(instance, args.payees);
+  if (await readContract(clients.public, { ...ledger, functionName: "isWallet", args: [vault] })) return { vault, sent: null };
+  return { vault, sent: await send(clients, instance, { ...ledger, functionName: "createWallet", args: [args.payees, ZERO_HASH] }) };
+}
+
 /**
  * Pays a payee its share of what a vault holds. Sale proceeds are held in a work's seller
  * vault until each payee takes its part; royalties arrive there through the royalty vault
@@ -60,20 +101,28 @@ function amountOf(sent: Sent, instance: StreamInstance, index: number): bigint {
  * payee named by artist ID the call must come from that account's payout address; a payee
  * named by a fixed address can be paid out by anyone.
  *
+ * A vault nobody has created yet is created first, in a transaction of its own
+ * (`createVault`): the ledger releases only from a vault it has created. A release the ledger
+ * would refuse for another reason creates nothing.
+ *
  * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
  * with salt zero, as a work's seller vault is derived. `readSplit` shows what is releasable.
  *
- * @returns the transaction and the amount paid, in the asset's smallest unit.
+ * @returns the transaction, the amount paid in the asset's smallest unit, and `vaultCreated`:
+ * the transaction that created the vault first, or null.
+ * @throws IncompleteActionError when the release fails after the vault's creation was mined.
  */
-export async function releaseFromVault(clients: StreamClients, instance: StreamInstance, args: VaultRelease): Promise<Sent & { amount: bigint }> {
+export async function releaseFromVault(clients: StreamClients, instance: StreamInstance, args: VaultRelease): Promise<VaultReleased> {
   await assertPayee(clients, instance, args, false);
-  const sent = await send(clients, instance, {
-    address: instance.addresses.splitLedger,
-    abi: splitLedgerAbi,
-    functionName: "release",
-    args: [args.payees, ZERO_HASH, args.asset ?? CURRENCY_ETH, BigInt(args.index)],
-  });
-  return { ...sent, amount: amountOf(sent, instance, args.index) };
+  const { sent, vaultCreated } = await releasing(clients, instance, { action: "releaseFromVault", step: "release", payees: args.payees }, () =>
+    send(clients, instance, {
+      address: instance.addresses.splitLedger,
+      abi: splitLedgerAbi,
+      functionName: "release",
+      args: [args.payees, ZERO_HASH, args.asset ?? CURRENCY_ETH, BigInt(args.index)],
+    })
+  );
+  return { ...sent, amount: amountOf(sent, instance, args.index), vaultCreated };
 }
 
 /**
@@ -86,15 +135,17 @@ export async function releaseFromVaultTo(
   clients: StreamClients,
   instance: StreamInstance,
   args: VaultRelease & { readonly recipient: Address }
-): Promise<Sent & { amount: bigint }> {
+): Promise<VaultReleased> {
   await assertPayee(clients, instance, args, true);
-  const sent = await send(clients, instance, {
-    address: instance.addresses.splitLedger,
-    abi: splitLedgerAbi,
-    functionName: "releaseTo",
-    args: [args.payees, ZERO_HASH, args.asset ?? CURRENCY_ETH, BigInt(args.index), args.recipient],
-  });
-  return { ...sent, amount: amountOf(sent, instance, args.index) };
+  const { sent, vaultCreated } = await releasing(clients, instance, { action: "releaseFromVaultTo", step: "releaseTo", payees: args.payees }, () =>
+    send(clients, instance, {
+      address: instance.addresses.splitLedger,
+      abi: splitLedgerAbi,
+      functionName: "releaseTo",
+      args: [args.payees, ZERO_HASH, args.asset ?? CURRENCY_ETH, BigInt(args.index), args.recipient],
+    })
+  );
+  return { ...sent, amount: amountOf(sent, instance, args.index), vaultCreated };
 }
 
 /**
@@ -108,14 +159,18 @@ export async function releaseFromVaultTo(
  * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
  * on the royalty vault, whose payees are `Splits.royaltyPayees(sellerVault, feeRecipient, feeShare)`.
  *
- * @returns the transaction and the amount moved to the seller vault, or null when the work
- * has no separate royalty vault or nothing waits there.
+ * A royalty vault nobody has created yet is created first, as `releaseFromVault` does. The
+ * seller vault needs no creation to be paid: its address holds what is moved on.
+ *
+ * @returns the transaction, the amount moved to the seller vault and `vaultCreated`; or null
+ * when the work has no separate royalty vault, its payees cannot be found, or nothing waits
+ * there.
  */
 export async function collectRoyalties(
   clients: StreamClients,
   instance: StreamInstance,
   args: { readonly token?: Address; readonly tokenId: bigint; readonly asset?: Address }
-): Promise<(Sent & { amount: bigint }) | null> {
+): Promise<VaultReleased | null> {
   const vault = await readRoyaltyVault(clients.public, instance, args);
   if (!vault.split || !vault.sellerShare) return null;
   if ((args.asset === undefined || isAddressEqual(args.asset, CURRENCY_ETH)) && vault.sellerShare.releasable === 0n) return null;

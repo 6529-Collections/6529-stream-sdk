@@ -203,7 +203,9 @@ export class TransactionReplacedError extends StreamSdkError {
  * stopped it, unchanged.
  *
  * The mined transactions stand. `storeFile`, `settleEditionSale` and `attestFileComplete` throw
- * this, and each of them skips what is done already when it is called again.
+ * this, and each of them skips what is done already when it is called again. A release that
+ * created its vault first throws it too (`releaseFromVault`): the vault stands, and the next
+ * call sends the release alone.
  */
 export class IncompleteActionError extends StreamSdkError {
   /** The action that stopped, by its exported name. */

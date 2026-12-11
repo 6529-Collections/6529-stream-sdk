@@ -248,6 +248,11 @@ export interface StartedSale {
  * opening bid) it is `EnglishAuction.startWithBid`, and the record is opened afterwards with
  * `openRecord`.
  *
+ * `startWithBid` creates neither the seller vault nor the royalty vault. Proceeds and royalties
+ * are paid to the two addresses all the same and wait there. The release actions create a
+ * vault before its first release (`releaseFromVault`, `collectRoyalties`), and `createVault`
+ * creates one on its own.
+ *
  * If the item is minted already nothing is sent and its token is returned. The check compares
  * item hashes as well as the content (`readMintedToken`).
  *

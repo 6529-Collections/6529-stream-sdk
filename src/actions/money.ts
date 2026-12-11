@@ -13,6 +13,7 @@ import type { StreamInstance } from "../instance.js";
 import { chainDeadline } from "../reads/chain.js";
 import { releaseAuthorizationTypedData, replacementAcceptanceTypedData, signingDomains, type ReleaseAuthorization } from "../signing/messages.js";
 import type { ArtistIdentity, Payee } from "../types.js";
+import { releasing } from "./releases.js";
 import { assertReady, send, sign, type Sent, type StreamClients } from "./shared.js";
 
 /**
@@ -117,6 +118,9 @@ function claimErrorName(reason: Hex): string | null {
  * call `releaseFromVault` from its payout address, or sign with `signReleaseAuthorization`).
  * With `continueOnFailure` an item that fails is skipped; without it one failure reverts the
  * batch.
+ *
+ * The router creates no vault. An item of a vault nobody has created fails with
+ * `WalletNotDeployed`: create the vault first (`createVault`).
  *
  * A mined batch can have paid only some of its items, so the result is read from the receipt's
  * events, item by item. The ledger emits `Released` for an item that was paid, and the router
@@ -238,16 +242,26 @@ export async function signReleaseAuthorization(
  * Sends a release a payee signed (`signReleaseAuthorization`). Anyone can; the money goes to
  * the recipient the payee named.
  *
+ * A vault nobody has created yet is created first, in a transaction of its own
+ * (`createVault`), as `releaseFromVault` does.
+ *
  * Contract:
  * [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol).
+ *
+ * @returns the transaction, and `vaultCreated`: the transaction that created the vault first,
+ * or null.
+ * @throws IncompleteActionError when the release fails after the vault's creation was mined.
  */
-export async function releaseSigned(clients: StreamClients, instance: StreamInstance, release: SignedRelease): Promise<Sent> {
-  return send(clients, instance, {
-    address: instance.addresses.splitLedger,
-    abi: splitLedgerAbi,
-    functionName: "releaseWithAuthorization",
-    args: [release.payees, ZERO_HASH, release.authorization, release.signature],
-  });
+export async function releaseSigned(clients: StreamClients, instance: StreamInstance, release: SignedRelease): Promise<Sent & { vaultCreated: Sent | null }> {
+  const { sent, vaultCreated } = await releasing(clients, instance, { action: "releaseSigned", step: "releaseWithAuthorization", payees: release.payees }, () =>
+    send(clients, instance, {
+      address: instance.addresses.splitLedger,
+      abi: splitLedgerAbi,
+      functionName: "releaseWithAuthorization",
+      args: [release.payees, ZERO_HASH, release.authorization, release.signature],
+    })
+  );
+  return { ...sent, vaultCreated };
 }
 
 /**

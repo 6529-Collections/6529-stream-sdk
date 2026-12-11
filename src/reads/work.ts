@@ -427,6 +427,14 @@ export function canRelease(payee: Pick<SplitPayee, "releasableBy" | "paidTo">, v
 export interface Split {
   /** The vault's address. ETH sent to it is held even before the wallet contract is deployed. */
   readonly wallet: Address;
+  /**
+   * Whether the ledger has created the vault. False for a vault nobody has created yet, as a
+   * sale started on the auction itself leaves it (`startCuratedSale` with `firstBid`). What its
+   * address holds is still due to the payees, and `releasable` counts it, but the ledger
+   * releases nothing before the vault is created. The release actions create it first
+   * (`createVault`).
+   */
+  readonly created: boolean;
   readonly payees: readonly SplitPayee[];
 }
 
@@ -439,7 +447,11 @@ export interface Split {
  * for it. While an account is frozen, or a change that moves its payout is pending, nobody is
  * paid for it (`paused`, `heldFor`): the vault keeps its share.
  *
- * Contract: [`SplitLedger.walletFor`, `releasable`,
+ * `created` says whether the ledger has created the vault. The ledger counts what an address
+ * holds as releasable before that, and releases nothing from it until the vault is created
+ * (`createVault`).
+ *
+ * Contract: [`SplitLedger.walletFor`, `isWallet`, `releasable`,
  * `released`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol),
  * with salt zero, as the terms module derives a work's seller vault; [`Accounts.payoutAddress`,
  * `artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
@@ -449,7 +461,10 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
   const ledger = { address: instance.addresses.splitLedger, abi: splitLedgerAbi } as const;
   // The address is computed here; the ledger's answer must be the same.
   const wallet = vaultAddress(instance, payees);
-  const answered = await readContract(client, { ...ledger, functionName: "walletFor", args: [payees, ZERO_HASH] });
+  const [answered, created] = await Promise.all([
+    readContract(client, { ...ledger, functionName: "walletFor", args: [payees, ZERO_HASH] }),
+    readContract(client, { ...ledger, functionName: "isWallet", args: [wallet] }),
+  ]);
   if (!isAddressEqual(answered, wallet)) {
     throw new StreamSdkError("MISMATCH", `The ledger answers vault ${answered} for this payee list, but its address computed here is ${wallet}.`);
   }
@@ -493,7 +508,7 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
       };
     })
   );
-  return { wallet, payees: rows };
+  return { wallet, created, payees: rows };
 }
 
 /** A collection of a token contract. */

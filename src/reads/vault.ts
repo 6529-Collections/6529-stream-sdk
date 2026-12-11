@@ -36,6 +36,10 @@ export function royaltyPayees(seller: Address, feeRecipient: Address, feeShare: 
  * nobody has created yet (ETH sent to its address is still held for it; build its payee list
  * from the work's item and use `readSplit`).
  *
+ * A sale started on the auction itself leaves both of a work's vaults in that state
+ * (`startCuratedSale` with `firstBid`). `readRoyaltyVault` finds the payees of such a royalty
+ * vault, and `createVault` creates a vault from its payee list.
+ *
  * Contract: the `WalletCreated` event and `walletFor`, `releasable`, `released` of
  * [`SplitLedger`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol).
  */
@@ -49,8 +53,11 @@ export interface RoyaltyVault {
   /** The address marketplaces pay royalties to (`royaltyInfo`). */
   readonly receiver: Address;
   /**
-   * The royalty vault's payees: the work's seller vault and the network's fee recipient. Null
-   * when the receiver is the seller vault itself (no network share), or was never created.
+   * The royalty vault's payees: the work's seller vault and the network's fee recipient.
+   * `split.created` is false for a vault nobody has created yet.
+   *
+   * Null when the receiver is the seller vault itself (no network share), and when the payees
+   * of a vault nobody has created cannot be rebuilt from the work's sale.
    */
   readonly split: Split | null;
   /** The seller vault among the payees, with what can be moved on to it now. */
@@ -64,12 +71,25 @@ export interface RoyaltyVault {
  * Anyone can move the seller vault's part on (`collectRoyalties`), and the work's payees then
  * take their shares from the seller vault as they do for sale proceeds (`releaseFromVault`).
  *
+ * The payees of a vault the ledger has created come from its `WalletCreated` event. A sale
+ * started on the auction itself creates no vault (`startCuratedSale` with `firstBid`), and no
+ * event names the payees. They are then rebuilt from the work's sale: the seller vault and the
+ * network's share the auction keeps, and the network's fee recipient.
+ *
+ * A rebuilt list is answered only when it derives the receiver's address. When the share or
+ * the fee recipient changed after the mint, `split` is null.
+ *
  * Contract:
  * [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol)
- * (`royaltyReceiver`), and `readVault`.
+ * (`royaltyReceiver`), and `readVault`. For a vault nobody has created:
+ * [`EnglishAuction.auction`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol),
+ * [`SplitLedger.network`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
+ * and
+ * [`EconomicsResolver.networkFeeRecipient`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/EconomicsResolver.sol).
  */
 export async function readRoyaltyVault(client: Client, instance: StreamInstance, ref: WorkRef, options: LogScanOptions = {}): Promise<RoyaltyVault> {
   await assertInstanceChain(client, instance);
-  const work = await readContract(client, { address: ref.token ?? instance.addresses.stream, abi: stream6529Abi, functionName: "workOf", args: [ref.tokenId] });
-  return royaltyVaultOf(client, instance, work.royaltyReceiver, options);
+  const token = ref.token ?? instance.addresses.stream;
+  const work = await readContract(client, { address: token, abi: stream6529Abi, functionName: "workOf", args: [ref.tokenId] });
+  return royaltyVaultOf(client, instance, { token, tokenId: ref.tokenId, receiver: work.royaltyReceiver }, options);
 }
