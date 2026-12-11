@@ -3,12 +3,18 @@ import { encodeFunctionData, toHex, zeroAddress, type Address, type Hex } from "
 import { describe, expect, it } from "vitest";
 
 import {
+  CHUNK_SIZE,
+  EDITION_STATUS,
   attestFileComplete,
   contentStoreAbiForTests,
+  describeError,
   isStreamSdkError,
+  prepareFile,
   saleId,
+  settleEditionSale,
   settleSale,
   signReplacementAcceptance,
+  storeFile,
   type StreamClients,
   type StreamSignRequest,
   type StreamTxRequest,
@@ -18,6 +24,7 @@ import { minedRpc, rpcReceipt, rpcTransaction } from "./helpers/mined.js";
 import { MockRevert, mockBlock, mockChain } from "./helpers/mockChain.js";
 import { chainOnlyWallet, testAccount } from "./helpers/wallet.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
+import { uniformEditionAuctionAbi } from "../src/generated/abis/UniformEditionAuction.js";
 
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
 const store = instance.addresses.contentStore;
@@ -233,5 +240,191 @@ describe("a wallet that changes network between the check and the hand-over", ()
     const next = { root: testAccount.address, payout: testAccount.address, profileId: hash("01"), profileDocHash: hash("02") };
     await expect(signReplacementAcceptance(clients, instance, { artistId: 5n, next, evidenceHash: hash("03") })).rejects.toMatchObject({ name: "WrongChainError", code: "WRONG_CHAIN" });
     expect(requests).toEqual([]);
+  });
+});
+
+describe("an action of several transactions that stops part way", () => {
+  /** A wallet's refusal, as a provider reports it (EIP-1193 code 4001). */
+  const declined = () => Object.assign(new Error("User rejected the request."), { code: 4001 });
+  /** A sender that answers `0x0101...`, `0x0202...` for its first `succeed` requests and declines the next. */
+  const sender = (succeed: number, asked: string[]) => (request: StreamTxRequest) => {
+    asked.push(request.functionName);
+    return asked.length <= succeed ? Promise.resolve(hash(`${asked.length}`.padStart(2, "0"))) : Promise.reject(declined());
+  };
+  // Two chunks that differ, so that neither write is skipped as stored already.
+  const file = prepareFile(Uint8Array.from({ length: CHUNK_SIZE + 10 }, (_, index) => (index < CHUNK_SIZE ? 1 : 2)), "application/octet-stream");
+  const storing = (succeed: number, asked: string[]): StreamClients => ({
+    public: mockChain({
+      chainId: instance.chainId,
+      pollingInterval: 20,
+      contracts: {
+        [store]: {
+          abi: contentStoreAbiForTests,
+          functions: {
+            chunkPointer: () => zeroAddress,
+            writeChunk: () => [hash("00"), testAccount.address],
+            fileInfo: (id: Hex) => {
+              throw new MockRevert("ContentFileUnknown", [id]);
+            },
+            registerManifest: () => file.fileId,
+          },
+        },
+      },
+      rpc: minedRpc({ to: store }),
+    }),
+    wallet: chainOnlyWallet(instance.chainId),
+    sendTransaction: sender(succeed, asked),
+  });
+
+  it("storeFile keeps the hash of the chunk it wrote when the wallet declines the next one", async () => {
+    const asked: string[] = [];
+    const failure = await storeFile(storing(1, asked), instance, file).then(
+      () => null,
+      (error: unknown) => error
+    );
+    expect(asked).toEqual(["writeChunk", "writeChunk"]);
+    expect(failure).toMatchObject({
+      name: "IncompleteActionError",
+      code: "ACTION_INCOMPLETE",
+      action: "storeFile",
+      transactions: [hash("01")],
+      failedStep: "writeChunk",
+      context: { fileId: file.fileId, chunkIndex: 1 },
+    });
+    // The wallet's own error is kept, and the library's description still reads through to it.
+    expect((failure as Error).cause).toMatchObject({ code: 4001 });
+    expect(describeError(failure)).toMatchObject({ code: "ACTION_INCOMPLETE", userRejected: true });
+    expect(isStreamSdkError(failure, "ACTION_INCOMPLETE")).toBe(true);
+  });
+
+  it("storeFile keeps both chunk hashes when the manifest's registration fails", async () => {
+    const asked: string[] = [];
+    await expect(storeFile(storing(2, asked), instance, file)).rejects.toMatchObject({
+      code: "ACTION_INCOMPLETE",
+      transactions: [hash("01"), hash("02")],
+      failedStep: "registerManifest",
+      context: { fileId: file.fileId, chunkIndex: null },
+    });
+    expect(asked).toEqual(["writeChunk", "writeChunk", "registerManifest"]);
+  });
+
+  it("an action that fails at its first transaction throws that failure itself", async () => {
+    await expect(storeFile(storing(0, []), instance, file)).rejects.toMatchObject({ code: 4001 });
+  });
+
+  it("settleEditionSale keeps the settlement it sent when the next one fails", async () => {
+    const asked: string[] = [];
+    const editionAuction = instance.addresses.editionAuction;
+    const sale = {
+      token: instance.addresses.streamEditions,
+      id: 2n,
+      master: instance.addresses.stream,
+      oneOfOneSaleId: 1n,
+      status: EDITION_STATUS.SETTLING,
+      maxCount: 5,
+      terms: { basePrice: 1n, stepsPerDecade: 1, stepCount: 1, marginShare: 0, softWindow: 0, maxExtension: 0 },
+      seller: testAccount.address,
+      feeRecipient: testAccount.address,
+      feeShare: 0,
+      openedAt: 1n,
+      bidCount: 3,
+      liveUnits: 3,
+      lowStep: 0,
+      highStep: 0,
+    };
+    const clients: StreamClients = {
+      public: mockChain({
+        chainId: instance.chainId,
+        pollingInterval: 20,
+        contracts: { [editionAuction]: { abi: uniformEditionAuctionAbi, functions: { auction: () => sale, settlementOrderFor: () => [1n, 2n], settle: () => false } } },
+        rpc: minedRpc({ to: editionAuction }),
+      }),
+      wallet: chainOnlyWallet(instance.chainId),
+      sendTransaction: sender(1, asked),
+    };
+    await expect(settleEditionSale(clients, instance, { auction: editionAuction, saleId: 9n })).rejects.toMatchObject({
+      code: "ACTION_INCOMPLETE",
+      action: "settleEditionSale",
+      transactions: [hash("01")],
+      failedStep: "settle",
+      context: { saleId: 9n },
+    });
+    expect(asked).toEqual(["settle", "settle"]);
+  });
+
+  it("attestFileComplete keeps the attestation it sent when the next one fails", async () => {
+    const asked: string[] = [];
+    const fileId = hash("f1");
+    let attested = 0n;
+    const clients: StreamClients = {
+      public: mockChain({
+        chainId: instance.chainId,
+        pollingInterval: 20,
+        contracts: {
+          [store]: {
+            abi: contentStoreAbiForTests,
+            functions: {
+              fileInfo: () => ({ sha256Hash: hash("aa"), length: 4n * BigInt(CHUNK_SIZE), chunkCount: 4n, encoding: 0, mimeType: "image/png", digestKind: 0 }),
+              completeThrough: () => attested,
+              attestComplete: () => false,
+            },
+          },
+        },
+        rpc: minedRpc({ to: store }),
+      }),
+      wallet: chainOnlyWallet(instance.chainId),
+      sendTransaction: (request) => {
+        const answer = sender(1, asked)(request);
+        if (asked.length === 1) attested = 2n;
+        return answer;
+      },
+    };
+    await expect(attestFileComplete(clients, instance, { fileId, chunksPerCall: 2 })).rejects.toMatchObject({
+      code: "ACTION_INCOMPLETE",
+      action: "attestFileComplete",
+      transactions: [hash("01")],
+      failedStep: "attestComplete",
+      context: { fileId, completeThrough: 2n, chunkCount: 4n },
+    });
+  });
+});
+
+describe("being told of each transaction as it is submitted", () => {
+  const submitted = hash("5e");
+  const chain = (reverted: boolean) =>
+    mockChain({
+      chainId: instance.chainId,
+      pollingInterval: 20,
+      contracts: { [auction]: { abi: englishAuctionAbi, functions: { settle: () => undefined } } },
+      rpc: {
+        ...minedRpc({ to: auction }),
+        ...(reverted ? { eth_getTransactionReceipt: ([asked]: [Hex]) => rpcReceipt(asked, { to: auction, reverted: true }) } : {}),
+      },
+    });
+
+  it("onTransactionSubmitted gets the hash and the request before the receipt is waited for, also when the transaction then fails", async () => {
+    const told: { hash: Hex; functionName: string }[] = [];
+    const clients: StreamClients = {
+      public: chain(true),
+      wallet: chainOnlyWallet(instance.chainId),
+      sendTransaction: () => Promise.resolve(submitted),
+      onTransactionSubmitted: ({ hash: sentHash, request }) => {
+        told.push({ hash: sentHash, functionName: request.functionName });
+      },
+    };
+    await expect(settleSale(clients, instance, { tokenId: 2n })).rejects.toMatchObject({ code: "TRANSACTION_REVERTED" });
+    expect(told).toEqual([{ hash: submitted, functionName: "settle" }]);
+  });
+
+  it("an error thrown by onTransactionSubmitted does not stop the wait for a transaction already sent", async () => {
+    const clients: StreamClients = {
+      public: chain(false),
+      wallet: chainOnlyWallet(instance.chainId),
+      sendTransaction: () => Promise.resolve(submitted),
+      onTransactionSubmitted: () => {
+        throw new Error("the site's own record failed");
+      },
+    };
+    expect((await settleSale(clients, instance, { tokenId: 2n })).hash).toBe(submitted);
   });
 });

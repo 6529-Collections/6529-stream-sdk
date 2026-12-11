@@ -76,6 +76,15 @@ export interface StreamClients {
    * what it gets; check a kept signature first (`isSignedBy`).
    */
   readonly signTypedData?: (request: StreamSignRequest) => Promise<Hex>;
+  /**
+   * Told of every transaction of an action as soon as the wallet or `sendTransaction` answers
+   * its hash, before the action waits for the receipt. A site that records the hash here still
+   * has it when the wait fails or the page closes.
+   *
+   * It is told, not asked: the action does not wait for it, and an error it throws is ignored,
+   * so that a failed record cannot stop the wait for a transaction already sent.
+   */
+  readonly onTransactionSubmitted?: (submitted: { readonly hash: Hex; readonly request: StreamTxRequest }) => void;
 }
 
 /** A transaction that was sent, mined and succeeded. */
@@ -169,16 +178,22 @@ export async function send<const TAbi extends Abi, TName extends ContractFunctio
     account,
     ...(call.value === undefined ? {} : { value: call.value }),
   });
+  const described = txRequest(instance, account.address, call as unknown as Parameters<typeof txRequest>[2]);
   let submittedHash: Hex;
   if (clients.sendTransaction) {
     // A site's own sender gets the request as it is. The simulation took time, so the wallet
     // is asked for its chain again here, immediately before the hand-over.
     await assertWalletChain(clients, instance.chainId);
-    submittedHash = await clients.sendTransaction(txRequest(instance, account.address, call as unknown as Parameters<typeof txRequest>[2]));
+    submittedHash = await clients.sendTransaction(described);
   } else {
     // Naming the chain makes viem check the wallet's chain once more as it sends, so a switch
     // between the check above and the send is refused too.
     submittedHash = await writeContract(clients.wallet, { ...request, account, chain: chainOf(clients, instance) } as never);
+  }
+  try {
+    clients.onTransactionSubmitted?.({ hash: submittedHash, request: described });
+  } catch {
+    // The transaction is sent: a listener that fails must not leave it unwatched.
   }
   // viem resolves the wait with the receipt of whatever was mined with this sender and nonce,
   // and says through `onReplaced` when that is not the transaction waited for.

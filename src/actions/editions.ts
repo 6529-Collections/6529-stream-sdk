@@ -8,6 +8,7 @@ import { uniformEditionAuctionAbi } from "../generated/abis/UniformEditionAuctio
 import type { StreamInstance } from "../instance.js";
 import type { EditionVenue } from "../reads/editionSale.js";
 import { accountOf, send, type Sent, type StreamClients } from "./shared.js";
+import { tracked, type Progress } from "./steps.js";
 
 /** Which edition sale: the auction contract (`readEditionSale(...).auction`) and the sale ID. */
 export interface EditionSaleRef {
@@ -107,6 +108,8 @@ export async function raiseEditionBid(
  *
  * @returns the transactions sent, whether the sale is settled now, and whether it ended void
  * instead (its 1/1 was cancelled: every bidder takes their ETH back with `claimEditionBid`).
+ * @throws IncompleteActionError when a step fails after an earlier settlement was mined. It
+ * carries the hashes mined so far; the contract keeps the progress, so a new call goes on.
  */
 export async function settleEditionSale(
   clients: StreamClients,
@@ -116,20 +119,27 @@ export async function settleEditionSale(
   assertAuction(instance, args);
   const account = accountOf(clients);
   const transactions: Sent[] = [];
+  const progress: Progress = { action: "settleEditionSale", transactions: [], step: null, context: { saleId: args.saleId } };
   const state = async () => {
     const sale = await readContract(clients.public, { ...on(args), functionName: "auction", args: [args.saleId] });
     return { settled: sale.status === EDITION_STATUS.SETTLED, voided: sale.status === EDITION_STATUS.VOID };
   };
-  for (let round = 0; round < (args.maxTransactions ?? 20); round++) {
-    const now = await state();
-    if (now.settled || now.voided) return { ...now, transactions };
-    // The caller's own remaining slice. The contract keeps each settler's progress and refuses
-    // an order that starts before it, so the whole order is right only for a first call;
-    // this answer is right in every state, including when an earlier run stopped half way.
-    const order = await readContract(clients.public, { ...on(args), functionName: "settlementOrderFor", args: [args.saleId, account] });
-    transactions.push(await send(clients, instance, { ...on(args), functionName: "settle", args: [args.saleId, order] }));
-  }
-  return { ...(await state()), transactions };
+  return tracked(progress, async () => {
+    for (let round = 0; round < (args.maxTransactions ?? 20); round++) {
+      const now = await state();
+      if (now.settled || now.voided) return { ...now, transactions };
+      // The caller's own remaining slice. The contract keeps each settler's progress and refuses
+      // an order that starts before it, so the whole order is right only for a first call;
+      // this answer is right in every state, including when an earlier run stopped half way.
+      const order = await readContract(clients.public, { ...on(args), functionName: "settlementOrderFor", args: [args.saleId, account] });
+      progress.step = "settle";
+      const sent = await send(clients, instance, { ...on(args), functionName: "settle", args: [args.saleId, order] });
+      transactions.push(sent);
+      progress.transactions.push(sent.hash);
+      progress.step = null;
+    }
+    return { ...(await state()), transactions };
+  });
 }
 
 /**

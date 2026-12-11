@@ -17,6 +17,7 @@ import type { WorkRef } from "../reads/work.js";
 import { relicenseTypedData, renouncePowersTypedData, royaltyRateChangeTypedData, signingDomains, walletProof } from "../signing/messages.js";
 import type { License } from "../types.js";
 import { assertReady, send, sign, type Sent, type StreamClients } from "./shared.js";
+import { tracked, type Progress } from "./steps.js";
 
 /** A work's changeable state and the hash that names it. */
 export interface WorkStateRead extends WorkState {
@@ -317,6 +318,8 @@ export interface FileAttestation {
  * `fileInfo`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
  *
  * @throws from the simulation, with `ContentChunkMissing`, if a chunk was never written.
+ * @throws IncompleteActionError when a step fails after an earlier attestation was mined. It
+ * carries the hashes mined so far, and `context.completeThrough` says how far the store is.
  */
 export async function attestFileComplete(
   clients: StreamClients,
@@ -339,11 +342,19 @@ export async function attestFileComplete(
   const attested = () => readContract(clients.public, { ...store, functionName: "completeThrough", args: [args.fileId] });
   const transactions: Sent[] = [];
   let completeThrough = await attested();
-  while (completeThrough < chunkCount && transactions.length < maxTransactions) {
-    transactions.push(await send(clients, instance, { ...store, functionName: "attestComplete", args: [args.fileId, BigInt(chunksPerCall)] }));
-    completeThrough = await attested();
-  }
-  return { complete: completeThrough === chunkCount, completeThrough, chunkCount, transactions };
+  const progress: Progress = { action: "attestFileComplete", transactions: [], step: null, context: { fileId: args.fileId, completeThrough, chunkCount } };
+  return tracked(progress, async () => {
+    while (completeThrough < chunkCount && transactions.length < maxTransactions) {
+      progress.step = "attestComplete";
+      const sent = await send(clients, instance, { ...store, functionName: "attestComplete", args: [args.fileId, BigInt(chunksPerCall)] });
+      transactions.push(sent);
+      progress.transactions.push(sent.hash);
+      progress.step = null;
+      completeThrough = await attested();
+      progress.context = { fileId: args.fileId, completeThrough, chunkCount };
+    }
+    return { complete: completeThrough === chunkCount, completeThrough, chunkCount, transactions };
+  });
 }
 
 /** The token contract of a work reference. */

@@ -10,6 +10,7 @@ import { type StreamInstance } from "../instance.js";
 import { isContractRevert } from "../reads/chain.js";
 import { isFileRegistered } from "../reads/creation.js";
 import { assertReady, send, type StreamClients } from "./shared.js";
+import { tracked, type Progress } from "./steps.js";
 
 /**
  * Stores a file in the content store: writes each chunk that is not there yet, then registers
@@ -36,6 +37,8 @@ import { assertReady, send, type StreamClients } from "./shared.js";
  * @returns the file ID (computed locally by `prepareFile`) and the transactions sent.
  * @throws FlowError `INVALID_INPUT` when the file breaks one of those rules, or the store's
  * simulation refuses the manifest.
+ * @throws IncompleteActionError when a step fails after an earlier transaction was mined. It
+ * carries the hashes mined so far, and `context` names the file and the chunk.
  */
 export async function storeFile(
   clients: StreamClients,
@@ -53,29 +56,37 @@ export async function storeFile(
   const store = { address: instance.addresses.contentStore, abi: contentStoreAbi } as const;
   const register = { ...store, functionName: "registerManifest", args: [file.chunkHashes, file.length, file.encoding, file.mimeType, file.sha256] } as const;
   const transactions: Hex[] = [];
-  if (upload) {
-    // The store judges a manifest only when it is registered. Ask it before a chunk is paid for.
-    if (!(await isFileRegistered(clients.public, instance, file.fileId))) {
-      try {
-        await simulateContract(clients.public, { ...register, account });
-      } catch (error) {
-        if (!isContractRevert(error)) throw error;
-        const name = revertName(error);
-        throw new FlowError("INVALID_INPUT", `The content store refuses the manifest of file ${file.fileId}${name ? ` (${name})` : ""}. No chunk was written.`, { cause: error });
+  const progress: Progress = { action: "storeFile", transactions, step: null, context: { fileId: file.fileId, chunkIndex: null } };
+  return tracked(progress, async () => {
+    if (upload) {
+      // The store judges a manifest only when it is registered. Ask it before a chunk is paid for.
+      if (!(await isFileRegistered(clients.public, instance, file.fileId))) {
+        try {
+          await simulateContract(clients.public, { ...register, account });
+        } catch (error) {
+          if (!isContractRevert(error)) throw error;
+          const name = revertName(error);
+          throw new FlowError("INVALID_INPUT", `The content store refuses the manifest of file ${file.fileId}${name ? ` (${name})` : ""}. No chunk was written.`, { cause: error });
+        }
+      }
+      for (const [index, chunk] of file.chunks.entries()) {
+        const chunkHash = file.chunkHashes[index];
+        if (chunkHash === undefined) throw new Error("a prepared file has one hash per chunk");
+        progress.context = { fileId: file.fileId, chunkIndex: index };
+        const pointer = await readContract(clients.public, { ...store, functionName: "chunkPointer", args: [chunkHash] });
+        if (!isAddressEqual(pointer, zeroAddress)) continue;
+        progress.step = "writeChunk";
+        const { hash } = await send(clients, instance, { ...store, functionName: "writeChunk", args: [chunkData(chunk)] });
+        transactions.push(hash);
+        progress.step = null;
       }
     }
-    for (const [index, chunk] of file.chunks.entries()) {
-      const chunkHash = file.chunkHashes[index];
-      if (chunkHash === undefined) throw new Error("a prepared file has one hash per chunk");
-      const pointer = await readContract(clients.public, { ...store, functionName: "chunkPointer", args: [chunkHash] });
-      if (!isAddressEqual(pointer, zeroAddress)) continue;
-      const { hash } = await send(clients, instance, { ...store, functionName: "writeChunk", args: [chunkData(chunk)] });
+    progress.context = { fileId: file.fileId, chunkIndex: null };
+    if (!(await isFileRegistered(clients.public, instance, file.fileId))) {
+      progress.step = "registerManifest";
+      const { hash } = await send(clients, instance, register);
       transactions.push(hash);
     }
-  }
-  if (!(await isFileRegistered(clients.public, instance, file.fileId))) {
-    const { hash } = await send(clients, instance, register);
-    transactions.push(hash);
-  }
-  return { fileId: file.fileId, transactions };
+    return { fileId: file.fileId, transactions };
+  });
 }

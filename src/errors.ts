@@ -41,6 +41,7 @@ const OWN_ERROR_NAMES: ReadonlySet<string> = new Set([
   "HistoryUnavailableError",
   "FlowError",
   "TransactionReplacedError",
+  "IncompleteActionError",
 ]);
 
 /**
@@ -196,6 +197,50 @@ export class TransactionReplacedError extends StreamSdkError {
   }
 }
 
+/**
+ * An action that sends several transactions stopped after at least one of them was mined.
+ * `transactions` holds the hashes mined before it stopped, and `cause` is the failure that
+ * stopped it, unchanged.
+ *
+ * The mined transactions stand. `storeFile`, `settleEditionSale` and `attestFileComplete` throw
+ * this, and each of them skips what is done already when it is called again.
+ */
+export class IncompleteActionError extends StreamSdkError {
+  /** The action that stopped, by its exported name. */
+  readonly action: string;
+  /** The hashes of the action's transactions that were mined before it stopped, in order. */
+  readonly transactions: readonly Hex[];
+  /**
+   * The contract function of the transaction that failed (`writeChunk`, `registerManifest`,
+   * `settle`, `attestComplete`), or null when a read between two transactions failed.
+   */
+  readonly failedStep: string | null;
+  /**
+   * What the action was working on when it stopped. `storeFile`: `fileId`, and `chunkIndex`, the
+   * index of the chunk concerned or null for the manifest. `settleEditionSale`: `saleId`.
+   * `attestFileComplete`: `fileId`, `completeThrough` and `chunkCount`.
+   */
+  readonly context: Readonly<Record<string, unknown>>;
+  constructor(
+    stopped: { readonly action: string; readonly transactions: readonly Hex[]; readonly failedStep: string | null; readonly context: Readonly<Record<string, unknown>> },
+    cause: unknown
+  ) {
+    const count = stopped.transactions.length;
+    // viem's messages run over many lines; the first one names the failure.
+    const reason = (cause instanceof Error ? cause.message : String(cause)).split("\n")[0] ?? "";
+    super(
+      "ACTION_INCOMPLETE",
+      `${stopped.action} stopped at ${stopped.failedStep ?? "a read"} after ${count} of its transactions ${count === 1 ? "was" : "were"} mined (${stopped.transactions.join(", ")}): ${reason}`,
+      { cause }
+    );
+    this.name = "IncompleteActionError";
+    this.action = stopped.action;
+    this.transactions = stopped.transactions;
+    this.failedStep = stopped.failedStep;
+    this.context = stopped.context;
+  }
+}
+
 /** A step cannot run in the state the chain is in. `code` says which. */
 export class FlowError extends StreamSdkError {
   constructor(code: FlowErrorCode, message: string, options?: StreamErrorOptions) {
@@ -224,7 +269,9 @@ export type StreamErrorCode =
   /** A transaction was mined but reverted. */
   | "TRANSACTION_REVERTED"
   /** A transaction was cancelled or replaced by a different one before it was mined. */
-  | "TRANSACTION_REPLACED";
+  | "TRANSACTION_REPLACED"
+  /** An action of several transactions stopped after at least one of them was mined. */
+  | "ACTION_INCOMPLETE";
 
 export type FlowErrorCode =
   /** The instance has no open gate, or the gate no longer holds its roles. */
