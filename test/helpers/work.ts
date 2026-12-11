@@ -51,12 +51,14 @@ export interface MockWork {
  * `answers` replaces functions by contract (`token`, `facts`, `store`, `delivery`, `accounts`,
  * `auction`, `ledger`). `logs` replaces the logs of an event by its name; a function there is
  * called on each query and may throw. `refuse` makes the chain fail a call, as a node would.
+ * `rpc` answers further RPC methods, by name.
  */
 export function mockWork(
   options: {
     readonly answers?: Partial<Record<"token" | "facts" | "store" | "delivery" | "accounts" | "auction" | "ledger", Answers>>;
     readonly logs?: Record<string, readonly unknown[] | (() => readonly unknown[])>;
     readonly refuse?: (call: MockCall) => Error | undefined;
+    readonly rpc?: Record<string, (params: any) => unknown>;
   } = {}
 ): MockWork {
   const a = instance.addresses;
@@ -169,7 +171,7 @@ export function mockWork(
     chainId: instance.chainId,
     calls,
     ...(options.refuse ? { refuse: options.refuse } : {}),
-    rpc: { eth_blockNumber: () => `0x${head.toString(16)}` },
+    rpc: { eth_blockNumber: () => `0x${head.toString(16)}`, ...options.rpc },
     contracts: {
       [token]: {
         abi: stream6529Abi,

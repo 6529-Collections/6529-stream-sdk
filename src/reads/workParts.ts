@@ -17,7 +17,7 @@ import { workDeliveryAbi } from "../generated/abis/WorkDelivery.js";
 import { itemHash, mediaHash } from "../hashing/items.js";
 import type { StreamInstance } from "../instance.js";
 import type { MediaFile, PackageItem } from "../types.js";
-import { scanEvents, type LogScanOptions } from "./chain.js";
+import { orOnRevert, scanEvents, type LogScanOptions } from "./chain.js";
 import { readAt } from "./pinned.js";
 import type { WorkFile, WorkItem, WorkMint } from "./work.js";
 
@@ -28,15 +28,20 @@ const RECORD_OPENED = /*#__PURE__*/ getAbiItem({ abi: streamWorkFacts6529Abi, na
  * What the mint of token `tokenId` recorded, or null when no mint event is found.
  *
  * `known.itemHash` is the item hash the caller read from the token (`workOf`); without it the
- * token is asked here. The event must carry that hash, and the token contract must map the
- * content hash back to this token. `known.blockNumber` pins the reads of the token.
+ * token is asked here. The event must carry that hash. `known.blockNumber` pins the reads of
+ * the token.
+ *
+ * The token contract must map the content hash back to this token, unless the token was burned.
+ * A burn leaves the mapping as it is, and a later mint of the same content points it at the
+ * new token. `known.burned` says whether the caller read the token as burned; without it the
+ * holder is read here, and only when the mapping names another token.
  */
 export async function mintOf(
   client: Client,
   instance: StreamInstance,
   token: Address,
   tokenId: bigint,
-  known: { readonly itemHash?: Hex; readonly blockNumber?: bigint },
+  known: { readonly itemHash?: Hex; readonly blockNumber?: bigint; readonly burned?: boolean },
   options: LogScanOptions
 ): Promise<WorkMint | null> {
   const logs = await scanEvents(client, instance, { address: token, event: WORK_MINTED, args: { tokenId } }, options);
@@ -51,9 +56,14 @@ export async function mintOf(
   if (minted !== facts.itemHash) {
     throw new StreamSdkError("MISMATCH", "The WorkMinted event does not carry the item hash the token stores.");
   }
-  // A burned work's content can be released and minted again, so only a live mapping must agree.
   if (contentToken !== 0n && contentToken !== tokenId) {
-    throw new StreamSdkError("MISMATCH", "The token contract maps this content hash to another token.");
+    // The contract mints a content hash again only while the token it names is burned, so the
+    // mapping of a token that is not burned names that token. Only the token's own
+    // nonexistent-token error says that it is burned.
+    const burned =
+      known.burned ??
+      (await orOnRevert(readAt(client, known.blockNumber, { address: token, abi: stream6529Abi, functionName: "ownerOf", args: [tokenId] }), null, "ERC721NonexistentToken")) === null;
+    if (!burned) throw new StreamSdkError("MISMATCH", "The token contract maps this content hash to another token.");
   }
   return {
     contentHash: facts.contentHash,

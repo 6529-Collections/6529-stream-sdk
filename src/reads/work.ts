@@ -214,8 +214,11 @@ export interface WorkMint {
  * and the transaction that started its first sale. Returns null if no mint event is found in
  * the range scanned.
  *
- * Checked before it is returned: the event's item hash is the token's `itemHashOf`, and the
- * token contract maps the content hash back to this token (`tokenOfContent`).
+ * Checked before it is returned: the event's item hash is the one the token stores (`workOf`),
+ * and the token contract maps the content hash back to this token (`tokenOfContent`).
+ *
+ * A burned work keeps its mint. The contract can mint its content again, and `tokenOfContent`
+ * then names the new token, so for a burned work that mapping is not compared.
  *
  * Contract: the `WorkMinted` event of
  * [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol).

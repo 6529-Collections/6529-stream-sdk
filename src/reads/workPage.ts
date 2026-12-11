@@ -265,7 +265,7 @@ export async function readWorkPage(
   ]);
   // The mint and the item are proven against the item hash of this `work`, and the files are
   // the ones its record lists: the token is not asked a second time.
-  const minted = mintOf(client, instance, token, ref.tokenId, { itemHash: work.itemHash, blockNumber }, options);
+  const minted = mintOf(client, instance, token, ref.tokenId, { itemHash: work.itemHash, blockNumber, burned: work.owner === null }, options);
   const [mint, found, described] = await Promise.all([
     minted,
     itemOf(client, instance, token, ref.tokenId, work.itemHash, () => minted, options),

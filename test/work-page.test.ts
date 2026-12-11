@@ -2,7 +2,7 @@
 import { RpcRequestError, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
-import { fetchFile, HistoryUnavailableError, itemHash, readWork, readWorkPage, ZERO_HASH, type WorkPageOptions } from "./helpers/exports.js";
+import { fetchFile, HistoryUnavailableError, itemHash, readWork, readWorkItem, readWorkMint, readWorkPage, ZERO_HASH, type WorkPageOptions } from "./helpers/exports.js";
 import { instance } from "./helpers/instance.js";
 import { MockBareRevert, MockRevert } from "./helpers/mockChain.js";
 import { fileInfoOf, mockWork, type MockWork } from "./helpers/work.js";
@@ -179,5 +179,59 @@ describe("a fetched file", () => {
     const mock = mockWork();
     const fetched = await fetchFile(mock.client, instance, mock.art.fileId);
     expect(fetched.manifest).toEqual({ chunkHashes: mock.art.chunkHashes, length: mock.art.length, encoding: mock.art.encoding, mimeType: mock.art.mimeType, sha256: mock.art.sha256, digestKind: 0 });
+  });
+});
+
+describe("a burned work whose content was minted again", () => {
+  // `burn` leaves `tokenOfContent` as it is, and a later mint of the same content points it at
+  // the new token. Token 1 is the burned work here, and token 12 the new one.
+  const reminted = { tokenOfContent: () => 12n };
+  const burned = {
+    ...reminted,
+    ownerOf: () => {
+      throw new MockRevert("ERC721NonexistentToken", [1n]);
+    },
+  };
+  const mintOfTheFixture = { transactionHash: `0x${"d1".repeat(32)}`, blockNumber: 5n };
+
+  it("readWorkMint answers the burned work's own mint", async () => {
+    const mock = mockWork({ answers: { token: burned } });
+    expect(await readWorkMint(mock.client, instance, { tokenId: mock.tokenId }, { logSource: mock.logSource })).toMatchObject({ ...mintOfTheFixture, contentHash: mock.item.contentHash });
+  });
+
+  it("readWorkItem gets as far as the start transaction when the record was never opened", async () => {
+    // The node of this fixture does not know the transaction: the read then says that history is missing.
+    const mock = mockWork({ answers: { token: burned }, logs: { RecordOpened: [] }, rpc: { eth_getTransactionByHash: () => null } });
+    await expect(readWorkItem(mock.client, instance, { tokenId: mock.tokenId }, { logSource: mock.logSource })).rejects.toMatchObject({ code: "HISTORY_UNAVAILABLE" });
+  });
+
+  it("readWorkPage answers the burned work's page, with no holder", async () => {
+    const mock = mockWork({ answers: { token: burned } });
+    const page = await readWorkPage(mock.client, instance, { tokenId: mock.tokenId }, { logSource: mock.logSource });
+    expect(page.work.owner).toBeNull();
+    expect(page.mint).toMatchObject(mintOfTheFixture);
+    expect(page.checks).toMatchObject({ itemMatchesToken: true, splitMatchesMint: true });
+    // The holder was read once, with the work's other facts.
+    expect(mock.calls.filter((call) => call.functionName === "ownerOf")).toHaveLength(1);
+  });
+
+  it("a work that is not burned is still refused when its content names another token", async () => {
+    const mock = mockWork({ answers: { token: reminted } });
+    await expect(readWorkMint(mock.client, instance, { tokenId: mock.tokenId }, { logSource: mock.logSource })).rejects.toMatchObject({ code: "MISMATCH" });
+    await expect(readWorkPage(mock.client, instance, { tokenId: mock.tokenId }, { logSource: mock.logSource })).rejects.toMatchObject({ code: "MISMATCH" });
+  });
+
+  it("a holder read that fails in another way is not read as a burn", async () => {
+    const mock = mockWork({
+      answers: {
+        token: {
+          ...reminted,
+          ownerOf: () => {
+            throw new MockBareRevert();
+          },
+        },
+      },
+    });
+    await expect(readWorkMint(mock.client, instance, { tokenId: mock.tokenId }, { logSource: mock.logSource })).rejects.toMatchObject({ name: "ContractFunctionExecutionError" });
   });
 });
