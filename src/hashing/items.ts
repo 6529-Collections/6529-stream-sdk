@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { encodeAbiParameters, keccak256, toBytes, type Hex } from "viem";
+import { encodeAbiParameters, keccak256, stringToBytes, toBytes, type Hex } from "viem";
 
 import type { StreamProtocol } from "../instance.js";
 import { MEDIA_FILES_ABI, PACKAGE_ITEM_ABI, type MediaFile, type PackageItem } from "../types.js";
@@ -34,12 +34,13 @@ export function mediaHash(protocol: StreamProtocol, media: readonly MediaFile[])
 /**
  * A license's canonical key: keccak256 of its SPDX identifier with the ASCII letters A to Z
  * lowercased. Only those 26 bytes change, exactly as the contract does it, so this is not
- * `toLowerCase()`.
+ * `toLowerCase()`. The identifier is always hashed as UTF-8 text: `0xABCD` is the six
+ * characters, never the two bytes they spell in hexadecimal.
  *
  * Contract: [`StreamHashing.licenseKey`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/StreamHashing.sol).
  */
 export function licenseKey(spdxId: string): Hex {
-  const bytes = toBytes(spdxId);
+  const bytes = stringToBytes(spdxId);
   for (let i = 0; i < bytes.length; i++) {
     const byte = bytes[i] ?? 0;
     if (byte >= 0x41 && byte <= 0x5a) bytes[i] = byte + 32;
