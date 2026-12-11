@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 import { bytesToHex, encodeAbiParameters, keccak256, sha256, type Hex } from "viem";
 
-import { CHUNK_SIZE, ENCODING, MAX_MIME_LENGTH } from "../constants.js";
-import { FlowError } from "../errors.js";
+import { CHUNK_SIZE, ENCODING } from "../constants.js";
+import { assertStorableLength, assertStorableMimeType } from "./storable.js";
 
 /** What a content-store manifest states about a file. */
 export interface Manifest {
@@ -60,16 +60,20 @@ export interface PreparedFile extends Manifest {
  * Prepares a file for the content store, stored as it is (identity encoding): chunks, chunk
  * hashes, SHA-256 and the file ID, all computed here.
  *
+ * A file the store cannot register is refused before anything is hashed: an empty file, a file
+ * of more than `MAX_CHUNKS` chunks (100,659,200 bytes), or a MIME type outside the store's
+ * rule.
+ *
  * Contract: the arguments of
  * [`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
+ *
+ * @throws FlowError `INVALID_INPUT` for a file the store cannot register.
  */
 export function prepareFile(bytes: Uint8Array, mimeType: string): PreparedFile {
-  if (bytes.length === 0) throw new FlowError("INVALID_INPUT", "A stored file cannot be empty.");
-  // The store refuses any other MIME type, but only when the manifest is registered, after
-  // every chunk has been paid for: check it first.
-  if (mimeType.length > MAX_MIME_LENGTH || !/^[a-z0-9+._-]+\/[a-z0-9+._-]+$/.test(mimeType)) {
-    throw new FlowError("INVALID_INPUT", `"${mimeType}" is not a MIME type the content store takes: lower case type/subtype from a-z, 0-9 and "+", "-", ".", "_", at most ${MAX_MIME_LENGTH} characters.`);
-  }
+  // The store refuses these only when the manifest is registered, after every chunk has been
+  // paid for: check them first.
+  assertStorableLength(bytes.length);
+  assertStorableMimeType(mimeType);
   const chunks = splitChunks(bytes);
   const manifest: Manifest = {
     chunkHashes: chunks.map((chunk) => keccak256(chunk)),

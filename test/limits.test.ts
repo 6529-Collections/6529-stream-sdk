@@ -1,11 +1,30 @@
 // SPDX-License-Identifier: Apache-2.0
-import { type Address, type Hex, toHex } from "viem";
+import { type Address, type Hex, keccak256, toHex, zeroAddress } from "viem";
 import { describe, expect, it } from "vitest";
 
 import * as sdk from "./helpers/exports.js";
-import { FILE_ROLE, buildItem, cc0License, mediaHash, newArtistId, openRecord, startCuratedSale, startIndependentSale, type MediaFile, type StreamClients } from "./helpers/exports.js";
+import {
+  CHUNK_SIZE,
+  FILE_ROLE,
+  MAX_CHUNKS,
+  buildItem,
+  cc0License,
+  contentStoreAbiForTests,
+  manifestId,
+  mediaHash,
+  newArtistId,
+  openRecord,
+  prepareFile,
+  startCuratedSale,
+  startIndependentSale,
+  storeFile,
+  type Manifest,
+  type MediaFile,
+  type PreparedFile,
+  type StreamClients,
+} from "./helpers/exports.js";
 import { instance, vectors } from "./helpers/instance.js";
-import { mockChain } from "./helpers/mockChain.js";
+import { MockRevert, mockChain } from "./helpers/mockChain.js";
 import { chainOnlyWallet } from "./helpers/wallet.js";
 import { streamWorkFacts6529Abi } from "../src/generated/abis/StreamWorkFacts6529.js";
 
@@ -83,5 +102,88 @@ describe("a work's media list", () => {
     await expect(
       startCuratedSale(clients([]), instance, { packageRoot: hash("aa"), item: { ...item, mediaHash: mediaHash(protocol, twoPrimaries) }, proof: [], media: twoPrimaries })
     ).rejects.toMatchObject({ code: "INVALID_INPUT", message: expect.stringMatching(/primary/) });
+  });
+});
+
+describe("a file the content store cannot register", () => {
+  const full = new Uint8Array(CHUNK_SIZE);
+  const fullHash = keccak256(full);
+  /** A prepared file of `count` equal full chunks, made by hand so that nothing large is hashed. */
+  const handMade = (count: number, change: Partial<Manifest> = {}): PreparedFile => {
+    const manifest: Manifest = {
+      chunkHashes: Array.from({ length: count }, () => fullHash),
+      length: BigInt(count) * BigInt(CHUNK_SIZE),
+      encoding: 0,
+      mimeType: "application/octet-stream",
+      sha256: hash("ab"),
+      ...change,
+    };
+    return { ...manifest, bytes: full, chunks: Array.from({ length: count }, () => full), fileId: manifestId(manifest) };
+  };
+  /** A store that holds nothing, and clients whose sender counts what it is asked and then stops. */
+  const clients = (asked: string[], registerManifest: () => Hex = () => hash("cd")): StreamClients => ({
+    public: mockChain({
+      chainId: instance.chainId,
+      contracts: {
+        [instance.addresses.contentStore]: {
+          abi: contentStoreAbiForTests,
+          functions: {
+            chunkPointer: () => zeroAddress,
+            writeChunk: () => [fullHash, artist],
+            fileInfo: (fileId: Hex) => {
+              throw new MockRevert("ContentFileUnknown", [fileId]);
+            },
+            registerManifest,
+          },
+        },
+      },
+    }),
+    wallet: chainOnlyWallet(instance.chainId),
+    sendTransaction: (request) => {
+      asked.push(request.functionName);
+      return Promise.reject(new Error("the test stops at the first transaction"));
+    },
+  });
+
+  it("prepareFile refuses a file of more than 4,096 chunks", () => {
+    const oneByteTooMany = new Uint8Array(MAX_CHUNKS * CHUNK_SIZE + 1);
+    expect(() => prepareFile(oneByteTooMany, "application/octet-stream")).toThrow(/100,659,201 bytes.*100,659,200/);
+  });
+
+  it("storeFile asks for no transaction for a prepared file of 4,097 chunks, with or without the upload", async () => {
+    const asked: string[] = [];
+    const refused = { code: "INVALID_INPUT", message: expect.stringMatching(/4,097 chunks/) };
+    await expect(storeFile(clients(asked), instance, handMade(MAX_CHUNKS + 1))).rejects.toMatchObject(refused);
+    await expect(storeFile(clients(asked), instance, handMade(MAX_CHUNKS + 1), { upload: false })).rejects.toMatchObject(refused);
+    expect(asked).toEqual([]);
+  });
+
+  it("storeFile asks for no transaction when the length does not fit the chunks, or a chunk is not the size the store takes", async () => {
+    const asked: string[] = [];
+    const invalid = { code: "INVALID_INPUT" };
+    // Two chunks hold 24,576 to 49,150 bytes.
+    await expect(storeFile(clients(asked), instance, handMade(2, { length: BigInt(CHUNK_SIZE) }))).rejects.toMatchObject(invalid);
+    await expect(storeFile(clients(asked), instance, handMade(2, { length: BigInt(2 * CHUNK_SIZE + 1) }), { upload: false })).rejects.toMatchObject(invalid);
+    await expect(storeFile(clients(asked), instance, handMade(1, { mimeType: "Image/PNG" }), { upload: false })).rejects.toMatchObject(invalid);
+    await expect(storeFile(clients(asked), instance, handMade(1, { sha256: hash("00") }), { upload: false })).rejects.toMatchObject(invalid);
+    const short = handMade(2);
+    await expect(storeFile(clients(asked), instance, { ...short, chunks: [full.subarray(1), full] })).rejects.toMatchObject(invalid);
+    await expect(storeFile(clients(asked), instance, { ...short, chunks: [full] })).rejects.toMatchObject(invalid);
+    expect(asked).toEqual([]);
+  });
+
+  it("storeFile writes no chunk when the store's own dry run refuses the manifest", async () => {
+    const asked: string[] = [];
+    const refusing = clients(asked, () => {
+      throw new MockRevert("ContentMimeInvalid");
+    });
+    await expect(storeFile(refusing, instance, handMade(2))).rejects.toMatchObject({ code: "INVALID_INPUT", contractError: "ContentMimeInvalid" });
+    expect(asked).toEqual([]);
+  });
+
+  it("storeFile still writes the chunks first, then registers, for a file the store takes", async () => {
+    const asked: string[] = [];
+    await expect(storeFile(clients(asked), instance, handMade(2))).rejects.toThrow(/first transaction/);
+    expect(asked).toEqual(["writeChunk"]);
   });
 });
