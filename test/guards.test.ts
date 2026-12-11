@@ -33,7 +33,7 @@ import {
   streamAbiForTests,
 } from "./helpers/exports.js";
 import { instance, vectors } from "./helpers/instance.js";
-import { MockRevert, mockChain } from "./helpers/mockChain.js";
+import { MockBareRevert, MockRevert, mockChain } from "./helpers/mockChain.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
 import { saleStarterAbi } from "../src/generated/abis/SaleStarter.js";
 
@@ -272,6 +272,27 @@ describe("an item that is minted already", () => {
       },
     });
     expect(await readMintedToken(burned, instance, token, mine)).toBeNull();
+  });
+
+  it("answers no burn when itemHashOf fails with anything but the token's own nonexistent-token error", async () => {
+    const failing = (failure: Error) =>
+      mockChain({
+        chainId: instance.chainId,
+        contracts: {
+          [token]: {
+            abi: streamAbiForTests,
+            functions: {
+              tokenOfContent: () => 7n,
+              itemHashOf: () => {
+                throw failure;
+              },
+            },
+          },
+        },
+      });
+    // A revert the node gives no data for, and one with another name: neither says the token was burned.
+    await expect(readMintedToken(failing(new MockBareRevert()), instance, token, mine)).rejects.toMatchObject({ name: "ContractFunctionExecutionError" });
+    await expect(readMintedToken(failing(new MockRevert("InvalidMint")), instance, token, mine)).rejects.toMatchObject({ name: "ContractFunctionExecutionError" });
   });
 
   it("is the same image minted from ANOTHER item: refused, never adopted", async () => {

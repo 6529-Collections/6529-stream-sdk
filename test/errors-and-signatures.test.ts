@@ -27,7 +27,7 @@ import {
   streamAbiForTests,
 } from "./helpers/exports.js";
 import { instance } from "./helpers/instance.js";
-import { MockRevert, mockChain } from "./helpers/mockChain.js";
+import { MockBareRevert, MockRevert, mockChain } from "./helpers/mockChain.js";
 import * as abis from "../src/generated/abis/index.js";
 import { packageRegistryAbi } from "../src/generated/abis/PackageRegistry.js";
 import { streamTermsAbi } from "../src/generated/abis/StreamTerms.js";
@@ -195,7 +195,7 @@ describe("whether a content can be minted", () => {
     recordFileId: hash("33"),
     license: cc0License(hash("44")),
   }).item;
-  const chain = (state: { tokenOfContent: bigint; itemHashOf?: Hex; releasedTo?: bigint; barred?: boolean }) =>
+  const chain = (state: { tokenOfContent: bigint; itemHashOf?: Hex | Error; releasedTo?: bigint; barred?: boolean }) =>
     mockChain({
       chainId: instance.chainId,
       contracts: {
@@ -205,6 +205,7 @@ describe("whether a content can be minted", () => {
             tokenOfContent: () => state.tokenOfContent,
             itemHashOf: () => {
               if (state.itemHashOf === undefined) throw new MockRevert("ERC721NonexistentToken", [state.tokenOfContent]);
+              if (state.itemHashOf instanceof Error) throw state.itemHashOf;
               return state.itemHashOf;
             },
           },
@@ -228,6 +229,13 @@ describe("whether a content can be minted", () => {
 
   it("burned and not released: not mintable (the contract answers ContentUsed)", async () => {
     expect(await read({ tokenOfContent: 7n })).toEqual({ status: "burned", tokenId: 7n, sameItem: null, releasedTo: 0n, barred: false, mintable: false });
+  });
+
+  it("a read of the token that fails for another reason is no burn: the state is not known", async () => {
+    // The node gives no revert data, or the token reverts with another error: neither is the
+    // nonexistent-token error a burned token answers with.
+    await expect(read({ tokenOfContent: 7n, itemHashOf: new MockBareRevert(), releasedTo: artistId })).rejects.toMatchObject({ name: "ContractFunctionExecutionError" });
+    await expect(read({ tokenOfContent: 7n, itemHashOf: new MockRevert("InvalidMint") })).rejects.toMatchObject({ name: "ContractFunctionExecutionError" });
   });
 
   it("burned and released to this artist: mintable", async () => {

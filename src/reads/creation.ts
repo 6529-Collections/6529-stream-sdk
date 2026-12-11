@@ -161,6 +161,9 @@ export async function readNextMoveNonce(client: Client, instance: StreamInstance
   throw new FlowError("NO_MOVE_NONCE", `Artist ${artistId} has no unused move nonce below ${limit}.`);
 }
 
+/** The error a token contract answers for a token that does not exist: never minted, or burned. */
+const NONEXISTENT_TOKEN = "ERC721NonexistentToken";
+
 /**
  * The token already minted from `item` on `token`, or null.
  *
@@ -177,14 +180,17 @@ export async function readNextMoveNonce(client: Client, instance: StreamInstance
  * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol).
  *
  * @throws FlowError `CONTENT_ALREADY_MINTED` when the content is minted as another item.
+ * @throws the read's own error when `itemHashOf` fails in any other way than the token's
+ * `ERC721NonexistentToken`: only that error says the token was burned.
  */
 export async function readMintedToken(client: Client, instance: StreamInstance, token: Address, item: PackageItem): Promise<bigint | null> {
   await assertInstanceChain(client, instance);
   const onToken = { address: token, abi: stream6529Abi } as const;
   const minted = await readContract(client, { ...onToken, functionName: "tokenOfContent", args: [item.contentHash] });
   if (minted === 0n) return null;
-  // `itemHashOf` reverts for a token that was burned.
-  const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [minted] }), null);
+  // The content names a token, so it was minted. `itemHashOf` reverts with the token's
+  // nonexistent-token error once that token is burned; no other failure says so.
+  const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [minted] }), null, NONEXISTENT_TOKEN);
   if (mintedItem === null) return null;
   if (mintedItem !== itemHash(instance.protocol, item)) {
     throw new FlowError("CONTENT_ALREADY_MINTED", `This primary file is already token ${minted} of ${token}, minted from another item.`, {
@@ -241,6 +247,9 @@ export interface ContentState {
  * for the curated token and of
  * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol)
  * for an artist's own contract (their `_checkContent`).
+ *
+ * @throws the read's own error when `itemHashOf` fails in any other way than the token's
+ * `ERC721NonexistentToken`: only that error says the token was burned.
  */
 export async function readContentState(
   client: Client,
@@ -260,8 +269,9 @@ export async function readContentState(
     readContract(client, { ...policy, functionName: "isBarred", args: [hash] }),
   ]);
   if (tokenId === 0n) return { status: "unused", tokenId: null, sameItem: null, releasedTo: 0n, barred, mintable: !barred };
-  // `itemHashOf` reverts for a token that was burned.
-  const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [tokenId] }), null);
+  // The content names a token, so it was minted. `itemHashOf` reverts with the token's
+  // nonexistent-token error once that token is burned; no other failure says so.
+  const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [tokenId] }), null, NONEXISTENT_TOKEN);
   if (mintedItem !== null) return { status: "live", tokenId, sameItem: mintedItem === hash, releasedTo: 0n, barred, mintable: false };
   const releasedTo = await readContract(client, { ...policy, functionName: "releasedTo", args: [args.token, args.item.contentHash] });
   return { status: "burned", tokenId, sameItem: null, releasedTo, barred, mintable: releasedTo !== 0n && releasedTo === args.artistId && !barred };

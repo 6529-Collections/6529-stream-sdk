@@ -33,6 +33,20 @@ export class MockRevert extends Error {
   }
 }
 
+/** Thrown by a mock function to make its call revert with no data: a revert the node cannot name. */
+export class MockBareRevert extends Error {
+  constructor() {
+    super("execution reverted");
+  }
+}
+
+/** One `eth_call` a mock chain got: the contract, the function, and the block parameter as it was sent. */
+export interface MockCall {
+  readonly to: Address;
+  readonly functionName: string;
+  readonly block: unknown;
+}
+
 /** A block as a node answers it: block 1 unless `number` says otherwise, holding the transactions given. */
 export function mockBlock(options: { readonly timestamp?: bigint; readonly number?: bigint; readonly transactions?: readonly unknown[] } = {}): Record<string, unknown> {
   return {
@@ -63,6 +77,10 @@ export function mockChain(options: {
   readonly rpc?: Record<string, (params: any) => unknown>;
   /** How often viem polls (for a receipt, say), in milliseconds. Default: viem's 4 seconds. */
   readonly pollingInterval?: number;
+  /** Every `eth_call` the chain gets is pushed here, before it is answered. */
+  readonly calls?: MockCall[];
+  /** Asked before a call is answered: an error it returns is what the node answers in place of the call's result. */
+  readonly refuse?: (call: MockCall) => Error | undefined;
 }): PublicClient {
   const contracts = new Map(Object.entries(options.contracts).map(([address, contract]) => [address.toLowerCase(), contract]));
   return createPublicClient({
@@ -80,6 +98,10 @@ export function mockChain(options: {
             const contract = contracts.get(call.to.toLowerCase());
             if (!contract) return Promise.reject(new Error(`mock chain: no contract at ${call.to}`));
             const decoded = decodeFunctionData({ abi: contract.abi, data: call.data });
+            const asked: MockCall = { to: call.to, functionName: decoded.functionName, block: params[1] };
+            options.calls?.push(asked);
+            const refusal = options.refuse?.(asked);
+            if (refusal) return Promise.reject(refusal);
             const answer = contract.functions[decoded.functionName];
             if (!answer) return Promise.reject(new Error(`mock chain: ${decoded.functionName} has no answer`));
             try {
@@ -91,6 +113,9 @@ export function mockChain(options: {
                 })
               );
             } catch (error) {
+              if (error instanceof MockBareRevert) {
+                return Promise.reject(new RpcRequestError({ body: {}, url: "mock://chain", error: { code: 3, message: "execution reverted" } }));
+              }
               if (!(error instanceof MockRevert)) throw error;
               // The shape a node answers a reverted eth_call with: code 3 and the error data.
               const data = encodeErrorResult({ abi: contract.abi, errorName: error.errorName, args: error.args });

@@ -112,12 +112,17 @@ function tokenOf(instance: StreamInstance, ref: WorkRef): Address {
  * An artist's own contract answers the same functions.
  *
  * @throws StreamSdkError `NO_SUCH_WORK` if the token was never minted (`workOf` then answers zeros).
+ * @throws the read's own error when `ownerOf` fails in any other way than the token's
+ * `ERC721NonexistentToken`: only that error says the work was burned.
  */
 export async function readWork(client: Client, instance: StreamInstance, ref: WorkRef): Promise<Work> {
   await assertInstanceChain(client, instance);
   const token = tokenOf(instance, ref);
   const onToken = { address: token, abi: stream6529Abi } as const;
-  const [work, owner, facts] = await Promise.all([
+  const holder = readContract(client, { ...onToken, functionName: "ownerOf", args: [ref.tokenId] });
+  // Its failure is judged below, once `workOf` has said whether the token was ever minted.
+  holder.catch(() => undefined);
+  const [work, facts] = await Promise.all([
     readContract(client, { ...onToken, functionName: "workOf", args: [ref.tokenId] }).catch((error: unknown) => {
       // No code at the address, or a contract that does not answer workOf: not a Stream token.
       if (error instanceof BaseError && error.walk((cause) => cause instanceof ContractFunctionZeroDataError)) {
@@ -125,7 +130,6 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
       }
       throw error;
     }),
-    orOnRevert(readContract(client, { ...onToken, functionName: "ownerOf", args: [ref.tokenId] }), null),
     readContract(client, {
       address: instance.addresses.workFacts,
       abi: streamWorkFacts6529Abi,
@@ -136,6 +140,9 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
   if (work.itemHash === ZERO_HASH) {
     throw new StreamSdkError("NO_SUCH_WORK", `Token ${ref.tokenId} of ${token} was never minted.`);
   }
+  // The token was minted, so the nonexistent-token error means it was burned. Any other failure
+  // of `ownerOf` leaves the holder unknown, and is thrown.
+  const owner = await orOnRevert(holder, null, "ERC721NonexistentToken");
   const [collection, artist] = await Promise.all([
     readContract(client, { ...onToken, functionName: "collectionOf", args: [BigInt(work.collectionId)] }),
     // `Accounts.artist` reverts for an ID it does not know.

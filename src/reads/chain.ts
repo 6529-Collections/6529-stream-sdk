@@ -66,12 +66,18 @@ export function isContractRevert(error: unknown, errorName?: string): boolean {
   return errorName === undefined && error.walk((cause) => cause instanceof ExecutionRevertedError) !== null;
 }
 
-/** Runs a read and answers `fallback` when the contract reverts. Any other failure is thrown. */
-export async function orOnRevert<T, F>(read: Promise<T>, fallback: F): Promise<T | F> {
+/**
+ * Runs a read and answers `fallback` when the contract reverts. Any other failure is thrown.
+ *
+ * With `errorName`, only a revert with that error of the contract answers `fallback`. A revert
+ * with another name, or one the node gives no data for, is thrown: it does not say what the
+ * named error says.
+ */
+export async function orOnRevert<T, F>(read: Promise<T>, fallback: F, errorName?: string): Promise<T | F> {
   try {
     return await read;
   } catch (error) {
-    if (isContractRevert(error)) return fallback;
+    if (isContractRevert(error, errorName)) return fallback;
     throw error;
   }
 }
