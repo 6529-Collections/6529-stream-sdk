@@ -2,7 +2,7 @@
 import { bytesToHex, isAddressEqual, keccak256, toBytes, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { readContract, simulateContract } from "viem/actions";
 
-import { INDEPENDENT_FORM, PACKAGE_STATUS, PRODUCT } from "../constants.js";
+import { INDEPENDENT_FORM, MAX_PROOF_DEPTH, PACKAGE_STATUS, PRODUCT } from "../constants.js";
 import { encodeStreamMintRequest } from "../encoding.js";
 import { FlowError } from "../errors.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
@@ -304,6 +304,10 @@ export interface ItemPreview {
  * every party has accepted, the item's proof (checked here), the media files, and whether the
  * content was minted before (`readMintedToken` answers that).
  *
+ * The proof is checked as the start checks it: it leads to the root, and it has at most
+ * `MAX_PROOF_DEPTH` (32) nodes. The registry refuses a longer proof with `ItemNotInPackage`
+ * even when its arithmetic is right.
+ *
  * Contract:
  * [`PackageRegistry.preview`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol).
  *
@@ -320,6 +324,12 @@ export async function previewCuratedItem(
     throw new FlowError("INVALID_INPUT", `The item breaks ${problems.length === 1 ? "a rule" : "rules"} of the package registry: ${problems.map((problem) => `${problem.message} (${problem.rule})`).join(" ")}`);
   }
   const hash = itemHash(instance.protocol, args.item);
+  // The registry's dry run does not look at the proof, so its bound is applied here.
+  if (args.proof.length > MAX_PROOF_DEPTH) {
+    throw new FlowError("INVALID_INPUT", `The proof has ${args.proof.length} nodes, and the package registry takes at most ${MAX_PROOF_DEPTH}: it would refuse the start (ItemNotInPackage).`, {
+      contractError: "ItemNotInPackage",
+    });
+  }
   if (!isPackageItem(args.proof, args.packageRoot, hash)) {
     throw new FlowError("INVALID_INPUT", "The item is not in the package: the proof does not lead to the root.");
   }

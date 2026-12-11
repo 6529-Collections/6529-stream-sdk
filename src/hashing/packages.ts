@@ -79,6 +79,11 @@ function nodeAt(tree: readonly Hex[], index: number): Hex {
 /**
  * Whether `itemHash` is an item of the package with root `packageRoot`.
  *
+ * This is the Merkle arithmetic alone, for a proof of any length. The package registry also
+ * refuses a proof of more than `MAX_PROOF_DEPTH` (32) nodes, whatever it leads to.
+ * `previewCuratedItem` applies that bound too, and the registry's `isApprovedItem` makes both
+ * checks for a root it holds as approved.
+ *
  * Contract: [`StreamHashing.isItem`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/StreamHashing.sol).
  */
 export function isPackageItem(proof: readonly Hex[], packageRoot: Hex, itemHash: Hex): boolean {

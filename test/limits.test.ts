@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { type Address, type Hex, keccak256, toHex, zeroAddress } from "viem";
+import { type Address, type Hex, concat, keccak256, toHex, zeroAddress } from "viem";
 import { describe, expect, it } from "vitest";
 
 import * as sdk from "./helpers/exports.js";
@@ -7,14 +7,20 @@ import {
   CHUNK_SIZE,
   FILE_ROLE,
   MAX_CHUNKS,
+  MAX_PROOF_DEPTH,
   buildItem,
   cc0License,
   contentStoreAbiForTests,
+  isPackageItem,
+  itemHash,
+  itemLeaf,
   manifestId,
   mediaHash,
   newArtistId,
   openRecord,
   prepareFile,
+  previewCuratedItem,
+  signMove,
   startCuratedSale,
   startIndependentSale,
   storeFile,
@@ -26,6 +32,7 @@ import {
 import { instance, vectors } from "./helpers/instance.js";
 import { MockRevert, mockChain } from "./helpers/mockChain.js";
 import { chainOnlyWallet } from "./helpers/wallet.js";
+import { packageRegistryAbi } from "../src/generated/abis/PackageRegistry.js";
 import { streamWorkFacts6529Abi } from "../src/generated/abis/StreamWorkFacts6529.js";
 
 const protocol = instance.protocol;
@@ -185,5 +192,53 @@ describe("a file the content store cannot register", () => {
     const asked: string[] = [];
     await expect(storeFile(clients(asked), instance, handMade(2))).rejects.toThrow(/first transaction/);
     expect(asked).toEqual(["writeChunk"]);
+  });
+});
+
+describe("an item's proof", () => {
+  const item = buildItem(protocol, draft).item;
+  const hashed = itemHash(protocol, item);
+  /** A proof of `depth` siblings and the root it leads to: a chain of sorted-pair hashes, as any tree gives. */
+  const deep = (depth: number) => {
+    const proof = Array.from({ length: depth }, (_, index) => toHex(index + 1, { size: 32 }));
+    const packageRoot = proof.reduce<Hex>((node, sibling) => keccak256(node < sibling ? concat([node, sibling]) : concat([sibling, node])), itemLeaf(hashed));
+    return { proof, packageRoot };
+  };
+  /** A registry whose dry run counts the times it is asked and refuses, which ends the preview. */
+  const registry = (asked: string[]) =>
+    mockChain({
+      chainId: instance.chainId,
+      contracts: {
+        [instance.addresses.packageRegistry]: {
+          abi: packageRegistryAbi,
+          functions: {
+            preview: () => {
+              asked.push("preview");
+              throw new MockRevert("InvalidLeadArtist");
+            },
+          },
+        },
+      },
+    });
+
+  it("isPackageItem is the Merkle arithmetic alone: it follows a proof of any depth", () => {
+    const { proof, packageRoot } = deep(MAX_PROOF_DEPTH + 1);
+    expect(isPackageItem(proof, packageRoot, hashed)).toBe(true);
+  });
+
+  it("previewCuratedItem refuses a proof of 33 nodes before it asks the registry, and signMove before it asks the wallet", async () => {
+    const asked: string[] = [];
+    const tooDeep = { ...deep(MAX_PROOF_DEPTH + 1), item };
+    const refused = { code: "INVALID_INPUT", message: expect.stringMatching(/33 nodes.*32/) };
+    await expect(previewCuratedItem(registry(asked), instance, tooDeep)).rejects.toMatchObject(refused);
+    const clients: StreamClients = { public: registry(asked), wallet: chainOnlyWallet(instance.chainId, asked) };
+    await expect(signMove(clients, instance, tooDeep)).rejects.toMatchObject(refused);
+    expect(asked).toEqual([]);
+  });
+
+  it("previewCuratedItem takes a proof of 32 nodes to the registry", async () => {
+    const asked: string[] = [];
+    await expect(previewCuratedItem(registry(asked), instance, { ...deep(MAX_PROOF_DEPTH), item })).rejects.toMatchObject({ contractError: "InvalidLeadArtist" });
+    expect(asked).toEqual(["preview"]);
   });
 });
