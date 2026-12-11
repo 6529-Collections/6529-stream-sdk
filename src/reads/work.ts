@@ -1,21 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
-import { BaseError, ContractFunctionZeroDataError, TransactionNotFoundError, getAbiItem, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
-import { getTransaction, readContract } from "viem/actions";
+import { BaseError, ContractFunctionZeroDataError, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
+import { readContract } from "viem/actions";
 
 import { DENOMINATOR, OUTCOME, ZERO_HASH } from "../constants.js";
-import { decodeStartCalldata } from "../encoding.js";
-import { HistoryUnavailableError, StreamSdkError } from "../errors.js";
+import { StreamSdkError } from "../errors.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
-import { contentStoreAbi } from "../generated/abis/ContentStore.js";
 import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
 import { stream6529Abi } from "../generated/abis/Stream6529.js";
 import { streamWorkFacts6529Abi } from "../generated/abis/StreamWorkFacts6529.js";
-import { workDeliveryAbi } from "../generated/abis/WorkDelivery.js";
-import { itemHash, licenseKey, mediaHash } from "../hashing/items.js";
+import { licenseKey } from "../hashing/items.js";
 import { vaultAddress } from "../hashing/vault.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import type { ArtistIdentity, MediaFile, PackageItem, Payee } from "../types.js";
-import { chainTime, orOnRevert, scanEvents, type LogScanOptions } from "./chain.js";
+import { chainTime, orOnRevert, type LogScanOptions } from "./chain.js";
+import { readAt } from "./pinned.js";
+import { describeFile, itemOf, mintOf } from "./workParts.js";
 
 /** Which work: a token ID of the curated `Stream6529`, or of an artist's own contract when `token` is given. */
 export interface WorkRef {
@@ -111,26 +110,30 @@ function tokenOf(instance: StreamInstance, ref: WorkRef): Address {
  * [`Accounts.artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
  * An artist's own contract answers the same functions.
  *
+ * With `options.blockNumber` every read is made at that block, so the facts describe one state
+ * of the chain. Without it each read is answered at the latest block of its own request.
+ *
  * @throws StreamSdkError `NO_SUCH_WORK` if the token was never minted (`workOf` then answers zeros).
  * @throws the read's own error when `ownerOf` fails in any other way than the token's
  * `ERC721NonexistentToken`: only that error says the work was burned.
  */
-export async function readWork(client: Client, instance: StreamInstance, ref: WorkRef): Promise<Work> {
+export async function readWork(client: Client, instance: StreamInstance, ref: WorkRef, options: { readonly blockNumber?: bigint } = {}): Promise<Work> {
   await assertInstanceChain(client, instance);
   const token = tokenOf(instance, ref);
   const onToken = { address: token, abi: stream6529Abi } as const;
-  const holder = readContract(client, { ...onToken, functionName: "ownerOf", args: [ref.tokenId] });
+  const at = options.blockNumber;
+  const holder = readAt(client, at, { ...onToken, functionName: "ownerOf", args: [ref.tokenId] });
   // Its failure is judged below, once `workOf` has said whether the token was ever minted.
   holder.catch(() => undefined);
   const [work, facts] = await Promise.all([
-    readContract(client, { ...onToken, functionName: "workOf", args: [ref.tokenId] }).catch((error: unknown) => {
+    readAt(client, at, { ...onToken, functionName: "workOf", args: [ref.tokenId] }).catch((error: unknown) => {
       // No code at the address, or a contract that does not answer workOf: not a Stream token.
       if (error instanceof BaseError && error.walk((cause) => cause instanceof ContractFunctionZeroDataError)) {
         throw new StreamSdkError("NO_SUCH_WORK", `${token} is not a Stream token contract on this chain.`);
       }
       throw error;
     }),
-    readContract(client, {
+    readAt(client, at, {
       address: instance.addresses.workFacts,
       abi: streamWorkFacts6529Abi,
       functionName: "factsOf",
@@ -144,10 +147,10 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
   // of `ownerOf` leaves the holder unknown, and is thrown.
   const owner = await orOnRevert(holder, null, "ERC721NonexistentToken");
   const [collection, artist] = await Promise.all([
-    readContract(client, { ...onToken, functionName: "collectionOf", args: [BigInt(work.collectionId)] }),
+    readAt(client, at, { ...onToken, functionName: "collectionOf", args: [BigInt(work.collectionId)] }),
     // `Accounts.artist` reverts for an ID it does not know.
     orOnRevert(
-      readContract(client, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "artist", args: [work.artistId] }),
+      readAt(client, at, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "artist", args: [work.artistId] }),
       null
     ),
   ]);
@@ -188,9 +191,6 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
   };
 }
 
-const WORK_MINTED = /*#__PURE__*/ getAbiItem({ abi: stream6529Abi, name: "WorkMinted" });
-const RECORD_OPENED = /*#__PURE__*/ getAbiItem({ abi: streamWorkFacts6529Abi, name: "RecordOpened" });
-
 /** What the mint of a work recorded, from its `WorkMinted` event. */
 export interface WorkMint {
   /** SHA-256 of the primary file: the key a token contract mints once. */
@@ -227,33 +227,7 @@ export async function readWorkMint(
   options: LogScanOptions = {}
 ): Promise<WorkMint | null> {
   await assertInstanceChain(client, instance);
-  const token = tokenOf(instance, ref);
-  const logs = await scanEvents(client, instance, { address: token, event: WORK_MINTED, args: { tokenId: ref.tokenId } }, options);
-  const log = logs[0];
-  if (!log) return null;
-  const facts = log.args.facts;
-  // `workOf` keeps answering for a burned token; `itemHashOf` reverts for one.
-  const [minted, contentToken] = await Promise.all([
-    readContract(client, { address: token, abi: stream6529Abi, functionName: "workOf", args: [ref.tokenId] }).then((work) => work.itemHash),
-    readContract(client, { address: token, abi: stream6529Abi, functionName: "tokenOfContent", args: [facts.contentHash] }),
-  ]);
-  if (minted !== facts.itemHash) {
-    throw new StreamSdkError("MISMATCH", "The WorkMinted event does not carry the item hash the token stores.");
-  }
-  // A burned work's content can be released and minted again, so only a live mapping must agree.
-  if (contentToken !== 0n && contentToken !== ref.tokenId) {
-    throw new StreamSdkError("MISMATCH", "The token contract maps this content hash to another token.");
-  }
-  return {
-    contentHash: facts.contentHash,
-    packageRoot: facts.packageRoot,
-    mediaHash: facts.mediaHash,
-    recordFileId: facts.recordFileId,
-    seller: facts.seller,
-    minter: log.args.minter,
-    blockNumber: log.blockNumber,
-    transactionHash: log.transactionHash,
-  };
+  return mintOf(client, instance, tokenOf(instance, ref), ref.tokenId, {}, options);
 }
 
 /** The item a work was minted from, proven against the hash the token stores. */
@@ -300,41 +274,8 @@ export async function readWorkItem(
   // `workOf` keeps answering for a burned token; `itemHashOf` reverts for one.
   const { itemHash: expected } = await readContract(client, { address: token, abi: stream6529Abi, functionName: "workOf", args: [ref.tokenId] });
   if (expected === ZERO_HASH) return null;
-  const verified = (item: PackageItem, media: readonly MediaFile[] | null): boolean =>
-    itemHash(instance.protocol, item) === expected && (media === null || mediaHash(instance.protocol, media) === item.mediaHash);
-
-  const opened = await scanEvents(
-    client,
-    instance,
-    { address: instance.addresses.workFacts, event: RECORD_OPENED, args: { token, tokenId: ref.tokenId } },
-    options
-  );
-  for (const log of opened) {
-    if (verified(log.args.item, log.args.media)) {
-      return { item: log.args.item, media: log.args.media, packageRoot: null, proof: null, source: "record", transactionHash: log.transactionHash, calledContract: null };
-    }
-  }
-
-  const mint = await readWorkMint(client, instance, ref, options);
-  if (!mint) return null;
-  // The hash comes from a mined event, so a provider that does not know the transaction has pruned it.
-  const transaction = await getTransaction(client, { hash: mint.transactionHash }).catch((error: unknown) => {
-    if (error instanceof TransactionNotFoundError) {
-      throw new HistoryUnavailableError(null, null, { what: `transaction ${mint.transactionHash}`, cause: error });
-    }
-    throw error;
-  });
-  const started = decodeStartCalldata(transaction.input);
-  if (!started || !isAddressEqual(started.token, token) || !verified(started.item, started.media)) return null;
-  return {
-    item: started.item,
-    media: started.media,
-    packageRoot: started.packageRoot,
-    proof: started.proof,
-    source: "startTransaction",
-    transactionHash: mint.transactionHash,
-    calledContract: transaction.to,
-  };
+  // The mint is checked against the same answer the item is proven against.
+  return itemOf(client, instance, token, ref.tokenId, expected, () => mintOf(client, instance, token, ref.tokenId, { itemHash: expected }, options), options);
 }
 
 /** One file of a work, as the content store and the delivery module describe it. */
@@ -377,33 +318,7 @@ export async function readWorkFiles(client: Client, instance: StreamInstance, re
     functionName: "factsOf",
     args: [token, ref.tokenId],
   });
-  const store = { address: instance.addresses.contentStore, abi: contentStoreAbi } as const;
-  return Promise.all(
-    facts.media.map(async (file): Promise<WorkFile> => {
-      const [info, onChain, locators] = await Promise.all([
-        readContract(client, { ...store, functionName: "fileInfo", args: [file.fileId] }),
-        readContract(client, { ...store, functionName: "isComplete", args: [file.fileId] }),
-        readContract(client, {
-          address: instance.addresses.workDelivery,
-          abi: workDeliveryAbi,
-          functionName: "locators",
-          args: [token, ref.tokenId, file.fileId],
-        }),
-      ]);
-      return {
-        fileId: file.fileId,
-        role: file.role,
-        sha256: info.sha256Hash,
-        length: info.length,
-        chunkCount: Number(info.chunkCount),
-        encoding: info.encoding,
-        mimeType: info.mimeType,
-        digestKind: info.digestKind,
-        onChain,
-        locators: locators.map((locator) => ({ kind: locator.kind, uri: locator.uri })),
-      };
-    })
-  );
+  return Promise.all(facts.media.map((file) => describeFile(client, instance, token, ref.tokenId, file)));
 }
 
 /** A royalty amount for a sale price, and who receives it. */

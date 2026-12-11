@@ -20,6 +20,11 @@ export interface VerifiedFile {
   readonly mimeType: string;
   /** SHA-256 of `bytes`, equal to the manifest's. */
   readonly sha256: Hex;
+  /**
+   * The manifest the bytes were checked against, itself proven against `fileId`: the chunk
+   * hashes, the stored length, the encoding, the MIME type and the SHA-256.
+   */
+  readonly manifest: ChainManifest;
   readonly source: FileSource;
   /** The locator the bytes were fetched from, for an off-chain source. */
   readonly locator: string | null;
@@ -195,6 +200,7 @@ export async function fetchFile(client: Client, instance: StreamInstance, fileId
     bytes,
     mimeType: manifest.mimeType,
     sha256: manifest.sha256,
+    manifest,
     source,
     locator,
   });

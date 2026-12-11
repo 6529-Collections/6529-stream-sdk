@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { bytesToHex, zeroAddress, type Address, type Hex, type PublicClient } from "viem";
+import { bytesToHex, getAddress, zeroAddress, type Address, type Hex, type PublicClient } from "viem";
 
 import { accountsAbi } from "../../src/generated/abis/Accounts.js";
 import { contentStoreAbi } from "../../src/generated/abis/ContentStore.js";
@@ -17,6 +17,11 @@ const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
 const text = (value: string): Uint8Array => new TextEncoder().encode(value);
 
 type Answers = Record<string, (...args: any[]) => unknown>;
+
+/** A prepared file as `ContentStore.fileInfo` answers it. */
+export function fileInfoOf(file: PreparedFile) {
+  return { sha256Hash: file.sha256, length: file.length, chunkCount: BigInt(file.chunks.length), encoding: file.encoding, mimeType: file.mimeType, digestKind: 0 };
+}
 
 /** A made-up work on a mock chain, and what the chain was asked while a test read it. */
 export interface MockWork {
@@ -83,7 +88,7 @@ export function mockWork(
   const hashOfItem = itemHash(instance.protocol, item);
   const seller = vaultAddress(instance, item.payees);
   // A royalty receiver nobody has created a vault for: the ledger has no WalletCreated event for it.
-  const royaltyReceiver: Address = `0x${"c7".repeat(20)}`;
+  const royaltyReceiver = getAddress(`0x${"c7".repeat(20)}`);
   const work = {
     itemHash: hashOfItem,
     artistId,
@@ -190,10 +195,7 @@ export function mockWork(
       [a.contentStore]: {
         abi: contentStoreAbi,
         functions: {
-          fileInfo: (fileId: Hex) => {
-            const file = stored(fileId);
-            return { sha256Hash: file.sha256, length: file.length, chunkCount: BigInt(file.chunks.length), encoding: file.encoding, mimeType: file.mimeType, digestKind: 0 };
-          },
+          fileInfo: (fileId: Hex) => fileInfoOf(stored(fileId)),
           isComplete: (fileId: Hex) => stored(fileId) !== undefined,
           chunkHash: (fileId: Hex, index: bigint) => stored(fileId).chunkHashes[Number(index)],
           readChunk: (fileId: Hex, index: bigint) => bytesToHex(stored(fileId).chunks[Number(index)] ?? new Uint8Array()),
