@@ -22,7 +22,8 @@ describe("instances", () => {
     expect(latestInstance).toBe(sepoliaR12);
   });
 
-  it("an older instance was built from code with the same protocol strings and governance table as the newest", () => {
+  // On the newest instance this would compare the instance with itself, so it is skipped there.
+  it.skipIf(instance === latestInstance)("an older instance was built from code with the same protocol strings and governance table as the newest", () => {
     // The library carries one set of ABIs, the newest instance's. An older instance stays only
     // while what the library reads kept its shape: here that is checked for what is generated.
     const shape = (governance: typeof instance.governance) => ({

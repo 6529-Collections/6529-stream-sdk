@@ -235,9 +235,10 @@ describe(`digests against the view functions of ${instance.name}`, () => {
 
 /**
  * The work the checks below read: the instance's sample work, or the token `STREAM_LIVE_TOKEN`
- * names. The checks are derived from the work's own state, so they hold for a work whose file
- * cannot be fetched too (token 1 of r10: registered, never stored, no locator). What the
- * documents say about each sample work itself is checked first.
+ * names. A token id names another work on each instance, so set it together with
+ * `--project <instance name>`. The checks are derived from the work's own state, so they hold
+ * for a work whose file cannot be fetched too (token 1 of r10: registered, never stored, no
+ * locator). What the documents say about each sample work itself is checked first.
  */
 describe(`a real work on ${instance.name}`, () => {
   const tokenId = process.env["STREAM_LIVE_TOKEN"] ? BigInt(process.env["STREAM_LIVE_TOKEN"]) : sampleTokenId;
@@ -265,8 +266,10 @@ describe(`a real work on ${instance.name}`, () => {
     // The sale ends on 11 December 2026 (later if a late bid extends it), and anyone can then
     // settle it. Until that settlement the token records no first sale; after it, a sale to the top bidder.
     if (page.sale.state === "settled") {
+      // The buyer is the top bidder. The buyer can move the token later, so the owner is not compared.
       expect(page.work.firstSale).toBe("sold");
-      expect(page.saleHistory?.settlement).toMatchObject({ buyer: page.work.owner, price: page.sale.bid });
+      expect(page.sale.bidder).not.toBeNull();
+      expect(page.saleHistory?.settlement).toMatchObject({ buyer: page.sale.bidder, price: page.sale.bid });
     } else {
       expect(["active", "ended"]).toContain(page.sale.state);
       expect(page.work).toMatchObject({ firstSale: "none", owner: a.englishAuction });
@@ -286,7 +289,7 @@ describe(`a real work on ${instance.name}`, () => {
     expect(page.files[0]?.bytes?.length).toBe(10229);
     // The 1/1 sold for 0.05 ETH; the edition sale is over: 1 minted, sealed maximum 1, cap 5.
     expect(page.sale.state).toBe("settled");
-    expect(page.saleHistory?.settlement).toMatchObject({ buyer: page.work.owner, price: parseEther("0.05"), sellerProceeds: parseEther("0.0375") });
+    expect(page.saleHistory?.settlement).toMatchObject({ buyer: page.sale.bidder, price: parseEther("0.05"), sellerProceeds: parseEther("0.0375") });
     expect(page.editionSale).toMatchObject({ status: "settled", maxCount: 5, biddingOpen: false, clearing: { count: 1n } });
     expect(page.edition).toMatchObject({ minted: 1, sealedMaximum: 1, cap: 5, supplySealed: true });
     // The artist has taken at least the 1/1 proceeds out of the seller vault.

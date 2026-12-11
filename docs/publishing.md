@@ -52,7 +52,8 @@ Until step 2 is done, the workflow's last step fails and nothing is published.
    changes `package.json` and `package-lock.json`, and date the entry in `CHANGELOG.md`. In the
    same pull request, update each place that says which version is on npm. `README.md` has two,
    the status line and the paragraph above the install from GitHub.
-   `docs/using-from-a-site.md` has one, its second paragraph.
+   `docs/using-from-a-site.md` has one, its second paragraph. The first paragraph of
+   `docs/publishing.md` lists the versions already published. Add the last one if it is missing.
 2. After the merge, open Actions on GitHub, choose "Publish to npm", choose Run workflow on `main`
    and type the version.
 
@@ -90,6 +91,8 @@ fails both until it has what the tests read:
 4. Its sample work in `SAMPLE_TOKEN` in
    [`test/live/instance.test.ts`](../test/live/instance.test.ts), and a check of what the
    documents say about that work.
+5. Its name in [`test/instances.test.ts`](../test/instances.test.ts). The first test there lists
+   every instance and names the newest one, both typed by hand.
 
 Then move what names the newest instance to the new one:
 
