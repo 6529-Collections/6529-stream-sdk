@@ -119,8 +119,8 @@ function claimErrorName(reason: Hex): string | null {
  * batch.
  *
  * A mined batch can have paid only some of its items, so the result is read from the receipt's
- * events, item by item: the ledger's `Released` for an item that was paid, the router's
- * `ClaimFailed` for one that was skipped.
+ * events, item by item. The ledger emits `Released` for an item that was paid, and the router
+ * emits `ClaimFailed` for one that was skipped.
  *
  * Contract:
  * [`ClaimRouter.claim`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/ClaimRouter.sol).

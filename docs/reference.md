@@ -63,11 +63,17 @@ Every hash the contracts compute, computed locally. The unit tests compare each 
 
 - `mediaHash`: Rule: `keccak256(abi.encode(MEDIA_DOMAIN, media))`.
 
+- `licenseKey`: The identifier is always hashed as UTF-8 text. `0xABCD` is hashed as its six characters, as the contract hashes it.
+
 - `packageTree`: The layout is OpenZeppelin's `StandardMerkleTree`, the one `StreamHashing` names: the leaves `keccak256(itemHash)` sorted ascending, and each parent the sorted-pair hash of its two children. The order of the item hashes given does not change the root.
+
+- `isPackageItem`: This is the Merkle arithmetic alone, for a proof of any length. The package registry also refuses a proof of more than `MAX_PROOF_DEPTH` (32) nodes, whatever it leads to. `previewCuratedItem` applies that bound too, and the registry's `isApprovedItem` makes both checks for a root it holds as approved.
 
 - `manifestId`: The ID commits to the chunk hashes, the stored length, the encoding, the MIME type and the SHA-256 of the decoded media. A file fetched from anywhere can therefore be checked against its ID alone.
 
   Rule: `keccak256(abi.encode(chunkHashes, length, encoding, mimeType, sha256Hash))`.
+
+- `prepareFile`: A file the store cannot register is refused before anything is hashed: an empty file, a file of more than `MAX_CHUNKS` chunks (100,659,200 bytes), or a MIME type outside the store's rule.
 
 - `saleId`: On the English auction `token` is the 1/1 contract. On an edition auction `token` is the editions contract and `tokenId` the edition ID, which equals its master's token ID.
 
@@ -184,7 +190,7 @@ From a draft to the item that is hashed, approved and signed.
 
   `independent: true` checks an item for an artist's own contract, where a payee named by address need not be a party.
 
-- `buildItem`: Payees are put in the order the contracts accept, and the item is checked with `itemProblems`: the first broken rule is thrown as a `FlowError` whose message names it.
+- `buildItem`: Payees are put in the order the contracts accept, and the item is checked with `itemProblems`: the first broken rule is thrown as a `FlowError` whose message names it. A media list of more than `MAX_MEDIA_FILES` (32) files, the primary one included, is refused the same way: no record can list it.
 
   Not checked here, because it needs the chain: that a payee named by artist ID is the account of one of the parties, and that the files are registered. The registry refuses the item at the start of the sale otherwise.
 
@@ -223,7 +229,13 @@ What the chain says about a work.
     recorded, and the royalty vault (`readRoyaltyVault`);
   - the 1/1 sale and its history, the edition sale and the edition.
 
-  A file that cannot be fetched or does not verify does not fail the call: it comes back with `check.status === "unavailable"` and no bytes, so the page can say so. `checks` says what was verified, what failed and what was not checked; `sources` names the contract and function behind each part. Not included: the works of the same artist or collection (`readWorks`), statements about the work (`readStatements`), and artist names (the chain holds profile IDs, not names).
+  A file that cannot be described, cannot be fetched or does not verify does not fail the call: it comes back with `check.status === "unavailable"` and no bytes, so the page can say so. A royalty vault that cannot be read comes back null, with the reason in `royaltyVaultError`. `checks` says what was verified, what failed and what was not checked; `sources` names the contract and function behind each part.
+
+  The token is asked for its facts once, at one block (`blockNumber`), together with its record and its file list. The item, the mint, the files and the royalty vault are then read for exactly those facts, and each check compares the parts the page returns.
+
+  Not included: the works of the same artist or collection (`readWorks`), statements about the work (`readStatements`), and artist names (the chain holds profile IDs, not names).
+
+- `readWork`: With `options.blockNumber` every read is made at that block, so the facts describe one state of the chain. Without it each read is answered at the latest block of its own request.
 
 - `readWorkMint`: Checked before it is returned: the event's item hash is the token's `itemHashOf`, and the token contract maps the content hash back to this token (`tokenOfContent`).
 
@@ -301,6 +313,8 @@ What a creation flow checks before it signs or sends.
 
   The start itself checks five things the dry run leaves out: that the root is approved, that every party has accepted, the item's proof (checked here), the media files, and whether the content was minted before (`readMintedToken` answers that).
 
+  The proof is checked as the start checks it: it leads to the root, and it has at most `MAX_PROOF_DEPTH` (32) nodes. The registry refuses a longer proof with `ItemNotInPackage` even when its arithmetic is right.
+
 ## Display
 
 Showing a verified file without giving it power over the page.
@@ -319,7 +333,7 @@ The 1/1 auction and the edition auction.
 | --- | --- | --- |
 | [`readSale`](../src/reads/sale.ts) | The state of a work's first sale: the top bid, the end time, what a new bid must pay and what can be done next. | [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`, `refusableAt`, `config`, `paused`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol). |
 | [`readSaleTerms`](../src/reads/sale.ts) | The terms a new sale would run under now: the opening bid and the least raise for ETH, the sale's length and its anti-snipe window, and when an edition sale closes. | [`EnglishAuction.allowlist`, `config`, `RESTART_DELAY`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol) (its `_minimumBid`); [`AssetAllowlist.openingBid`, `incrementFloor`, `isActive`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/AssetAllowlist.sol); `CLOSE_OFFSET` of the two edition auctions. |
-| [`readSaleHistory`](../src/reads/sale.ts) | The bids and the settlement of a work's sale, from the auction's events. A restart keeps the sale ID, so only events since the latest start count. | the `SaleStarted`, `BidPlaced` and `SaleSettled` events of [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol). |
+| [`readSaleHistory`](../src/reads/sale.ts) | The bids and the settlement of a work's sale, from the auction's events. A restart keeps the sale ID, so only events after the latest start count. | the `SaleStarted`, `BidPlaced` and `SaleSettled` events of [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol). |
 | [`readEditionVenue`](../src/reads/editionSale.ts) | The editions contract and the edition auction of a 1/1 contract: the instance's own pair for `Stream6529`, or the artist's listed editions contract and the Independent edition auction. Returns null for an artist's contract with no editions contract listed. | [`IndependentStreamRegistry.listingOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol). |
 | [`readEditionSale`](../src/reads/editionSale.ts) | The edition sale of a master work: status, ladder, bids per step, end times and the result so far. Returns null when the 1/1 contract has no editions contract. A sale nobody opened yet comes back with status `"notOpened"`. | [`UniformEditionAuction.auction`, `endTimes`, `clearing`, `ladder`, `stepTotals`, `abandonable`, `paused`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuctionLens.sol) (the auction forwards its read functions to its lens; call them on the auction's address). |
 | [`readEditionBid`](../src/reads/editionSale.ts) | One edition bid and its outcome. Returns null once the bid was claimed (the contract deletes it) or if it never existed. | [`UniformEditionAuction.bidOf`, `bidOutcome`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuctionLens.sol). |
@@ -328,6 +342,8 @@ The 1/1 auction and the edition auction.
 - `readSaleTerms`: Use it on a page that shows the terms before a sale starts. For a sale that exists, `readSale` gives what its next bid must pay.
 
   The least raise on a sale with a bid is the larger of `incrementShare` of the top bid (rounded up) and `incrementFloor`.
+
+- `readSaleHistory`: "After" is by block and then by log index. An unsold work's settlement and its restart can be in one block, and that settlement belongs to the earlier run.
 
 ## Reads: accounts
 
@@ -380,7 +396,9 @@ Time, deadlines and event scans.
 
 - `isContractRevert`: A raw call that the node reports as "execution reverted" (viem's `ExecutionRevertedError`, which carries no decoded name) counts when no name is asked for.
 
-- `scanEvents`: With `options.logSource` the source answers, and scans only what it asks for; with `options.logClient` the log requests go to that client.
+- `orOnRevert`: With `errorName`, only a revert with that error of the contract answers `fallback`. A revert with another name, or one the node gives no data for, is thrown: it does not say what the named error says.
+
+- `scanEvents`: With `options.logSource` the source answers, and scans only what it asks for; with `options.logClient` the log requests go to that client. The client that is scanned must be on the instance's chain, or the call throws a `WrongChainError`.
 
   The provider must serve logs back to the first block scanned. One that has pruned them (EIP-4444, error 4444) gets a `HistoryUnavailableError` (`HISTORY_UNAVAILABLE`).
 
@@ -436,6 +454,10 @@ Putting files into the content store.
 
   Every work needs its own primary bytes: a token contract mints a content hash once.
 
+  The prepared file is checked against the store's rules before anything is sent, also with `upload: false`. The rules are 1 to `MAX_CHUNKS` (4,096) chunks, a length that fits them, a SHA-256, a MIME type the store takes, and a file ID that is the manifest's. With the upload, every chunk but the last must hold exactly `CHUNK_SIZE` bytes, and `registerManifest` is simulated before the first chunk is written, so a manifest the store refuses costs no chunk.
+
+  `registerManifest` stores one word for each chunk hash, in one transaction. The contract's interface registers a large manifest in pieces with `registerManifestList`, which this library does not call.
+
 ## Actions: a curated work
 
 The curated flow, through the test gate on a test instance.
@@ -466,6 +488,8 @@ The curated flow, through the test gate on a test instance.
   Without `firstBid` it goes through `SaleStarter.start`, which also deploys the payout vaults and opens the work's record in the same transaction. With `firstBid` (wei, at least the opening bid) it is `EnglishAuction.startWithBid`, and the record is opened afterwards with `openRecord`.
 
   If the item is minted already nothing is sent and its token is returned. The check compares item hashes as well as the content (`readMintedToken`).
+
+  The media list is checked first, on both paths, against the rules `StreamWorkFacts6529.open` applies to it. A list has 1 to `MAX_MEDIA_FILES` (32) files and one primary file, which comes first and carries the item's `contentHash`, and it hashes to the item's `mediaHash`. `startWithBid` does not carry the list, so nothing on chain stops the mint of a work whose record `open` then refuses every time.
 
 - `openRecord`: Anyone can send both; each is skipped when done. The item and media must be the ones the work was minted from.
 
@@ -502,6 +526,8 @@ An artist's own contract.
 - `signIndependentConsent`: The item hash and the consent subject are computed here.
 
 - `startIndependentSale`: If the item is minted already nothing is sent. The check compares item hashes as well as the content (`readMintedToken`). The record is opened afterwards with `openRecord`.
+
+  The media list is checked first against the rules the registry applies to it. A list has 1 to `MAX_MEDIA_FILES` (32) files and one primary file, which comes first and carries the item's `contentHash`, and it hashes to the item's `mediaHash`.
 
 ## Actions: the 1/1 sale
 
@@ -567,9 +593,13 @@ Taking proceeds out of vaults, the escrow and the network's vaults, and signing 
 
 - `collectRoyalties`: Royalties from marketplaces are paid to the royalty vault, which splits them between the network and the work's seller vault; this pays out the seller vault's part (and the network's with it). Anyone can call it. The work's payees then take their shares with `releaseFromVault`.
 
-- `claimMany`: Only payees named by a fixed address can be paid this way (a payee named by artist ID must call `releaseFromVault` from its payout address, or sign with `signReleaseAuthorization`). With `continueOnFailure` an item that fails is skipped and reported as zero; without it one failure reverts the batch.
+- `claimMany`: Only payees named by a fixed address can be paid this way (a payee named by artist ID must call `releaseFromVault` from its payout address, or sign with `signReleaseAuthorization`). With `continueOnFailure` an item that fails is skipped; without it one failure reverts the batch.
+
+  A mined batch can have paid only some of its items, so the result is read from the receipt's events, item by item. The ledger emits `Released` for an item that was paid, and the router emits `ClaimFailed` for one that was skipped.
 
 - `signReleaseAuthorization`: Every field of the signed message comes from the caller or is computed here. The vault address is derived locally from the payee list (`vaultAddress`) and never read from an RPC. The caller states the amount, `"all"` included. Only the deadline rests on the chain's clock (`chainDeadline`). The result carries the message, so a page can show the vault, recipient and amount before the wallet is asked.
+
+  The ledger reads the largest `uint256` as "everything releasable", so that number is refused as an exact amount: a page that shows a figure signs that figure, and `"all"` is asked for by name. `releaseAuthorizationTypedData` builds the message from any amount, as the contract hashes it.
 
 - `signReplacementAcceptance`: The network stages the replacement with this proof; it takes effect after its notice period unless a wallet of the account contests it (`cancelIdentityChange`).
 
@@ -587,7 +617,7 @@ Record, license, royalty and powers after the mint.
 | [`signRenounce`](../src/actions/record.ts) | The lead artist signs away powers over a work, for good: `powers` is a mask of `WORK_POWERS`. The result is what `renouncePowers` sends. | message `RenouncePowers` (`renouncePowersTypedData`), checked by [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol). |
 | [`renouncePowers`](../src/actions/record.ts) | Sends a renunciation the lead artist signed (`signRenounce`). Giving up the power to repin the renderer (`WORK_POWERS.RENDERER_REPIN`) needs the artist's signature only, on a finalized work, and anyone can send it. | [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol). |
 | [`addLocator`](../src/actions/record.ts) | Registers a copy of one of a work's files outside the chain: `ar://<43-character transaction ID>` (kind `LOCATOR_KIND.ARWEAVE`) or `ipfs://<CIDv1>` (kind `LOCATOR_KIND.IPFS`). | [`WorkDelivery.addLocator`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/stream/WorkDelivery.sol). |
-| [`attestFileComplete`](../src/actions/record.ts) | Attests that the content store holds every chunk of a file, so the file counts as on chain. Anyone can. | [`ContentStore.attestComplete`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol). |
+| [`attestFileComplete`](../src/actions/record.ts) | Attests that the content store holds every chunk of a file, so the file counts as on chain. Anyone can. | [`ContentStore.attestComplete`, `completeThrough`, `fileInfo`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol). |
 | [`tokenOfRef`](../src/actions/record.ts) | The token contract of a work reference. | none: a local helper |
 
 - `readWorkState`: Every signature over a change to a work names this hash, so the signer can see which state they sign for.
@@ -606,7 +636,11 @@ Record, license, royalty and powers after the mint.
 
 - `addLocator`: A wallet of the work's artist account can add locators until the record is finalized; after that only the platform role. Locators are never removed. `fetchFile` checks whatever a locator serves against the file's hash and skips a wrong copy.
 
-- `attestFileComplete`: A large file is attested over several calls of `chunksPerCall` chunks (default 64); this sends them until the file is attested. Nothing is sent when it already is.
+- `attestFileComplete`: A large file is attested over several calls of `chunksPerCall` chunks (default 64). This sends them until the store's attested prefix, `completeThrough`, is the file's chunk count, and sends nothing when it already is.
+
+  Storing every chunk does not attest a file. `isComplete` answers true for such a file by checking each chunk past the attested prefix, and the store's interface says that for the largest files this check costs more gas than one transaction's gas cap. After the attestation it checks no chunk.
+
+  At most `maxTransactions` (default 80) are sent. When they run out first, `complete` is false and `completeThrough` says how many chunks are attested; call again to go on.
 
 ## Actions: accounts
 
@@ -635,7 +669,11 @@ How every action checks, sends and signs.
 | [`txRequest`](../src/actions/shared.ts) | A contract call as a complete transaction request: the calldata encoded from the ABI, the value, and the contract's record name. | none: a local helper |
 | [`sign`](../src/actions/shared.ts) | Asks the wallet to sign an EIP-712 message as its account. | none: a local helper |
 
+- `send`: The wait follows a transaction that the wallet's user replaced while it was pending. The same call at a higher fee counts as the transaction sent: `hash` is then the mined hash and `submittedHash` the one first answered. Any other replacement, a cancellation included, throws a `TransactionReplacedError` with both hashes, because the call did not run.
+
 - `txRequest`: What `StreamClients.sendTransaction` receives for every send of an action; also for a site that builds a call of its own and wants the same shape.
+
+- `sign`: The wallet is asked for its chain immediately before, and the message is not handed over unless that chain is the one the message's domain names. An action checks the chain when it starts, then reads; the wallet can change network in between.
 
 ## Errors
 

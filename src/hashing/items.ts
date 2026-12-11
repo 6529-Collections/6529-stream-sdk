@@ -34,8 +34,10 @@ export function mediaHash(protocol: StreamProtocol, media: readonly MediaFile[])
 /**
  * A license's canonical key: keccak256 of its SPDX identifier with the ASCII letters A to Z
  * lowercased. Only those 26 bytes change, exactly as the contract does it, so this is not
- * `toLowerCase()`. The identifier is always hashed as UTF-8 text: `0xABCD` is the six
- * characters, never the two bytes they spell in hexadecimal.
+ * `toLowerCase()`.
+ *
+ * The identifier is always hashed as UTF-8 text. `0xABCD` is hashed as its six characters, as
+ * the contract hashes it.
  *
  * Contract: [`StreamHashing.licenseKey`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/StreamHashing.sol).
  */

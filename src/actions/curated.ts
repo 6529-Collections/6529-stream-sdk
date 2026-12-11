@@ -252,10 +252,10 @@ export interface StartedSale {
  * item hashes as well as the content (`readMintedToken`).
  *
  * The media list is checked first, on both paths, against the rules `StreamWorkFacts6529.open`
- * applies to it: 1 to `MAX_MEDIA_FILES` (32) files, one primary file that comes first and
- * carries the item's `contentHash`, and a list that hashes to the item's `mediaHash`.
+ * applies to it. A list has 1 to `MAX_MEDIA_FILES` (32) files and one primary file, which comes
+ * first and carries the item's `contentHash`, and it hashes to the item's `mediaHash`.
  * `startWithBid` does not carry the list, so nothing on chain stops the mint of a work whose
- * record could then never be opened.
+ * record `open` then refuses every time.
  *
  * Contract:
  * [`SaleStarter.start`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/SaleStarter.sol),

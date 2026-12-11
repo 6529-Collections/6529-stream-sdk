@@ -308,7 +308,7 @@ export interface FileAttestation {
  *
  * Storing every chunk does not attest a file. `isComplete` answers true for such a file by
  * checking each chunk past the attested prefix, and the store's interface says that for the
- * largest files this check costs more gas than one transaction may use. After the attestation
+ * largest files this check costs more gas than one transaction's gas cap. After the attestation
  * it checks no chunk.
  *
  * At most `maxTransactions` (default 80) are sent. When they run out first, `complete` is

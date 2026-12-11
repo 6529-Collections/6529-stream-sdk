@@ -288,9 +288,9 @@ export async function signIndependentConsent(
  * If the item is minted already nothing is sent. The check compares item hashes as well as the
  * content (`readMintedToken`). The record is opened afterwards with `openRecord`.
  *
- * The media list is checked first against the rules the registry applies to it: 1 to
- * `MAX_MEDIA_FILES` (32) files, one primary file that comes first and carries the item's
- * `contentHash`, and a list that hashes to the item's `mediaHash`.
+ * The media list is checked first against the rules the registry applies to it. A list has 1
+ * to `MAX_MEDIA_FILES` (32) files and one primary file, which comes first and carries the
+ * item's `contentHash`, and it hashes to the item's `mediaHash`.
  *
  * Contract: [`EnglishAuction.start`,
  * `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol)

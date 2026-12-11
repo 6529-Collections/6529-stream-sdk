@@ -108,7 +108,8 @@ registered and never stored, so `readWorkPage` reports it as `unavailable`, with
 
 `readWorkPage` returns the work's facts, the item it was minted from, its files with their bytes,
 and its record, license, royalty, vaults, sale and edition sale. `checks` says what was checked,
-and `sources` names the contract and function behind each part.
+and `sources` names the contract and function behind each part. The page asks the token for its
+facts once, at one block (`page.blockNumber`), and computes each check from the parts it returns.
 
 The repository also holds four runnable examples:
 
@@ -166,6 +167,11 @@ Every read that scans events takes two options that help with a pruning provider
 const logSource = createLogCache();
 const page = await readWorkPage(client, sepoliaR12, { tokenId: 1n }, { logSource, logClient });
 ```
+
+`readWorkPage` reads the work's facts, its record and its file list at one block: the latest
+block number the provider reports when the call starts. A provider made of several nodes can
+answer that number from one node and a read from another that has not seen the block yet. The
+library repeats such a read up to three more times, a little later each time.
 
 The examples and the live tests use the list in `examples/rpc.ts`, or the URL (or URLs,
 separated by commas) in `SEPOLIA_RPC_URL`.
@@ -388,6 +394,16 @@ The library keeps these rules, and your own signing code must keep them too:
 profile IDs, and names live elsewhere. An edition's sealed maximum is a ceiling on its copies,
 and `minted` is the count.
 
+The parts of one page belong to one answer of the token. `readWorkPage` reads the work's facts,
+its record and its file list at one block and returns that block as `blockNumber`. It then reads
+the item, the mint, the files and the royalty vault for exactly those facts. The sale, the sale
+history, the vaults' balances, the metadata and the edition are each read at the latest block of
+their own request. `readWork` takes the same `blockNumber` as an option.
+
+A file whose description cannot be read, and a royalty vault that cannot be read, do not fail
+the page. The file comes back with its ID and role, null attributes and the error in
+`check.cause`. The vault comes back null, with the error in `royaltyVaultError`.
+
 The same functions read an artist's own (Independent Stream) contract: pass its address as
 `token`.
 
@@ -409,6 +425,9 @@ file ID.
 3. From Arweave or IPFS, the bytes a gateway answers must have the manifest's SHA-256. The
    library skips a gateway that answers anything else.
 
+`fetchFile` also returns the manifest the bytes were checked against (`manifest`). Take a file's
+length and MIME type from it. `readWorkPage` describes a verified file by that manifest.
+
 `fetchRecord` does the same for a work's descriptive record and parses it. At most 8 RPC calls
 run at once for one file, so a large file does not flood a public RPC.
 
@@ -420,6 +439,30 @@ a call whose simulation reverts. It then sends the call and waits for the receip
 transaction is mined and reverts, the action throws a `StreamSdkError` with the code
 `TRANSACTION_REVERTED`. An action whose step is already done sends nothing and says so in its
 result.
+
+A result that carries a transaction (`Sent`) has two hashes. `hash` is the transaction that was
+mined, the one `receipt` belongs to. `submittedHash` is the one the wallet answered when the
+transaction was sent. They differ when the wallet's user raised the fee of the pending
+transaction: the same call was then mined under a new hash, and the action goes on with it. If
+the user cancelled the transaction, or put a different call in its place, the action throws a
+`TransactionReplacedError` (`TRANSACTION_REPLACED`) with both hashes, because the call did not
+run.
+
+`storeFile`, `settleEditionSale` and `attestFileComplete` send several transactions. When one of
+them fails after an earlier one was mined, the action throws an `IncompleteActionError`
+(`ACTION_INCOMPLETE`). It holds the hashes mined so far (`transactions`), the contract function
+that failed (`failedStep`) and the failure itself (`cause`). The mined transactions stand. Call
+the action again and it skips what is done.
+
+Three results need reading before a page reports success:
+
+- `claimMany` with `continueOnFailure` can be mined with some of its items skipped. `amounts`
+  holds what each item paid, and `failed` lists the skipped items with the ledger's reason.
+- `attestFileComplete` answers `complete: true` only when the store's attested prefix
+  (`completeThrough`) is the file's chunk count. It sends `attestComplete` for a file whose
+  chunks are all stored and that nobody attested yet.
+- `openRecord` answers `onChainComplete`. With `completed: null`, true says the record was
+  complete already, and false says a file is not stored in full yet.
 
 | Flow | Functions |
 | --- | --- |
@@ -460,6 +503,16 @@ through consolidation without being its root. `readAccountOf` is the one functio
 `readAccountOf` checks the accounts the caller names. Deploying an artist's own contract from a
 consolidated wallet needs the account's `artistId` passed in.
 
+The actions apply the contracts' size limits before anything is signed or sent. `buildItem`
+refuses a media list of more than 32 files. `startCuratedSale`, `startIndependentSale` and
+`openRecord` refuse a media list that no record can list for the item. Such a list has more than
+32 files, a primary file that is not first, a first file that is not the item's content, or a
+hash other than the item's `mediaHash`. `prepareFile` and `storeFile` refuse a file the content
+store cannot register, and `storeFile` simulates `registerManifest` before it writes the first
+chunk. `previewCuratedItem` refuses a proof of more than 32 nodes. The limits are exported by
+name: the bounds of `Limits.sol`, such as `MAX_MEDIA_FILES` and `MAX_PROOF_DEPTH`, and the
+content store's `CHUNK_SIZE`, `MAX_CHUNKS` and `MAX_MIME_LENGTH`.
+
 A listing is signed for the share the artist was shown. `listIndependentContract` takes the
 network's share the artist agreed to, and signs nothing if the chain now says another.
 
@@ -467,7 +520,9 @@ A payee named by artist ID is paid at its account's payout address, and only tha
 send the release. `readSplit` says for each payee where the money goes and who can send
 (`paidTo`, `canRelease`), and `releaseFromVault` refuses another caller with the reason. From
 another wallet, the payout address signs (`signReleaseAuthorization`) and anyone sends
-(`releaseSigned`).
+(`releaseSigned`). The signer states the amount. The ledger reads the largest `uint256` as
+"everything releasable", so `signReleaseAuthorization` refuses that number as an exact amount:
+pass `"all"` to sign for everything.
 
 The actions send ETH only to the instance's own contracts. The edition actions refuse an
 auction address that is not one of the instance's two.
@@ -494,6 +549,23 @@ waits for the receipt. A call whose simulation reverts never reaches your sender
 signature with `isSignedBy` before you answer with it. `txRequest` builds the same request shape
 for a call of your own.
 
+The action asks the wallet client for its chain once more immediately before it hands a
+transaction or a message to your function, and refuses another chain with `WrongChainError`. It
+cannot see what your sender does with the request: the sender must send exactly that request, on
+`request.chainId`, and check the chain itself as it sends.
+
+Add `onTransactionSubmitted` to record each transaction as soon as its hash is answered, before
+the action waits for the receipt. A site that keeps the hash there still has it when the wait
+fails or the page closes:
+
+```ts
+const clients: StreamClients = {
+  public: publicClient,
+  wallet: walletClient,
+  onTransactionSubmitted: ({ hash, request }) => myStatusLine.add(hash, request.functionName),
+};
+```
+
 #### Errors
 
 The library throws `StreamSdkError`s, each with a stable `code` (`StreamErrorCode`). A revert of
@@ -516,6 +588,8 @@ wallet expected, before it is used. A contract wallet's signature can only be ch
 A token contract mints a content hash once. After a burn the content mints again only when the
 network has released it, for the artist the release names, and never from the burned item.
 `readContentState` reads that rule. `readMintedToken` only says whether this item is minted now.
+Both read a burn only from the token's own `ERC721NonexistentToken` error, and `readWork` reads
+`owner: null` the same way. Any other failure of that read is thrown as it is.
 
 ### 6. The network
 

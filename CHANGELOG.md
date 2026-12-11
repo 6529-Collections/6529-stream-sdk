@@ -3,6 +3,78 @@
 All notable changes to this library. It is pre-audit and for test networks only; until a 1.0
 release, any version may change the API.
 
+## Unreleased
+
+Corrections to version 0.3.0. No address, ABI or protocol string changed. The entries that
+start with "Result type" name what a site that uses 0.3.0 will notice in types and results.
+
+- `licenseKey` hashes the identifier as text also when it reads as a hex number. For an
+  identifier such as `0xABCD` it answered another key than the contracts compute. Every other
+  identifier keeps its key.
+- The size limits of the contracts are exported: the nine bounds of `Limits.sol`
+  (`MAX_PARTIES`, `MAX_MEDIA_FILES`, `MAX_LICENSE_ID_BYTES`, `MAX_LOCATORS_PER_FILE`,
+  `MAX_URI_BYTES`, `MAX_RECORD_BYTES`, `MAX_ARTISTS`, `MAX_PREVIEW_BYTES`, `MAX_PROOF_DEPTH`)
+  and the content store's `MAX_CHUNKS` and `MAX_MIME_LENGTH`.
+- `buildItem` refuses a media list of more than 32 files. `startCuratedSale`,
+  `startIndependentSale` and `openRecord` refuse, before anything is signed or sent, a media
+  list that no record can list for the item.
+- `prepareFile` refuses a file of more than 100,659,200 bytes. `storeFile` checks the prepared
+  file against the content store's rules, checks the chain first, and simulates
+  `registerManifest` before it writes the first chunk.
+- `attestFileComplete` sends `attestComplete` for a file whose chunks are all stored and that
+  nobody attested yet. Before, it sent nothing for such a file and answered `complete: true`.
+  It refuses a `chunksPerCall` or `maxTransactions` that is not a whole number in range.
+- `previewCuratedItem` refuses a proof of more than 32 nodes, as the package registry does when
+  the sale starts. `signMove` and `acceptPackage` use that preview.
+- An action follows a transaction that the wallet's user replaced while it was pending. The same
+  call at a higher fee counts as the transaction sent. A cancellation or a different call throws
+  the new `TransactionReplacedError` (`TRANSACTION_REPLACED`).
+- An action asks the wallet client for its chain again immediately before every signature, and
+  immediately before it hands a transaction to a site's own `sendTransaction`.
+- `storeFile`, `settleEditionSale` and `attestFileComplete` throw the new
+  `IncompleteActionError` (`ACTION_INCOMPLETE`) when a step fails after an earlier transaction
+  was mined. It holds the mined hashes, the step that failed and the failure as `cause`.
+  `describeError` and `revertName` read the contract's error from `cause`, and
+  `isContractRevert` is false for the error itself.
+- `StreamClients` takes `onTransactionSubmitted`, which is told of every transaction's hash
+  before the action waits for the receipt.
+- `scanEvents` checks the chain of the client it scans, also without a `logClient`.
+  `settleEditionSale` checks both clients before its first read, so it needs a wallet on the
+  instance's chain also for a sale that is settled already.
+- `readSaleHistory` orders a sale's events by block and log index. Bids and a settlement that
+  share a block with the latest start, and come before it, are no longer listed under it.
+- `signReleaseAuthorization` refuses the largest `uint256` as an exact amount, because the
+  ledger reads it as everything releasable. Pass `"all"` for that.
+- `readMintedToken`, `readContentState` and `readWork` read a burn only from the token's
+  `ERC721NonexistentToken` error. Any other failure of that read is now thrown. Before, it was
+  read as a burn.
+- `readWorkPage` asks the token for the work's facts once, at one block, and reads the item, the
+  mint, the files and the royalty vault for exactly those facts. Each check is computed from the
+  parts returned, and a verified file is described by the manifest its bytes were checked
+  against.
+- `readWork` takes an optional fourth argument, `{ blockNumber }`.
+- `orOnRevert` takes an optional third argument, the name of the one contract error that
+  answers the fallback.
+- `chunkData` and `assertDecoded` are exported from the package. The reference listed them, and
+  only their own modules exported them.
+- The development dependencies that `npm audit fix` updates in place are updated in the
+  lockfile: cross-spawn, minimatch, ws and viem. The package has no runtime dependency.
+- Result type: `Sent` gains the required `submittedHash`, and `Sent.hash` is the hash of the
+  transaction that was mined. A site that builds a `Sent` of its own must add the field.
+- Result type: `attestFileComplete` returns `FileAttestation`, which adds `completeThrough` and
+  `chunkCount` to `complete` and `transactions`.
+- Result type: `claimMany` returns `amounts`, what each item paid, and `failed`, the items the
+  router skipped with the ledger's reason (`FailedClaim`). It throws `MISSING_EVENT` when the
+  receipt has neither event for an item.
+- Result type: `openRecord` returns `onChainComplete`. With `completed: null` it tells a record
+  that was complete already from one whose files are not all stored yet.
+- Result type: `fetchFile` and `fetchWorkFile` return `manifest`, the manifest the bytes were
+  checked against.
+- Result type: `WorkPage` gains `blockNumber` and `royaltyVaultError`. On `WorkPageFile`, the
+  attributes `sha256`, `length`, `chunkCount`, `encoding`, `mimeType`, `digestKind`, `onChain`
+  and `locators` can be null, and an `unavailable` check can carry `cause`. A file whose
+  description cannot be read no longer fails the page.
+
 ## 0.3.0 (10 December 2026)
 
 For Sepolia r12, the instance deployed on 10 December 2026 from the contracts at `75eb6977`.
