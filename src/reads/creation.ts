@@ -42,8 +42,8 @@ export function gateOf(instance: StreamInstance): Address {
  * Both answers come from simulating the real calls, so they hold for the block read.
  *
  * Contract: [`SepoliaOpenGate.createCollection`,
- * `attestationOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/script/sepolia/SepoliaOpenGate.sol),
- * [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
+ * `attestationOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/script/sepolia/SepoliaOpenGate.sol),
+ * [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol).
  * A test convenience: with the gate open nothing is curated.
  */
 export async function readGate(client: Client, instance: StreamInstance, account: Address): Promise<{ collections: boolean; packages: boolean }> {
@@ -93,7 +93,7 @@ export async function readGate(client: Client, instance: StreamInstance, account
  * when its signer's approvals were stopped).
  *
  * Contract:
- * [`PackageRegistry.packageOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
+ * [`PackageRegistry.packageOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol).
  */
 export async function readPackageStatus(client: Client, instance: StreamInstance, packageRoot: Hex): Promise<"none" | "approved" | "revoked"> {
   await assertInstanceChain(client, instance);
@@ -113,7 +113,7 @@ export async function readPackageStatus(client: Client, instance: StreamInstance
  * null, and the caller decides the new account's fields.
  *
  * Contract: [`Accounts.artistIdOf`,
- * `artist`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/identity/Accounts.sol).
+ * `artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
  */
 export async function readStoredProfile(
   client: Client,
@@ -136,7 +136,7 @@ export async function readStoredProfile(
  * ones share storage words, which costs the least gas.
  *
  * Contract:
- * [`PackageRegistry.isMoveNonceUsed`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
+ * [`PackageRegistry.isMoveNonceUsed`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol).
  *
  * @throws FlowError `NO_MOVE_NONCE` when the first `limit` (default 1,024) are all used.
  */
@@ -174,7 +174,7 @@ export async function readNextMoveNonce(client: Client, instance: StreamInstance
  * (`readContentState` reads that decision beforehand).
  *
  * Contract: [`Stream6529.tokenOfContent`,
- * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol).
+ * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol).
  *
  * @throws FlowError `CONTENT_ALREADY_MINTED` when the content is minted as another item.
  */
@@ -235,11 +235,11 @@ export interface ContentState {
  * artist before anything is signed.
  *
  * Contract: [`Stream6529.tokenOfContent`,
- * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamBase.sol)
+ * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol)
  * (`mint`, `burn`); `releasedTo` and `isBarred` of
- * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol)
+ * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol)
  * for the curated token and of
- * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamRegistry.sol)
+ * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol)
  * for an artist's own contract (their `_checkContent`).
  */
 export async function readContentState(
@@ -305,7 +305,7 @@ export interface ItemPreview {
  * content was minted before (`readMintedToken` answers that).
  *
  * Contract:
- * [`PackageRegistry.preview`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/curation/PackageRegistry.sol).
+ * [`PackageRegistry.preview`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol).
  *
  * @throws FlowError `INVALID_INPUT`, naming the broken rule or the registry's error.
  */
@@ -358,9 +358,9 @@ export interface ListingPlan {
  * share the listing fixes. Show `feeShare` to the artist: the consent they sign names it.
  *
  * Contract:
- * [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamDeployer.sol),
- * [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/independent/IndependentStreamEditions6529.sol),
- * [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/EconomicsResolver.sol).
+ * [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamDeployer.sol),
+ * [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamEditions6529.sol),
+ * [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/EconomicsResolver.sol).
  */
 export async function readListingPlan(client: Client, instance: StreamInstance, token: Address): Promise<ListingPlan> {
   await assertInstanceChain(client, instance);
@@ -390,7 +390,7 @@ export async function readListingPlan(client: Client, instance: StreamInstance, 
  * Whether a file is registered in the content store.
  *
  * Contract:
- * [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol),
+ * [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol),
  * which reverts for an unknown file.
  */
 export async function isFileRegistered(client: Client, instance: StreamInstance, fileId: Hex): Promise<boolean> {

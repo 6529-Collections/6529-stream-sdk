@@ -1,8 +1,8 @@
 # Publishing to npm
 
 The library is on npm as `@6529-collections/stream-sdk`. The "Publish to npm" workflow published
-version 0.1.0 on 2 December 2026, with a provenance statement. A maintainer starts each release by
-hand, and no push, tag or merge publishes. A version number says nothing about maturity: the
+version 0.1.0 on 2 December 2026 and version 0.2.0 on 5 December 2026, each with a provenance
+statement. A maintainer starts each release by hand, and no push, tag or merge publishes. A version number says nothing about maturity: the
 package is pre-audit and for test networks only.
 
 ## What gets published
@@ -52,7 +52,8 @@ Until step 2 is done, the workflow's last step fails and nothing is published.
    changes `package.json` and `package-lock.json`, and date the entry in `CHANGELOG.md`. In the
    same pull request, update each place that says which version is on npm. `README.md` has two,
    the status line and the paragraph above the install from GitHub.
-   `docs/using-from-a-site.md` has one, its second paragraph.
+   `docs/using-from-a-site.md` has one, its second paragraph. The first paragraph of
+   `docs/publishing.md` lists the versions already published. Add the last one if it is missing.
 2. After the merge, open Actions on GitHub, choose "Publish to npm", choose Run workflow on `main`
    and type the version.
 
@@ -71,8 +72,35 @@ For a new deployment of the contracts, add one entry to
 node scripts/instances.mjs --contracts ../6529-stream
 ```
 
-The run writes the instance's file, with its constant (`sepoliaR10` for the entry `sepolia-r10`),
+The run writes the instance's file, with its constant (`sepoliaR12` for the entry `sepolia-r12`),
 and `src/generated/instances.ts`, which exports `instances` (every instance by name) and
-`latestInstance`. For the newest instance it also writes the ABIs. Then publish a new version by the steps of
-[Each release](#each-release). The library carries one set of ABIs, those of its newest instance. An older instance stays
-in the list only while every function the library calls kept its shape.
+`latestInstance`. For the newest instance it also writes the ABIs. The library carries one set of
+ABIs, those of its newest instance. An older instance stays in the list only while every function
+the library calls kept its shape.
+
+`npm test` and `npm run test:live` run once for each instance in the list, so a new instance
+fails both until it has what the tests read:
+
+1. `test/vectors/<name>.json`. `npm run vectors -- --contracts ../6529-stream --name <name>`
+   writes it, as [`vectors/README.md`](../vectors/README.md) describes.
+2. `test/fixtures/<name>-record.json`, a byte copy of the deployment record at the commit the
+   entry names. From the contracts checkout, `git show <commit>:<record>` prints it.
+3. Its row in `KNOWN` in [`test/guards.test.ts`](../test/guards.test.ts): the record's path, the
+   start block and three addresses, typed by hand from the Sepolia page of the contracts
+   repository.
+4. Its sample work in `SAMPLE_TOKEN` in
+   [`test/live/instance.test.ts`](../test/live/instance.test.ts), and a check of what the
+   documents say about that work.
+5. Its name in [`test/instances.test.ts`](../test/instances.test.ts). The first test there lists
+   every instance and names the newest one, both typed by hand.
+
+Then move what names the newest instance to the new one:
+
+- `SAMPLE_TOKEN_ID` in `examples/sample.ts`, the instance in the four examples and in the fork
+  suite (`test/fork/`), and the instance in `scripts/pack-test.sh` and `scripts/size.mjs`.
+- The commit in the source links of the doc comments in `src/` and in `scripts/reference.mjs`.
+  Check that each linked file exists at the new commit, then run `npm run reference`.
+- `README.md`, `docs/using-from-a-site.md` and `vectors/README.md`.
+
+Run `npm run test:fork` by hand, because no workflow runs it. Then publish a new version by the
+steps of [Each release](#each-release).

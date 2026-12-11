@@ -2,14 +2,14 @@
 /**
  * Everything a page about one work shows, from one call, printed as JSON. Read-only.
  *
- *   npm run example:work-page            # token 2 of the curated Stream contract on Sepolia r10
+ *   npm run example:work-page            # token 1 of the curated Stream contract on Sepolia r12
  *   npm run example:work-page -- 5
  *   SEPOLIA_RPC_URL=https://... npm run example:work-page
  */
 import { createPublicClient } from "viem";
 import { sepolia } from "viem/chains";
 
-import { readWorkPage, sepoliaR10 } from "../src/index.js";
+import { readWorkPage, sepoliaR12 } from "../src/index.js";
 import { sepoliaTransport } from "./rpc.js";
 import { SAMPLE_TOKEN_ID } from "./sample.js";
 
@@ -20,7 +20,7 @@ const client = createPublicClient({
 });
 
 async function main(): Promise<void> {
-  const page = await readWorkPage(client, sepoliaR10, { tokenId: process.argv[2] ? BigInt(process.argv[2]) : SAMPLE_TOKEN_ID }, { fetchFiles: "all" });
+  const page = await readWorkPage(client, sepoliaR12, { tokenId: process.argv[2] ? BigInt(process.argv[2]) : SAMPLE_TOKEN_ID }, { fetchFiles: "all" });
   // Bytes are shown by length, and big numbers as text, so the page prints as JSON.
   const printable = (_key: string, value: unknown): unknown => {
     if (typeof value === "bigint") return value.toString();

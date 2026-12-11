@@ -11,8 +11,10 @@ produced. `SdkVectors.t.sol`, in this folder, is the Foundry test that produces 
   deploys the whole test stack through the contracts repository's own integration fixtures and
   prints one value per line, as `SDKVEC <path> <hex|uint|str> <value>`.
 - `../test/vectors/<instance>.json`: the collected output for one instance (today
+  [`sepolia-r12.json`](../test/vectors/sepolia-r12.json) and
   [`sepolia-r10.json`](../test/vectors/sepolia-r10.json)), with the commit of the contracts
-  repository it came from and the SHA-256 of the test that made it.
+  repository it came from and the SHA-256 of the test that made it. `npm test` runs once for
+  each instance, against that instance's file.
 
 ## What counts as a vector
 
@@ -46,11 +48,11 @@ You need [Foundry](https://getfoundry.sh) and a checkout of the contracts reposi
 submodules, at a commit whose `src/` is the instance's source commit.
 
 ```sh
-npm run vectors -- --contracts ../6529-stream --name sepolia-r10
+npm run vectors -- --contracts ../6529-stream --name sepolia-r12
 npm test
 ```
 
-The first command writes `test/vectors/sepolia-r10.json`, and `npm test` then checks the
+The first command writes `test/vectors/sepolia-r12.json`, and `npm test` then checks the
 TypeScript against it. When a check in the first command fails, that command exits with a
 `make-vectors:` error and writes no vectors file. Its checks include these:
 
@@ -76,6 +78,14 @@ After a rename in the contracts or the deployment of a new instance:
 3. `npm run vectors -- --contracts <checkout> --name <instance>` writes the new vectors file.
    Then run `npm test`.
 
-The current file was produced at
+The r12 file was produced at
+[`8aea1532`](https://github.com/6529-Collections/6529-stream/commit/8aea15321d080b431456e74aa4d682dfa1f4ec17).
+Its `src/` is the same as at
+[`75eb6977`](https://github.com/6529-Collections/6529-stream/commit/75eb69772d29c743aee15b0f1cc39ea689613da1),
+the commit the Sepolia r12 instance was deployed from. The r10 file was produced at
 [`c6d49658`](https://github.com/6529-Collections/6529-stream/commit/c6d4965861907841519cf3878c9db7052424a9a0),
 the commit the Sepolia r10 instance was deployed from.
+
+The same `SdkVectors.t.sol` produced both files. They differ in eight values: the address of the
+test's Independent Stream token, and seven hashes, digests and encodings of the Independent
+Stream listing and start.

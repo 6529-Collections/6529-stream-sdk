@@ -3,7 +3,8 @@ import { createPublicClient, custom, parseAbiItem, RpcRequestError } from "viem"
 import { sepolia } from "viem/chains";
 import { describe, expect, it } from "vitest";
 
-import { HistoryUnavailableError, scanEvents, sepoliaR10 } from "../src/index.js";
+import { HistoryUnavailableError, scanEvents } from "../src/index.js";
+import { instance } from "./helpers/instance.js";
 
 const event = parseAbiItem("event Ping(uint256 indexed id)");
 
@@ -49,17 +50,17 @@ function pruning(refusals: number) {
 }
 
 describe("scanEvents on an RPC that has pruned history", () => {
-  const query = { address: sepoliaR10.addresses.stream, event };
+  const query = { address: instance.addresses.stream, event };
 
   it("asks again: another node of the same provider may still have the logs", async () => {
     const node = pruning(3);
-    expect(await scanEvents(node.client, sepoliaR10, query, { fromBlock: 90n })).toEqual([]);
+    expect(await scanEvents(node.client, instance, query, { fromBlock: 90n })).toEqual([]);
     expect(node.asked()).toBe(4);
   }, 15_000);
 
   it("then says so with a typed error that names the range", async () => {
     const node = pruning(10);
-    const error: unknown = await scanEvents(node.client, sepoliaR10, query, { fromBlock: 90n }).catch((caught: unknown) => caught);
+    const error: unknown = await scanEvents(node.client, instance, query, { fromBlock: 90n }).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(HistoryUnavailableError);
     expect(error).toMatchObject({ code: "HISTORY_UNAVAILABLE", fromBlock: 90n, toBlock: 100n });
     expect((error as Error).message).toMatch(/pruned that history/);
@@ -68,23 +69,23 @@ describe("scanEvents on an RPC that has pruned history", () => {
 });
 
 describe("scanEvents on an RPC whose nodes disagree about the head", () => {
-  const query = { address: sepoliaR10.addresses.stream, event };
+  const query = { address: instance.addresses.stream, event };
 
   it("asks again when the range is said to be beyond the head", async () => {
     const node = lagging(2, "block range extends beyond current head block");
-    expect(await scanEvents(node.client, sepoliaR10, query, { fromBlock: 90n })).toEqual([]);
+    expect(await scanEvents(node.client, instance, query, { fromBlock: 90n })).toEqual([]);
     expect(node.asked()).toBe(3);
   });
 
   it("gives up after three more tries, with the node's own error", async () => {
     const node = lagging(10, "block range extends beyond current head block");
-    await expect(scanEvents(node.client, sepoliaR10, query, { fromBlock: 90n })).rejects.toThrow(/beyond current head/);
+    await expect(scanEvents(node.client, instance, query, { fromBlock: 90n })).rejects.toThrow(/beyond current head/);
     expect(node.asked()).toBe(4);
   }, 15_000);
 
   it("does not ask again for any other failure", async () => {
     const node = lagging(10, "query returned more than 10000 results");
-    await expect(scanEvents(node.client, sepoliaR10, query, { fromBlock: 90n })).rejects.toThrow(/more than 10000/);
+    await expect(scanEvents(node.client, instance, query, { fromBlock: 90n })).rejects.toThrow(/more than 10000/);
     expect(node.asked()).toBe(1);
   });
 });

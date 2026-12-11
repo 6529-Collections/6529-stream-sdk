@@ -58,7 +58,6 @@ import {
   replacementAcceptanceTypedData,
   royaltyRateChangeTypedData,
   saleId,
-  sepoliaR10,
   statementAuthorizationTypedData,
   statementSubjectKey,
   vaultAddressOf,
@@ -66,18 +65,16 @@ import {
   workStateHash,
   type SigningDomain,
 } from "../src/index.js";
+import { instance, vectors } from "./helpers/instance.js";
 
 /**
  * Every hash, typed message and byte encoding of the library, checked against values the
- * Solidity code produced (test/vectors/sepolia-r10.json; see vectors/README.md for how the file
- * is made). A signed message is a vector only after the real contract accepted the signature,
- * or its digest came from the contract's own view function.
+ * Solidity code produced (test/vectors/<instance>.json; see vectors/README.md for how a file is
+ * made). A signed message is a vector only after the real contract accepted the signature, or
+ * its digest came from the contract's own view function. The vectors are those of the instance
+ * under test, the one whose contracts produced them: its protocol strings are under test too.
  */
 
-const vectors: any = JSON.parse(readFileSync(new URL("./vectors/sepolia-r10.json", import.meta.url), "utf8"));
-
-/** The instance whose contracts the vectors were produced from: its protocol strings are under test too. */
-const instance = sepoliaR10;
 const protocol = instance.protocol;
 const chainId = Number(vectors.env.chainId);
 type SigningContract = keyof typeof protocol.domainNames;

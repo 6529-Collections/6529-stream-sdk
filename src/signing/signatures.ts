@@ -18,7 +18,7 @@ const LOW_255_BITS = (1n << 255n) - 1n;
  * apply to it. Because two forms of one signature are accepted, never use a signature's bytes
  * as an identifier.
  *
- * Contract: [`SignatureVerifier.isValidECDSA`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/libraries/SignatureVerifier.sol);
+ * Contract: [`SignatureVerifier.isValidECDSA`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/libraries/SignatureVerifier.sol);
  * nothing is read here.
  */
 export function ecdsaSignatureProblem(signature: Hex): string | null {
@@ -48,7 +48,7 @@ export function isEcdsaSignature(signature: Hex): boolean {
  * For checking a signature that was stored or received before it is used: compare the answer
  * with the wallet expected.
  *
- * Contract: the same recovery as [`SignatureVerifier.isValidECDSA`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/libraries/SignatureVerifier.sol);
+ * Contract: the same recovery as [`SignatureVerifier.isValidECDSA`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/libraries/SignatureVerifier.sol);
  * nothing is read here.
  */
 export async function recoverTypedDataSigner(typedData: TypedDataDefinition, signature: Hex): Promise<Address | null> {
@@ -68,7 +68,7 @@ export async function recoverTypedDataSigner(typedData: TypedDataDefinition, sig
  * contracts accept. False for a contract wallet's signature, which only the chain can check
  * (the contracts ask the wallet itself, ERC-1271).
  *
- * Contract: [`SignatureVerifier.isValidECDSA`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/libraries/SignatureVerifier.sol);
+ * Contract: [`SignatureVerifier.isValidECDSA`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/libraries/SignatureVerifier.sol);
  * nothing is read here.
  */
 export async function isSignedBy(typedData: TypedDataDefinition, signature: Hex, signer: Address): Promise<boolean> {

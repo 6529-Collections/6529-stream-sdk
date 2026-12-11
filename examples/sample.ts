@@ -3,10 +3,11 @@
  * The work the examples and the live tests read when none is named: one constant, so that a
  * better sample is a change of one line. (The README's first example names the same token.)
  *
- * Token 2 of the curated Stream contract on Sepolia r10 is "Tidal Lines": an edition master
- * whose art (an SVG of 10,229 bytes) is stored on chain. Its 1/1 sold for 0.05 ETH, of which
- * 0.0375 ETH were the seller's proceeds. Its edition sale is settled: one copy minted, a sealed
- * maximum of one, a cap of five. The artist has taken at least 0.0375 ETH out of the seller
- * vault. The live tests check these facts.
+ * Token 1 of the curated Stream contract on Sepolia r12 is "Harbor Lights": a 1/1 with no
+ * edition, whose art (an SVG of 4,425 bytes) is stored on chain. Its sale runs 24 hours and
+ * took two bids in its first minutes, the higher one 0.0525 ETH. The sale ends on 11 December
+ * 2026 at 19:00:36 UTC, or later if a late bid extends it. Until someone settles it the token
+ * records no first sale, and after that a sale to the top bidder. The live tests check these
+ * facts.
  */
-export const SAMPLE_TOKEN_ID = 2n;
+export const SAMPLE_TOKEN_ID = 1n;

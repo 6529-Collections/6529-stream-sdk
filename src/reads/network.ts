@@ -154,10 +154,10 @@ export async function readRoleGrants(client: Client, instance: StreamInstance, o
  * [`AccessManager`](https://github.com/OpenZeppelin/openzeppelin-contracts/blob/master/contracts/access/manager/AccessManager.sol)
  * `hasRole`, `getTargetFunctionRole`, `getSchedule`, events `OperationScheduled` and
  * `RoleGranted`;
- * [`StreamDirectory6529`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/core/StreamDirectory6529.sol)
+ * [`StreamDirectory6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamDirectory6529.sol)
  * and the token contracts' `moduleOf`, `pendingModule`, `moduleDelay`;
  * [`EconomicsResolver.economics`,
- * `museum`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/EconomicsResolver.sol).
+ * `museum`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/EconomicsResolver.sol).
  */
 export async function readNetwork(
   client: Client,

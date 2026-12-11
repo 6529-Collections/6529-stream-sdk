@@ -73,7 +73,7 @@ export interface Sale {
  *
  * Contract: [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`,
  * `refusableAt`, `config`,
- * `paused`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * `paused`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
  */
 export async function readSale(client: Client, instance: StreamInstance, ref: WorkRef): Promise<Sale> {
   await assertInstanceChain(client, instance);
@@ -184,9 +184,9 @@ export interface SaleTerms {
  * (rounded up) and `incrementFloor`.
  *
  * Contract: [`EnglishAuction.allowlist`, `config`,
- * `RESTART_DELAY`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol)
+ * `RESTART_DELAY`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol)
  * (its `_minimumBid`); [`AssetAllowlist.openingBid`, `incrementFloor`,
- * `isActive`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/AssetAllowlist.sol);
+ * `isActive`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/AssetAllowlist.sol);
  * `CLOSE_OFFSET` of the two edition auctions.
  */
 export async function readSaleTerms(client: Client, instance: StreamInstance): Promise<SaleTerms> {
@@ -257,7 +257,7 @@ export interface SaleHistory {
  * the sale ID, so only events since the latest start count.
  *
  * Contract: the `SaleStarted`, `BidPlaced` and `SaleSettled` events of
- * [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
  */
 export async function readSaleHistory(
   client: Client,

@@ -5,8 +5,8 @@ shows it, verifies it and uses the contracts. It is built on [viem](https://viem
 React, Next.js or website code.
 
 > **Status:** the library and the contracts it targets are pre-audit and run on the Sepolia test
-> network only, and the library refuses a chain that is not a test network. npm has version 0.1.0;
-> `main` is 0.2.0, which is not published.
+> network only, and the library refuses a chain that is not a test network. On 10 December 2026
+> npm had version 0.2.0. `main` is 0.3.0, which adds the Sepolia r12 instance.
 
 ## What the library is for
 
@@ -32,9 +32,15 @@ The package is prebuilt ES modules with type declarations, and it has no install
 a peer dependency (`^2.21.0`). CI type-checks the built package with viem 2.21.0, viem 2.52.2 and
 the latest viem.
 
-[`CHANGELOG.md`](CHANGELOG.md) lists what `main` adds under 0.2.0,
-such as `defineInstance`, `logSource` and `readSaleTerms`. To use those before 0.2.0 is published,
-install from GitHub, which builds the library during the install:
+The example below reads Sepolia r12, the instance that version 0.3.0 adds
+([`CHANGELOG.md`](CHANGELOG.md)). Print the version npm installed:
+
+```sh
+npm ls @6529-collections/stream-sdk
+```
+
+If it prints 0.2.0, npm does not have 0.3.0 yet, and the example stops with an error that names
+`sepoliaR12`. Install from GitHub instead, which builds the library during the install:
 
 ```sh
 npm install github:6529-Collections/6529-stream-sdk viem
@@ -45,7 +51,7 @@ Save this as `work.mjs` and run `node work.mjs`:
 ```js
 import { createPublicClient, http } from "viem";
 import { sepolia } from "viem/chains";
-import { readWorkPage, sepoliaR10 } from "@6529-collections/stream-sdk";
+import { readWorkPage, sepoliaR12 } from "@6529-collections/stream-sdk";
 
 // Name an RPC you trust (see "What verified means") that keeps the chain's old logs (see
 // "The RPC provider you need"), and let viem batch the reads.
@@ -55,7 +61,7 @@ const client = createPublicClient({
   batch: { multicall: true },
 });
 
-const page = await readWorkPage(client, sepoliaR10, { tokenId: 2n }); // the sample work: examples/sample.ts
+const page = await readWorkPage(client, sepoliaR12, { tokenId: 1n }); // the sample work: examples/sample.ts
 
 console.log(page.record.parsed?.name, "by artist", page.work.artistId);
 console.log("first sale:", page.work.firstSale, "| checks:", page.checks);
@@ -63,29 +69,37 @@ const art = page.files[0];
 console.log(art.mimeType, art.check.status, art.bytes ? `${art.bytes.length} bytes, show as ${art.display.kind}` : "no bytes: do not show it as verified");
 ```
 
-On 5 December 2026 the script printed this, with version 0.1.0 from npm and with `main`:
+At 23:40 UTC on 10 December 2026 the script printed this, with version 0.3.0:
 
 ```text
-Tidal Lines by artist 173421132472993316767774335404345244003382608565n
-first sale: sold | checks: {
+Harbor Lights by artist 97693418840972508038802479160524525996199882267n
+first sale: none | checks: {
   itemMatchesToken: true,
   contentMatchesPrimaryFile: true,
   filesMatchItem: true,
   splitMatchesMint: true,
   filesVerified: true
 }
-image/svg+xml verified 10229 bytes, show as svg
+image/svg+xml verified 4425 bytes, show as svg
 ```
 
-Token 2 is "Tidal Lines", an edition master whose art is an SVG stored on chain. Every check in
-`checks` is true, and the art's 10,229 bytes come from the chain and match the hash the token
-stores. Its 1/1 sold for 0.05 ETH and its edition sale is settled. The page therefore also holds a
-settled sale, an edition (1 copy minted, a sealed maximum of 1, a cap of 5) and a seller vault the
-artist has drawn from.
+Token 1 of r12 is "Harbor Lights", a 1/1 whose art is an SVG stored on chain. Every check in
+`checks` is true, and the art's 4,425 bytes come from the chain and match the hash the token
+stores.
 
-The script's last line also covers a file that cannot be fetched. Token 1's file was registered
-and never stored, so `readWorkPage` reports it as `unavailable`, with `checks.filesVerified`
-false.
+`first sale: none` says that no sale of the work has settled. Its sale takes bids until 19:00:36
+UTC on 11 December 2026, or later if a bid in the last 15 minutes moves the end. When the script
+ran, the top bid was 0.0525 ETH (`page.sale.bid`). After someone settles a sale that has a bid,
+the same line reads `first sale: sold`.
+
+The library also holds the earlier instance, Sepolia r10, as `sepoliaR10`. Its sales are over.
+Token 2 of r10, "Tidal Lines", is an edition master that sold for 0.05 ETH. Its page therefore
+also holds a settled sale, an edition (1 copy minted, a sealed maximum of 1, a cap of 5) and a
+seller vault the artist has drawn from.
+
+The script's last line also covers a file that cannot be fetched. The file of token 1 of r10 was
+registered and never stored, so `readWorkPage` reports it as `unavailable`, with
+`checks.filesVerified` false.
 
 `readWorkPage` returns the work's facts, the item it was minted from, its files with their bytes,
 and its record, license, royalty, vaults, sale and edition sale. `checks` says what was checked,
@@ -145,7 +159,7 @@ Every read that scans events takes two options that help with a pruning provider
 
 ```ts
 const logSource = createLogCache();
-const page = await readWorkPage(client, sepoliaR10, { tokenId: 2n }, { logSource, logClient });
+const page = await readWorkPage(client, sepoliaR12, { tokenId: 1n }, { logSource, logClient });
 ```
 
 The examples and the live tests use the list in `examples/rpc.ts`, or the URL (or URLs,
@@ -200,14 +214,21 @@ in `gateways`.
 nobody types it by hand.
 
 - Addresses, the chain ID, the start block and the network account come from an instance's
-  deployment record and genesis file in the contracts repository. The current instance is
+  deployment record and genesis file in the contracts repository. The newest instance is
+  Sepolia r12
+  ([`deployments/11155111/core-1796927916.json`](https://github.com/6529-Collections/6529-stream/blob/8aea15321d080b431456e74aa4d682dfa1f4ec17/deployments/11155111/core-1796927916.json)),
+  exported as `sepoliaR12` and as `latestInstance`. The instance before it in the library is
   Sepolia r10
   ([`deployments/11155111/core-1795871904.json`](https://github.com/6529-Collections/6529-stream/blob/08089e00222586057d4a16b9aaa3e197f0e8fd87/deployments/11155111/core-1795871904.json)),
   exported as `sepoliaR10`.
-- The ABIs are those of the commit the instance was deployed from (the record's
-  `sourceCommit`). The generator checks each against the SHA-256 in that commit's
+- The library has one set of ABIs: those of the commit its newest instance was deployed from
+  (the record's `sourceCommit`). The generator checks each against the SHA-256 in that commit's
   `abi/manifest.json`, and checks the two merged edition-auction ABIs entry by entry against
   the two manifest files they are merged from.
+- r10 was deployed from an earlier commit. Between the two commits the ABIs the library carries
+  gained two errors, `NotRecordsModule` on `WorkRules` and `IndependentStreamModuleMissing` on
+  `StreamTerms`. No function or event of them changed, so the library calls r10 with r12's
+  ABIs. The live tests read both instances.
 - The protocol's own strings (`instance.protocol`) are each signing contract's EIP-712 domain
   name and version, the labels that start each hash, and the module slots. The generator reads
   them out of the Solidity source at `sourceCommit`, found by identifier, so they belong to an
@@ -230,8 +251,8 @@ library and the generator both refuse an instance that is not on a test network.
 The library asks a client without an account once. If you build such a client on a wallet's
 provider, give it an account or make a new client when the wallet switches.
 
-r10 has a test-only **open gate** (`sepoliaR10.openGate`, the `SepoliaOpenGate` contract). With
-the gate open nothing is curated: every package anyone submits is approved. The gate lets anyone
+r12 and r10 each have a test-only **open gate** (`sepoliaR12.openGate`, the `SepoliaOpenGate`
+contract). With the gate open nothing is curated: every package anyone submits is approved. The gate lets anyone
 try the curated flow on Sepolia. It is not part of the protocol, and the functions that use it
 say so in their names (`createCollectionThroughGate`, `registerPackageThroughGate`).
 
@@ -248,13 +269,14 @@ files, and `instances: src/generated/instances.ts matches`. It exits 1 when some
 
 A new instance is one entry in [`scripts/instances.mjs`](scripts/instances.mjs): its name,
 record, flows file and commit. The script also generates its constant, the list `instances` (by
-name) and `latestInstance`.
+name) and `latestInstance`. [`docs/publishing.md`](docs/publishing.md#a-new-instance) lists what
+the tests of a new instance need.
 
 Another deployment of the same code, such as a local chain or a fresh test deployment from the
-same commit, needs no generation. `instanceFromRecord(sepoliaR10, record, { name, network })`
+same commit, needs no generation. `instanceFromRecord(sepoliaR12, record, { name, network })`
 takes every address from the deployment record.
 
-`defineInstance(sepoliaR10, { name, chainId, startBlock, network, addresses, protocol })` is
+`defineInstance(sepoliaR12, { name, chainId, startBlock, network, addresses, protocol })` is
 for a deployment of other code that you still want to read, such as an older test instance. You
 give its addresses and the names its contracts were compiled with (`protocol`, only the parts
 that differ). The ABIs stay this release's, so a call that deployment lacks fails. The hashes and
@@ -310,12 +332,13 @@ against `@openzeppelin/merkle-tree`.
 contracts repository on the fully deployed test stack. It prints every hash, digest and encoding
 the Solidity code produces. A signed message becomes a vector only after the real contract
 accepted the signature, or its digest came from the contract's own view function. The result is
-[`test/vectors/sepolia-r10.json`](test/vectors/sepolia-r10.json), which records the commit it
+one file for each instance, [`test/vectors/sepolia-r12.json`](test/vectors/sepolia-r12.json) and
+[`test/vectors/sepolia-r10.json`](test/vectors/sepolia-r10.json). Each records the commit it
 came from.
 
 [`test/solidity-vectors.test.ts`](test/solidity-vectors.test.ts) checks the TypeScript against
-every value. Digests must be equal, and signatures made with the vectors' test keys must be
-equal byte for byte. `npm run vectors` produces the file again, as
+every value of each file. Digests must be equal, and signatures made with the vectors' test keys
+must be equal byte for byte. `npm run vectors` produces the file again, as
 [`vectors/README.md`](vectors/README.md) describes. CI does not run Foundry, so it trusts the
 committed file. The live suite, which runs daily, compares the same digests with the deployed
 contracts.
@@ -512,9 +535,9 @@ event names (`readRoleGrants`). It asks the chain about each with `hasRole`.
 
 | Command | What it checks | Needs |
 | --- | --- | --- |
-| `npm test` | Every hash, signature and encoding against the Solidity vectors, file verification, the guards and the item rules | nothing |
-| `npm run test:live` | Each digest against the view functions of the deployed r10 contracts, and a real work with its page, vaults, metadata and governance | a Sepolia RPC |
-| `npm run test:fork` | Every action on a local fork of r10 with throwaway keys, and the wallet example run as a user would run it | `anvil` and a Sepolia RPC |
+| `npm test` | Every hash, signature and encoding against the Solidity vectors, file verification, the guards and the item rules, once for each instance | nothing |
+| `npm run test:live` | For r12 and for r10: each digest against the view functions of the deployed contracts, and a real work with its page, vaults, metadata and governance | a Sepolia RPC |
+| `npm run test:fork` | Every action on a local fork of r12 with throwaway keys, and the wallet example run as a user would run it | `anvil` and a Sepolia RPC |
 
 The fork suite makes the network's own calls (pause, royalty change, relicense, rescue) by
 impersonating the role holders the governance table names. Where a role has a wait, the suite
@@ -536,10 +559,12 @@ it by hand.
 ## What is not here yet
 
 - The wallet example is a command-line script. The repository has no app.
-- The library supports test networks only, and this release has one generated instance, Sepolia
-  r10, with r10's ABIs. r10 renamed the signing domains and hash labels, so this release leaves
-  out the earlier r9 instance. The git history holds it, at the commit before r10 was added, and
-  `defineInstance` reads such a deployment with the names you give.
+- The library supports test networks only. This release has two generated instances, Sepolia
+  r12 and Sepolia r10, and r12's ABIs. It has no instance for Sepolia r11, which was deployed
+  between the two, or for r9 and earlier. r10 renamed the signing domains and hash labels. The
+  git history holds the r9 instance, at the commit before r10 was added, and `defineInstance`
+  reads such a deployment with the names you give.
+- The fork suite runs on r12 only. This release ran no action on a fork of r10.
 - The curated flow goes through the test gate. On an instance without one, a curation signer
   signs the approval. `packageApprovalTypedData` is here, and the signer's tooling is not.
 - The library has no actions for calls only the network or a role holder can make: the
@@ -552,8 +577,8 @@ it by hand.
   check one.
 - The library has no indexer. Without a `logSource`, an event read scans from the instance's
   start block, in windows, on every call.
-- The source links in the doc comments point at one commit of the contracts repository. They
-  change when the library moves to a new instance.
+- The source links in the doc comments point at one commit of the contracts repository, the
+  one r12 was deployed from. They change when the library moves to a new instance.
 
 ## Reporting a problem
 

@@ -60,7 +60,7 @@ function amountOf(sent: Sent, instance: StreamInstance, index: number): bigint {
  * payee named by artist ID the call must come from that account's payout address; a payee
  * named by a fixed address can be paid out by anyone.
  *
- * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol)
+ * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
  * with salt zero, as a work's seller vault is derived. `readSplit` shows what is releasable.
  *
  * @returns the transaction and the amount paid, in the asset's smallest unit.
@@ -80,7 +80,7 @@ export async function releaseFromVault(clients: StreamClients, instance: StreamI
  * As `releaseFromVault`, but the payee sends its share to `recipient` instead of its own
  * address. Only the payee itself can: the account's payout address, or the fixed address.
  *
- * Contract: [`SplitLedger.releaseTo`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol).
+ * Contract: [`SplitLedger.releaseTo`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol).
  */
 export async function releaseFromVaultTo(
   clients: StreamClients,
@@ -105,7 +105,7 @@ export async function releaseFromVaultTo(
  * network's with it). Anyone can call it. The work's payees then take their shares with
  * `releaseFromVault`.
  *
- * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/economics/SplitLedger.sol)
+ * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
  * on the royalty vault, whose payees are `Splits.royaltyPayees(sellerVault, feeRecipient, feeShare)`.
  *
  * @returns the transaction and the amount moved to the seller vault, or null when the work

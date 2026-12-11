@@ -6,10 +6,11 @@
  *   node scripts/instances.mjs --contracts ../6529-stream            # write src/generated/
  *   node scripts/instances.mjs --contracts ../6529-stream --check    # compare, write nothing
  *
- * Adding an instance (r11, say) is one entry below: its name, its deployment record, its flows
- * file (if it has a test gate), and the commit of the contracts repository to read them at.
- * Nothing else is edited by hand: the instance's file, the index of instances
+ * Adding an instance is one entry below: its name, its deployment record, its flows file (if
+ * it has a test gate), and the commit of the contracts repository to read them at. Nothing
+ * else under src/generated/ is edited by hand: the instance's file, the index of instances
  * (src/generated/instances.ts) and, for the newest instance, the ABIs are all written here.
+ * docs/publishing.md lists what the tests and the documents of a new instance need.
  *
  * The library has ONE set of ABIs: those of the LAST entry, its newest instance. An older
  * instance stays in the list only while every function the library calls kept its shape.
@@ -26,6 +27,12 @@ export const INSTANCES = [
     record: "deployments/11155111/core-1795871904.json",
     flows: "deployments/11155111/flows/r10.json",
     recordCommit: "08089e00222586057d4a16b9aaa3e197f0e8fd87",
+  },
+  {
+    name: "sepolia-r12",
+    record: "deployments/11155111/core-1796927916.json",
+    flows: "deployments/11155111/flows/r12.json",
+    recordCommit: "8aea15321d080b431456e74aa4d682dfa1f4ec17",
   },
 ];
 

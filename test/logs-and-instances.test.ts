@@ -11,7 +11,6 @@ import {
   newArtistId,
   readWorkItem,
   scanEvents,
-  sepoliaR10,
   signingDomains,
   streamAbiForTests,
   vaultAddress,
@@ -19,9 +18,9 @@ import {
   type LogSource,
   type StreamInstance,
 } from "./helpers/exports.js";
+import { instance } from "./helpers/instance.js";
 import { mockChain } from "./helpers/mockChain.js";
 
-const instance: StreamInstance = sepoliaR10;
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
 const event = parseAbiItem("event Ping(uint256 indexed id)");
 const address = instance.addresses.stream;

@@ -14,7 +14,7 @@ export interface ChainManifest extends Manifest {
  * The file ID a manifest must have. For `digestKind` 0 this is `manifestId`; a file
  * registered with another digest kind appends the kind.
  *
- * Contract: [`ContentStore.registerManifest`, `registerManifestList`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
+ * Contract: [`ContentStore.registerManifest`, `registerManifestList`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
  */
 export function chainManifestId(manifest: ChainManifest): Hex {
   const types = [{ type: "bytes32[]" }, { type: "uint256" }, { type: "uint8" }, { type: "string" }, { type: "bytes32" }] as const;

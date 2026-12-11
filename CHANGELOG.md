@@ -3,7 +3,32 @@
 All notable changes to this library. It is pre-audit and for test networks only; until a 1.0
 release, any version may change the API.
 
-## 0.2.0 (unreleased)
+## 0.3.0 (10 December 2026)
+
+For Sepolia r12, the instance deployed on 10 December 2026 from the contracts at `75eb6977`.
+
+- Sepolia r12 (`sepoliaR12`) is the newest instance and `latestInstance`. Sepolia r10
+  (`sepoliaR10`) stays, and `instances` lists both by name.
+- The ABIs are r12's. Next to r10's they add two errors and change no function or event:
+  `NotRecordsModule` on `WorkRules`, and `IndependentStreamModuleMissing` on `StreamTerms`. The
+  library still calls r10 with them.
+- A site that used `latestInstance`, or the last entry of `instances`, now reads r12: other
+  addresses, a start block of 12,310,651 and none of r10's works. Name `sepoliaR10` to keep
+  reading r10.
+- On r12 a 1/1 sale runs 24 hours, where r10's runs one hour. `readSaleTerms` and `readSale`
+  give the length. On r12 `finalizeRecord` from a wallet outside the artist's account reverts
+  with `NotRecordsModule` when the instance's `WorkRules` is no longer the token's records
+  module.
+- No export was removed or renamed, and no function's arguments or result changed. r12 has
+  r10's protocol strings (signing domains, hash labels, module slots), and r10's governance
+  table at its own addresses: the same network account, roles, holders, governed functions and
+  settings.
+- The examples, the README's first example and the fork suite read r12. The sample work is
+  token 1, "Harbor Lights", a 1/1 whose art is on chain. The unit tests and the live tests run
+  once for each instance, each against its own Solidity vectors and deployment record.
+- The source links in the doc comments and in `docs/reference.md` point at `75eb6977`.
+
+## 0.2.0 (5 December 2026)
 
 Asked for by the first site that switched to the library. Checked against the contracts at
 the same commit as 0.1.0; no protocol value changed.

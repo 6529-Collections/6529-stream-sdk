@@ -18,7 +18,7 @@ import { send, type StreamClients } from "./shared.js";
  *
  * Every work needs its own primary bytes: a token contract mints a content hash once.
  *
- * Contract: [`ContentStore.writeChunk`, `registerManifest`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
+ * Contract: [`ContentStore.writeChunk`, `registerManifest`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
  *
  * @returns the file ID (computed locally by `prepareFile`) and the transactions sent.
  */

@@ -38,7 +38,7 @@ export interface WorkStateRead extends WorkState {
  * they sign for.
  *
  * Contract: [`WorkRules.versionOf`, `workStateHash`, `renouncedPowers`,
- * `finalizeNoticeAt`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol),
+ * `finalizeNoticeAt`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol),
  * `StreamWorkFacts6529.factsOf`, `Stream6529.workOf`, `moduleOf`.
  *
  * @throws StreamSdkError `MISMATCH` if the hash computed here is not the contract's.
@@ -86,7 +86,7 @@ export async function readWorkState(client: Client, instance: StreamInstance, re
  * overwriting a change someone made in between.
  *
  * Contract:
- * [`WorkRules.setRecord`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
+ * [`WorkRules.setRecord`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol).
  */
 export async function setRecord(clients: StreamClients, instance: StreamInstance, args: WorkRef & { readonly recordFileId: Hex }): Promise<Sent> {
   await assertReady(clients, instance);
@@ -107,8 +107,12 @@ export async function setRecord(clients: StreamClients, instance: StreamInstance
  * Its first call only records a notice, and a call from 14 days later
  * (`WorkRules.FINALIZE_NOTICE`) finalizes the record as it then stands.
  *
+ * On `sepolia-r12`, that wallet's call reverts with `NotRecordsModule` when the `WorkRules`
+ * contract of the instance is no longer the token's records module. `sepolia-r10` runs
+ * earlier code, whose `WorkRules` records a notice in that state too.
+ *
  * Contract:
- * [`WorkRules.finalize`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
+ * [`WorkRules.finalize`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol).
  *
  * @returns the transaction, and whether the record is finalized now (false after a notice).
  */
@@ -154,7 +158,7 @@ const CONSENT_LIFETIME = 30 * 86_400;
  * The contracts refuse to move a work out of CC0.
  *
  * Contract: message `Relicense` (`relicenseTypedData`), checked by
- * [`WorkRules.relicense`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
+ * [`WorkRules.relicense`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol).
  */
 export async function signRelicenseConsent(
   clients: StreamClients,
@@ -183,7 +187,7 @@ export async function signRelicenseConsent(
  * consent, and the network then makes the call (`WorkRules.setRoyaltyRate`).
  *
  * Contract: message `RoyaltyRateChange` (`royaltyRateChangeTypedData`), checked by
- * [`WorkRules.setRoyaltyRate`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
+ * [`WorkRules.setRoyaltyRate`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol).
  */
 export async function signRoyaltyRateConsent(
   clients: StreamClients,
@@ -211,7 +215,7 @@ export async function signRoyaltyRateConsent(
  * `WORK_POWERS`. The result is what `renouncePowers` sends.
  *
  * Contract: message `RenouncePowers` (`renouncePowersTypedData`), checked by
- * [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
+ * [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol).
  */
 export async function signRenounce(
   clients: StreamClients,
@@ -242,7 +246,7 @@ export async function signRenounce(
  * Giving up the royalty-rate or relicense power also needs the network to make the call.
  *
  * Contract:
- * [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/records/WorkRules.sol).
+ * [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol).
  */
 export async function renouncePowers(
   clients: StreamClients,
@@ -266,7 +270,7 @@ export async function renouncePowers(
  * locator serves against the file's hash and skips a wrong copy.
  *
  * Contract:
- * [`WorkDelivery.addLocator`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/stream/WorkDelivery.sol).
+ * [`WorkDelivery.addLocator`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/stream/WorkDelivery.sol).
  */
 export async function addLocator(
   clients: StreamClients,
@@ -289,7 +293,7 @@ export async function addLocator(
  * sends them until the file is attested. Nothing is sent when it already is.
  *
  * Contract: [`ContentStore.attestComplete`,
- * `isComplete`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/content/ContentStore.sol).
+ * `isComplete`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
  *
  * @throws from the simulation, with `ContentChunkMissing`, if a chunk was never written.
  */

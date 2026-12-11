@@ -23,12 +23,12 @@ function idOf(instance: StreamInstance, ref: WorkRef): bigint {
  * `claimAuctionCredit`.
  *
  * A bid inside the auction's extension window, the last 900 seconds of a sale on the
- * `sepolia-r10` instance, moves the end.
+ * `sepolia-r12` and `sepolia-r10` instances, moves the end.
  *
  * `recipient` receives the work if the bid wins. Default: the bidder.
  *
  * Contract: [`EnglishAuction.bid`,
- * `minimumBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * `minimumBid`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
  */
 export async function placeBid(
   clients: StreamClients,
@@ -56,7 +56,7 @@ export async function placeBid(
  * Stream work stays in the auction and can be offered again (`restartSale`).
  *
  * Contract:
- * [`EnglishAuction.settle`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * [`EnglishAuction.settle`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
  */
 export async function settleSale(clients: StreamClients, instance: StreamInstance, ref: WorkRef): Promise<Sent> {
   return send(clients, instance, { ...auctionOf(instance), functionName: "settle", args: [idOf(instance, ref)] });
@@ -67,7 +67,7 @@ export async function settleSale(clients: StreamClients, instance: StreamInstanc
  * to `to` (default: the wallet itself).
  *
  * Contract:
- * [`EnglishAuction.claim`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * [`EnglishAuction.claim`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
  *
  * @returns the transaction and the amount withdrawn in wei.
  */
@@ -86,7 +86,7 @@ export async function claimAuctionCredit(clients: StreamClients, instance: Strea
  * the bidder.
  *
  * Contract:
- * [`EnglishAuction.claimDelivery`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * [`EnglishAuction.claimDelivery`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
  */
 export async function claimDelivery(clients: StreamClients, instance: StreamInstance, args: WorkRef & { readonly to?: Address }): Promise<Sent> {
   return send(clients, instance, {
@@ -102,7 +102,7 @@ export async function claimDelivery(clients: StreamClients, instance: StreamInst
  * again: unsold, they go to the museum.
  *
  * Contract:
- * [`EnglishAuction.restart`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * [`EnglishAuction.restart`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
  */
 export async function restartSale(clients: StreamClients, instance: StreamInstance, ref: WorkRef & { readonly token: Address }): Promise<Sent> {
   return send(clients, instance, { ...auctionOf(instance), functionName: "restart", args: [idOf(instance, ref)] });
@@ -114,7 +114,7 @@ export async function restartSale(clients: StreamClients, instance: StreamInstan
  * Accepted from `readSale(...).refusableAt`. Anyone can send it.
  *
  * Contract:
- * [`EnglishAuction.settleOrRefund`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * [`EnglishAuction.settleOrRefund`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
  */
 export async function settleOrRefund(clients: StreamClients, instance: StreamInstance, ref: WorkRef & { readonly token: Address }): Promise<Sent> {
   return send(clients, instance, { ...auctionOf(instance), functionName: "settleOrRefund", args: [idOf(instance, ref)] });
@@ -128,7 +128,7 @@ export async function settleOrRefund(clients: StreamClients, instance: StreamIns
  * the work stays where it is.
  *
  * Contract:
- * [`EnglishAuction.sendRescuedToMuseum`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * [`EnglishAuction.sendRescuedToMuseum`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
  */
 export async function sendRescuedToMuseum(clients: StreamClients, instance: StreamInstance, ref: WorkRef): Promise<Sent> {
   return send(clients, instance, { ...auctionOf(instance), functionName: "sendRescuedToMuseum", args: [idOf(instance, ref)] });
@@ -139,7 +139,7 @@ export async function sendRescuedToMuseum(clients: StreamClients, instance: Stre
  * running sale. The bid is credited, not paid: withdraw it with `claimAuctionCredit`.
  *
  * Contract:
- * [`EnglishAuction.withdrawBid`](https://github.com/6529-Collections/6529-stream/blob/c6d4965861907841519cf3878c9db7052424a9a0/src/sales/EnglishAuction.sol).
+ * [`EnglishAuction.withdrawBid`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
  */
 export async function withdrawBid(clients: StreamClients, instance: StreamInstance, ref: WorkRef): Promise<Sent> {
   return send(clients, instance, { ...auctionOf(instance), functionName: "withdrawBid", args: [idOf(instance, ref)] });

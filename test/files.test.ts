@@ -14,16 +14,14 @@ import {
   fetchRecord,
   prepareFile,
   readManifest,
-  sepoliaR10,
   splitChunks,
   verifyFetched,
   verifyStored,
   type ChainManifest,
-  type StreamInstance,
 } from "./helpers/exports.js";
+import { instance } from "./helpers/instance.js";
 import { mockChain } from "./helpers/mockChain.js";
 
-const instance: StreamInstance = sepoliaR10;
 
 /** A manifest for stored bytes whose decoded form is `decoded`. */
 function manifestOf(stored: Uint8Array, decoded: Uint8Array, encoding: number, mimeType = "image/png"): ChainManifest {

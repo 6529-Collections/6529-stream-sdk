@@ -3,12 +3,15 @@
 
 import type { StreamInstance } from "../instance.js";
 import { sepoliaR10 as sepoliaR10Data } from "./sepoliaR10.js";
+import { sepoliaR12 as sepoliaR12Data } from "./sepoliaR12.js";
 
 /** The `sepolia-r10` instance, generated from `deployments/11155111/core-1795871904.json` of the contracts repository. */
 export const sepoliaR10: StreamInstance = sepoliaR10Data;
+/** The `sepolia-r12` instance, generated from `deployments/11155111/core-1796927916.json` of the contracts repository. */
+export const sepoliaR12: StreamInstance = sepoliaR12Data;
 
 /** Every instance this release knows, by the name the contracts repository gives it. */
-export const instances: Readonly<Record<string, StreamInstance>> = { "sepolia-r10": sepoliaR10 };
+export const instances: Readonly<Record<string, StreamInstance>> = { "sepolia-r10": sepoliaR10, "sepolia-r12": sepoliaR12 };
 
 /** The newest instance: the one whose ABIs this release carries. */
-export const latestInstance: StreamInstance = sepoliaR10;
+export const latestInstance: StreamInstance = sepoliaR12;
