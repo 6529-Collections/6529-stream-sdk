@@ -1,8 +1,8 @@
 # Publishing to npm
 
-The library is on npm as `@6529-collections/stream-sdk`. The "Publish to npm" workflow published
-version 0.1.0 on 2 December 2026 and version 0.2.0 on 5 December 2026, each with a provenance
-statement. A maintainer starts each release by hand, and no push, tag or merge publishes. A version number says nothing about maturity: the
+The library is on npm as `@6529-collections/stream-sdk`. The "Publish to npm" workflow publishes
+each version with a provenance statement. It published the first, 0.1.0, on 2 December 2026.
+A maintainer starts each release by hand, and no push, tag or merge publishes. A version number says nothing about maturity: the
 package is pre-audit and for test networks only.
 
 ## What gets published
@@ -50,17 +50,38 @@ Until step 2 is done, the workflow's last step fails and nothing is published.
 
 1. In a pull request, raise the version with `npm version <new> --no-git-tag-version`, which
    changes `package.json` and `package-lock.json`, and date the entry in `CHANGELOG.md`. In the
-   same pull request, update each place that says which version is on npm. `README.md` has two,
-   the status line and the paragraph above the install from GitHub.
-   `docs/using-from-a-site.md` has one, its second paragraph. The first paragraph of
-   `docs/publishing.md` lists the versions already published. Add the last one if it is missing.
+   same pull request, update the status line of `README.md`, which names the newest version and
+   what it adds. Write it so that it is true both before and after the publish: do not say
+   which version npm has. The package carries `README.md` and `docs/` as they are on `main` when
+   the workflow runs, so a later pull request cannot correct the pages inside a published
+   version.
+
+   Two more places name a version: the paragraph under the `npm ls` command in `README.md`, and
+   the second paragraph of `docs/using-from-a-site.md`. They name the oldest version that can
+   run the examples, which is 0.3.0 because the examples read `sepoliaR12`. Change them only
+   when the examples start to need a newer version.
 2. After the merge, open Actions on GitHub, choose "Publish to npm", choose Run workflow on `main`
    and type the version.
+
+The package of version 0.3.0 was built before step 1 asked for such wording. Its `README.md` and
+`docs/using-from-a-site.md` say that npm had version 0.2.0 on 10 December 2026 and tell the reader
+to install from GitHub. Both statements were out of date once 0.3.0 was published.
 
 The job runs only on `main`. It stops when the version you typed differs from `package.json`, or
 when that version is already on npm. Otherwise it runs the type check, the lint, the unit tests and
 the reference check, builds, runs `scripts/pack-test.sh` and publishes with a provenance statement.
 `npm view @6529-collections/stream-sdk version` then prints the new version.
+
+If the last step fails with `TLOG_CREATE_ENTRY_ERROR`, the public transparency log did not accept
+the provenance statement. First run `npm view @6529-collections/stream-sdk version` to see that
+npm still has the old version. Then read the status code in the error:
+
+- With a status from 500 to 599, the log failed. <https://status.sigstore.dev> shows an outage
+  while it lasts. Run the workflow again without changes when the log is back. On
+  11 December 2026 three runs failed with status 500 during an outage, and the fourth published
+  0.3.0.
+- With any other status, do not run the workflow again until you know the cause. Status 409
+  means the log already holds an equivalent entry, and a second run can fail the same way.
 
 ## A new instance
 
