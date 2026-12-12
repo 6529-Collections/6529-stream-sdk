@@ -83,8 +83,9 @@ export interface ItemProblem {
 const MAX_EDITION_PARAMS_BYTES = 64;
 
 /**
- * The rules of an item that this library checks without the chain, each with its name. They
- * are rules the registry of the item's contract applies when the sale starts: the package
+ * The rules of an item that this library checks without the chain, each with its name.
+ *
+ * They are rules the registry of the item's contract applies when the sale starts: the package
  * registry for the curated contract, the Independent Stream registry for an artist's own.
  *
  * An item that breaks one is approved and accepted all the same. The registry refuses it
@@ -108,9 +109,8 @@ const MAX_EDITION_PARAMS_BYTES = 64;
  *   of that ID (`artistIdAddress`);
  * - the edition terms are not checked: that registry has no rule on them.
  *
- * The rules on party roles, on listing a party once, on the lead artist's own address as a
- * payee and on the seed are applied to such an item too, although that registry does not ask
- * for them.
+ * Four more rules are applied to such an item too: party roles, a party listed once, the lead
+ * artist's own address as a payee, and the seed. That registry does not ask for them.
  *
  * Not checked, because it needs more than the item:
  *

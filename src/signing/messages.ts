@@ -65,7 +65,7 @@ export function signingDomains(instance: StreamInstance) {
  * The proof form of a wallet's signature: the wallet's 20 bytes followed by its signature
  * (`abi.encodePacked(wallet, signature)`).
  *
- * The contracts read this form where any wallet of an account may sign: `PackageAcceptance`,
+ * The contracts read this form where any wallet of an account can sign: `PackageAcceptance`,
  * `MoveToStream`, `Consent`, `IdentityChange`, `Relicense`, `RoyaltyRateChange` and
  * `RenouncePowers`. They read the raw signature where one named address signs:
  * `PackageApproval`, `ArtistRegistration`, `ReplacementAcceptance`, `ReleaseAuthorization` and

@@ -279,8 +279,8 @@ export interface StartedSale {
   readonly sent: Sent | null;
   /**
    * For a curated work that had been started already (`sent` is null): whether its vaults
-   * exist and its record is open, as read now. The start that minted it may have been sent to
-   * the auction itself, which leaves all three to later calls.
+   * exist and its record is open, as read now. A start that was sent to the auction itself
+   * leaves all three to later calls.
    *
    * Null when this call sent the start, and for an Independent Stream work, whose registry
    * creates both vaults at every mint.
