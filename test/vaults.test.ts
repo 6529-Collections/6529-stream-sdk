@@ -88,6 +88,8 @@ function setup(
   const asked: string[] = [];
   const requests: { readonly functionName: string; readonly args: readonly unknown[] }[] = [];
   const queries: { readonly address: Address; readonly event: string; readonly args: unknown }[] = [];
+  /** The address of each `eth_getLogs` request the node was sent. */
+  const scanned: Address[] = [];
   const mined = minedRpc({ to: ledger, logs: (sent) => (sent === RELEASED ? (options.releaseLogs ?? [releasedLog(sellerVault, 0, artist)]) : []) });
   let polls = 0n;
   const releasing = (payees: readonly Payee[]) => {
@@ -143,7 +145,10 @@ function setup(
       rpc: {
         ...mined,
         ...(options.rawLogs ? { eth_blockNumber: () => toHex(instance.startBlock + 16n + polls++) } : {}),
-        eth_getLogs: ([filter]: [{ address: Address }]) => options.rawLogs?.[getAddress(filter.address)] ?? [],
+        eth_getLogs: ([filter]: [{ address: Address }]) => {
+          scanned.push(getAddress(filter.address));
+          return options.rawLogs?.[getAddress(filter.address)] ?? [];
+        },
       },
     }),
     wallet: chainOnlyWallet(instance.chainId),
@@ -158,7 +163,7 @@ function setup(
       return Promise.resolve(RELEASED);
     },
   };
-  return { clients, asked, requests, queries, logSource };
+  return { clients, asked, requests, queries, scanned, logSource };
 }
 
 describe("a vault nobody has created", () => {
@@ -413,6 +418,24 @@ describe("the royalty vaults a work had before the network's share was lowered",
       expect(asked).toEqual(["createWallet", "release"]);
       expect(requests[1]?.args.slice(0, 1)).toEqual([royaltyList]);
       expect(moved).toMatchObject({ amount: WAITING });
+    });
+
+    it("with the current receiver named, scans no history of earlier vaults", async () => {
+      // The node has logs to scan, and the terms module's events are the history of earlier vaults.
+      const { clients, asked, scanned } = setup({ rawLogs: {}, releaseLogs: [releasedLog(royaltyVault, sellerIndex, sellerVault)] });
+      const moved = await collectRoyalties(clients, instance, { tokenId: 1n, vault: royaltyVault });
+      expect(moved).toMatchObject({ amount: WAITING });
+      expect(asked).toEqual(["createWallet", "release"]);
+      expect(scanned.length).toBeGreaterThan(0);
+      expect(scanned).not.toContain(a.streamTerms);
+    });
+
+    it("with an earlier vault named, does not read the payees of the current one", async () => {
+      const { clients, scanned } = setup({ receiver: lowerVault, rawLogs, releaseLogs: [releasedLog(royaltyVault, sellerIndex, sellerVault)] });
+      await collectRoyalties(clients, instance, { tokenId: 1n, vault: royaltyVault });
+      // The current vault's payees come from the ledger's `WalletCreated` events.
+      expect(scanned).toContain(a.streamTerms);
+      expect(scanned).not.toContain(ledger);
     });
   });
 });

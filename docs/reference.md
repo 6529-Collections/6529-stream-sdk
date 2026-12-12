@@ -722,7 +722,7 @@ Taking proceeds out of vaults, the escrow and the network's vaults, and signing 
 
   A royalty vault nobody has created yet is created first, as `releaseFromVault` does. The seller vault needs no creation to be paid: its address holds what is moved on.
 
-  Without `vault` it collects from the work's royalty receiver now. A work whose fee share the network lowered had another royalty vault before, and what that one holds stays there. To collect it, pass that vault's address as `vault` (`readEarlierRoyaltyVaults(...)[i].receiver`).
+  Without `vault` it collects from the work's royalty receiver now. A work whose fee share the network lowered had another royalty vault before, and what that one holds stays there. To collect it, pass that vault's address as `vault` (`readEarlierRoyaltyVaults(...)[i].receiver`). The events of earlier vaults are scanned only for a `vault` that is not the receiver now.
 
 - `claimMany`: Only payees named by a fixed address can be paid this way (a payee named by artist ID must call `releaseFromVault` from its payout address, or sign with `signReleaseAuthorization`). With `continueOnFailure` an item that fails is skipped; without it one failure reverts the batch.
 

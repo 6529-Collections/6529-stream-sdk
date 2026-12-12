@@ -6,8 +6,9 @@ import { CURRENCY_ETH, ZERO_HASH } from "../constants.js";
 import { FlowError } from "../errors.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
 import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
+import { stream6529Abi } from "../generated/abis/Stream6529.js";
 import { vaultAddress } from "../hashing/vault.js";
-import type { StreamInstance } from "../instance.js";
+import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import { readEarlierRoyaltyVaults, readRoyaltyVault, type RoyaltyVault } from "../reads/vault.js";
 import type { Payee } from "../types.js";
 import { releasing } from "./releases.js";
@@ -166,6 +167,7 @@ export async function releaseFromVaultTo(
  * Without `vault` it collects from the work's royalty receiver now. A work whose fee share the
  * network lowered had another royalty vault before, and what that one holds stays there. To
  * collect it, pass that vault's address as `vault` (`readEarlierRoyaltyVaults(...)[i].receiver`).
+ * The events of earlier vaults are scanned only for a `vault` that is not the receiver now.
  *
  * @returns the transaction, the amount moved to the seller vault and `vaultCreated`; or null
  * when the work has no separate royalty vault, its payees cannot be found, or nothing waits
@@ -180,19 +182,23 @@ export async function collectRoyalties(
 ): Promise<VaultReleased | null> {
   const named = args.vault;
   const ref = { ...(args.token ? { token: args.token } : {}), tokenId: args.tokenId };
-  // A named vault is looked for among the earlier ones first: the current one needs no reading then.
-  let vault: Pick<RoyaltyVault, "split" | "sellerShare"> | undefined =
-    named === undefined ? undefined : (await readEarlierRoyaltyVaults(clients.public, instance, ref)).find((entry) => isAddressEqual(entry.receiver, named));
-  if (!vault) {
-    const current = await readRoyaltyVault(clients.public, instance, ref);
-    if (named !== undefined && !isAddressEqual(named, current.receiver)) {
-      throw new FlowError(
-        "INVALID_INPUT",
-        `${named} is not a royalty vault of this work: it is neither the royalty receiver now (${current.receiver}) nor a vault the work had before its fee share was lowered.`
-      );
+  let vault: Pick<RoyaltyVault, "split" | "sellerShare"> | undefined;
+  if (named !== undefined) {
+    // The token names its royalty receiver now in one call. Only another address is looked for
+    // among the earlier vaults, which takes a scan of events. So neither read depends on the other.
+    await assertInstanceChain(clients.public, instance);
+    const { royaltyReceiver } = await readContract(clients.public, { address: args.token ?? instance.addresses.stream, abi: stream6529Abi, functionName: "workOf", args: [args.tokenId] });
+    if (!isAddressEqual(named, royaltyReceiver)) {
+      vault = (await readEarlierRoyaltyVaults(clients.public, instance, ref)).find((entry) => isAddressEqual(entry.receiver, named));
+      if (!vault) {
+        throw new FlowError(
+          "INVALID_INPUT",
+          `${named} is not a royalty vault of this work: it is neither the royalty receiver now (${royaltyReceiver}) nor a vault the work had before its fee share was lowered.`
+        );
+      }
     }
-    vault = current;
   }
+  vault ??= await readRoyaltyVault(clients.public, instance, ref);
   if (!vault.split || !vault.sellerShare) return null;
   if ((args.asset === undefined || isAddressEqual(args.asset, CURRENCY_ETH)) && vault.sellerShare.releasable === 0n) return null;
   const payees = vault.split.payees.map((payee) => payee.listed);
