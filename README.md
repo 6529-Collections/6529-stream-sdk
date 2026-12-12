@@ -440,6 +440,11 @@ Proceeds and royalties are paid to the two addresses all the same and wait there
 releases nothing from an address before its vault is created, and `created` on the answers of
 `readSplit` and `readRoyaltyVault` says whether it is.
 
+A work can be in that state without `firstBid` too. A start request is public once its
+transaction is pending, and anyone can send it to the auction itself. `startCuratedSale` then
+finds the work minted and sends nothing. Its result says in `alreadyStarted` whether the two
+vaults exist and whether the record is open.
+
 `releaseFromVault`, `releaseFromVaultTo`, `releaseSigned` and `collectRoyalties` create the vault
 first, in a transaction of its own, and return that transaction as `vaultCreated`. `createVault`
 creates a vault on its own. `claimMany` creates none: its item of such a vault fails with

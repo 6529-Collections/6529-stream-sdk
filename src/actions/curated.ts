@@ -8,10 +8,12 @@ import { englishAuctionAbi } from "../generated/abis/EnglishAuction.js";
 import { packageRegistryAbi } from "../generated/abis/PackageRegistry.js";
 import { saleStarterAbi } from "../generated/abis/SaleStarter.js";
 import { sepoliaOpenGateAbi } from "../generated/abis/SepoliaOpenGate.js";
+import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
 import { stream6529Abi } from "../generated/abis/Stream6529.js";
 import { streamWorkFacts6529Abi } from "../generated/abis/StreamWorkFacts6529.js";
 import { uniformEditionAuctionAbi } from "../generated/abis/UniformEditionAuction.js";
 import { saleId as saleIdOf } from "../hashing/ids.js";
+import { vaultAddress } from "../hashing/vault.js";
 import { type StreamInstance } from "../instance.js";
 import { assertMediaList } from "../media.js";
 import { readIsWallet } from "../reads/accounts.js";
@@ -247,12 +249,43 @@ export function startedTokenId(sent: Sent, instance: StreamInstance, token: Addr
   return started.args.tokenId;
 }
 
+/**
+ * What the start of a curated work has left for later calls. `SaleStarter.start` creates the
+ * work's vaults and opens its record. A start sent to the auction itself does none of that,
+ * and anyone who has seen a start request can send it there.
+ */
+export interface StartedWorkSetup {
+  /** The work's seller vault: the vault of the item's payees. */
+  readonly sellerVault: Address;
+  /**
+   * Whether the ledger has created the seller vault. The sale's proceeds are paid to its
+   * address all the same, and the first release creates it (`releaseFromVault`,
+   * `createVault`).
+   */
+  readonly sellerVaultCreated: boolean;
+  /** The work's royalty vault: its royalty receiver. Null when royalties go to the seller vault itself. */
+  readonly royaltyVault: Address | null;
+  /** Whether the ledger has created the royalty vault (`collectRoyalties` creates it first). Null when the work has none. */
+  readonly royaltyVaultCreated: boolean | null;
+  /** Whether the work's record is open. `openRecord` opens it. */
+  readonly recordOpened: boolean;
+}
+
 /** A started sale. */
 export interface StartedSale {
   readonly tokenId: bigint;
   readonly saleId: bigint;
   /** The start transaction, or null when the work had been started already. */
   readonly sent: Sent | null;
+  /**
+   * For a curated work that had been started already (`sent` is null): whether its vaults
+   * exist and its record is open, as read now. The start that minted it may have been sent to
+   * the auction itself, which leaves all three to later calls.
+   *
+   * Null when this call sent the start, and for an Independent Stream work, whose registry
+   * creates both vaults at every mint.
+   */
+  readonly alreadyStarted: StartedWorkSetup | null;
 }
 
 /**
@@ -273,7 +306,11 @@ export interface StartedSale {
  * creates one on its own.
  *
  * If the item is minted already nothing is sent and its token is returned. The check compares
- * item hashes as well as the content (`readMintedToken`).
+ * item hashes as well as the content (`readMintedToken`). The result then says, in
+ * `alreadyStarted`, whether the work's vaults exist and its record is open. A start request is
+ * public once its transaction is pending, and anyone can send it to the auction itself. A
+ * rerun after that finds the work minted with no vault and no record, also when this call was
+ * made without `firstBid`.
  *
  * The media list is checked first, on both paths, against the rules `StreamWorkFacts6529.open`
  * applies to it. A list has 1 to `MAX_MEDIA_FILES` (32) files and one primary file, which comes
@@ -284,7 +321,11 @@ export interface StartedSale {
  * Contract:
  * [`SaleStarter.start`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/SaleStarter.sol),
  * [`EnglishAuction.startWithBid`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol);
- * the request is `encodeStreamMintRequest`.
+ * the request is `encodeStreamMintRequest`. For a work started already:
+ * [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol),
+ * [`SplitLedger.isWallet`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
+ * and
+ * [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol).
  */
 export async function startCuratedSale(
   clients: StreamClients,
@@ -304,7 +345,7 @@ export async function startCuratedSale(
   const token = instance.addresses.stream;
   assertMediaList(instance.protocol, args.item, args.media);
   const minted = await readMintedToken(clients.public, instance, token, args.item);
-  if (minted !== null) return { tokenId: minted, saleId: saleIdOf(token, minted), sent: null };
+  if (minted !== null) return { tokenId: minted, saleId: saleIdOf(token, minted), sent: null, alreadyStarted: await startedWorkSetup(clients, instance, token, minted, args.item) };
   const move = args.move ?? (await signMove(clients, instance, args));
   const request = encodeStreamMintRequest({ packageRoot: args.packageRoot, item: args.item, proof: args.proof, move });
   const sent =
@@ -323,7 +364,22 @@ export async function startCuratedSale(
           value: args.firstBid,
         });
   const tokenId = startedTokenId(sent, instance, token);
-  return { tokenId, saleId: saleIdOf(token, tokenId), sent };
+  return { tokenId, saleId: saleIdOf(token, tokenId), sent, alreadyStarted: null };
+}
+
+/** What the start of the minted work `tokenId` has left: its two vaults and its record, as the chain answers now. */
+async function startedWorkSetup(clients: StreamClients, instance: StreamInstance, token: Address, tokenId: bigint, item: PackageItem): Promise<StartedWorkSetup> {
+  const ledger = { address: instance.addresses.splitLedger, abi: splitLedgerAbi } as const;
+  const sellerVault = vaultAddress(instance, item.payees);
+  const [work, facts, sellerVaultCreated] = await Promise.all([
+    readContract(clients.public, { address: token, abi: stream6529Abi, functionName: "workOf", args: [tokenId] }),
+    readContract(clients.public, { address: instance.addresses.workFacts, abi: streamWorkFacts6529Abi, functionName: "factsOf", args: [token, tokenId] }),
+    readContract(clients.public, { ...ledger, functionName: "isWallet", args: [sellerVault] }),
+  ]);
+  // With no network share the royalty receiver is the seller vault itself.
+  const royaltyVault = isAddressEqual(work.royaltyReceiver, sellerVault) ? null : work.royaltyReceiver;
+  const royaltyVaultCreated = royaltyVault === null ? null : await readContract(clients.public, { ...ledger, functionName: "isWallet", args: [royaltyVault] });
+  return { sellerVault, sellerVaultCreated, royaltyVault, royaltyVaultCreated, recordOpened: facts.opened };
 }
 
 /**

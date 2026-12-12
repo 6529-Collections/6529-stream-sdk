@@ -325,7 +325,7 @@ export async function startIndependentSale(
   // The registry reverts for such a list with `InvalidMintRequest`, which names no reason.
   assertMediaList(instance.protocol, args.item, args.media);
   const minted = await readMintedToken(clients.public, instance, args.token, args.item);
-  if (minted !== null) return { tokenId: minted, saleId: saleIdOf(args.token, minted), sent: null };
+  if (minted !== null) return { tokenId: minted, saleId: saleIdOf(args.token, minted), sent: null, alreadyStarted: null };
   const request = encodeIndependentMint({ item: args.item, media: args.media, consents: args.consents ?? [] });
   const auction = { address: instance.addresses.englishAuction, abi: englishAuctionAbi } as const;
   const sent =
@@ -333,7 +333,7 @@ export async function startIndependentSale(
       ? await send(clients, instance, { ...auction, functionName: "start", args: [args.token, request] })
       : await send(clients, instance, { ...auction, functionName: "startWithBid", args: [args.token, request, zeroAddress], value: args.firstBid });
   const tokenId = startedTokenId(sent, instance, args.token);
-  return { tokenId, saleId: saleIdOf(args.token, tokenId), sent };
+  return { tokenId, saleId: saleIdOf(args.token, tokenId), sent, alreadyStarted: null };
 }
 
 /**
