@@ -538,9 +538,10 @@ reason, after every party has signed. `itemProblems` names the broken rule, and
 before anything is signed.
 
 An artist's own contract has rules of its own: the sale is in ETH, an item has up to 64 payees,
-and the first party is the artist the contract is listed for. `itemProblems` checks them with
-`independent: true`. `approveIndependentItem` and `signIndependentConsent` read the contract's
-listing and run that check before anything is signed or sent.
+and the first party is the artist the contract is listed for. `itemProblems` checks the first
+two with `independent: true`. It checks the first party only when it is also given `artistId`,
+the artist ID of the contract's listing. `approveIndependentItem` and `signIndependentConsent`
+read that listing and run the check with its artist ID before anything is signed or sent.
 
 `vaultAddress` and `vaultAddressOf` refuse a payee list the ledger would create no vault for,
 with the ledger's own error name as `contractError`. The ledger never creates a vault at the
