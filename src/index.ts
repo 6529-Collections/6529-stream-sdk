@@ -15,7 +15,7 @@ export * from "./display.js";
 // Hashing, signed messages, encodings
 export * from "./hashing/items.js";
 export * from "./hashing/packages.js";
-export { manifestId, prepareFile, splitChunks, type Manifest, type PreparedFile } from "./hashing/content.js";
+export { chunkData, manifestId, prepareFile, splitChunks, type Manifest, type PreparedFile } from "./hashing/content.js";
 export * from "./hashing/ids.js";
 export * from "./hashing/workState.js";
 export * from "./hashing/vault.js";
@@ -51,7 +51,7 @@ export * from "./reads/accounts.js";
 export * from "./reads/network.js";
 
 // Files
-export { chainManifestId, decodeStored, verifyFetched, verifyStored, type ChainManifest } from "./files/verify.js";
+export { assertDecoded, chainManifestId, decodeStored, verifyFetched, verifyStored, type ChainManifest } from "./files/verify.js";
 export * from "./files/fetch.js";
 
 // Actions

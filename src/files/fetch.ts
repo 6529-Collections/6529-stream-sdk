@@ -2,12 +2,12 @@
 import { hexToBytes, type Client, type Hex } from "viem";
 import { readContract } from "viem/actions";
 
-import { CHUNK_SIZE, FILE_ROLE, LOCATOR_KIND } from "../constants.js";
+import { CHUNK_SIZE, FILE_ROLE, LOCATOR_KIND, MAX_CHUNKS, MAX_RECORD_BYTES } from "../constants.js";
 import { FileVerificationError, StreamSdkError } from "../errors.js";
 import { contentStoreAbi } from "../generated/abis/ContentStore.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import { readWorkFiles, type WorkRef } from "../reads/work.js";
-import { chainManifestId, concatBytes, verifyFetched, verifyStored, type ChainManifest } from "./verify.js";
+import { ManifestContradiction, chainManifestId, concatBytes, verifyFetched, verifyStored, type ChainManifest } from "./verify.js";
 
 /** Where a verified file came from. */
 export type FileSource = "onchain" | "arweave" | "ipfs";
@@ -20,6 +20,11 @@ export interface VerifiedFile {
   readonly mimeType: string;
   /** SHA-256 of `bytes`, equal to the manifest's. */
   readonly sha256: Hex;
+  /**
+   * The manifest the bytes were checked against, itself proven against `fileId`: the chunk
+   * hashes, the stored length, the encoding, the MIME type and the SHA-256.
+   */
+  readonly manifest: ChainManifest;
   readonly source: FileSource;
   /** The locator the bytes were fetched from, for an off-chain source. */
   readonly locator: string | null;
@@ -67,9 +72,6 @@ async function mapLimit<T, R>(items: readonly T[], limit: number, task: (item: T
   return results;
 }
 
-/** `ContentStore.MAX_CHUNKS`: the most chunks one file has. */
-const MAX_CHUNKS = 4_096n;
-
 /** The contracts accept exactly these two shapes: nothing may follow the content address. */
 const ARWEAVE_URI = /^ar:\/\/([A-Za-z0-9_-]{43})$/;
 const IPFS_URI = /^ipfs:\/\/(baf(?:krei|ybei)[a-z2-7]{52})$/;
@@ -91,7 +93,7 @@ export async function readManifest(client: Client, instance: StreamInstance, fil
   const store = { address: instance.addresses.contentStore, abi: contentStoreAbi } as const;
   const info = await readContract(client, { ...store, functionName: "fileInfo", args: [fileId] });
   // Nothing is verified yet, so the chunk count is only an RPC's word: bound the work it can cause.
-  if (info.chunkCount > MAX_CHUNKS || info.length > info.chunkCount * BigInt(CHUNK_SIZE)) {
+  if (info.chunkCount > BigInt(MAX_CHUNKS) || info.length > info.chunkCount * BigInt(CHUNK_SIZE)) {
     throw new StreamSdkError("MISMATCH", `The manifest the RPC answered for ${fileId} is not one the content store can hold.`);
   }
   const chunkHashes = await mapLimit(Array.from({ length: Number(info.chunkCount) }, (_, index) => index), RPC_CONCURRENCY, (index) =>
@@ -184,6 +186,13 @@ function reason(error: unknown): string {
  * what was tried. Bytes that do not match the file ID are never returned. The default
  * gateways are public services: they see the IP address of whoever fetches.
  *
+ * The content store does not recompute the SHA-256 a manifest declares, so a manifest can list
+ * the chunks of one file and declare the SHA-256 of another. When a source shows that, no
+ * bytes are returned and no further source is tried: bytes that match the chunk hashes do not
+ * have the declared SHA-256, so nothing can match the file ID. A gateway's bytes for a file
+ * stored as it is are checked against the chunk hashes as well as the SHA-256. The decoded
+ * media of a packed or base64 file from a gateway is checked against the SHA-256 alone.
+ *
  * Contract: [`ContentStore.readChunk`,
  * `isComplete`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol);
  * locators from
@@ -198,15 +207,23 @@ export async function fetchFile(client: Client, instance: StreamInstance, fileId
     bytes,
     mimeType: manifest.mimeType,
     sha256: manifest.sha256,
+    manifest,
     source,
     locator,
   });
+  // A manifest that contradicts itself ends the fetch: no other source can serve its file.
+  const failed = (from: string, error: unknown): void => {
+    attempts.push(`${from}: ${reason(error)}`);
+    if (error instanceof ManifestContradiction) {
+      throw new FileVerificationError(`The manifest of file ${fileId} contradicts itself, so no bytes can be verified as this file.`, attempts);
+    }
+  };
   for (const source of options.sources ?? (["onchain", "arweave", "ipfs"] as const)) {
     if (source === "onchain") {
       try {
         return done(await fromChain(client, instance, fileId, manifest, maxBytes), "onchain", null);
       } catch (error) {
-        attempts.push(`chain: ${reason(error)}`);
+        failed("chain", error);
       }
       continue;
     }
@@ -215,7 +232,7 @@ export async function fetchFile(client: Client, instance: StreamInstance, fileId
         try {
           return done(await verifyFetched(manifest, await download(url, options, maxBytes), maxBytes), source, locator.uri);
         } catch (error) {
-          attempts.push(`${url}: ${reason(error)}`);
+          failed(url, error);
         }
       }
     }
@@ -259,8 +276,8 @@ export async function fetchWorkFile(
  * [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol).
  */
 export async function fetchRecord(client: Client, instance: StreamInstance, recordFileId: Hex, options: FetchFileOptions = {}): Promise<unknown> {
-  // A record is at most 12,288 bytes (`Limits.MAX_RECORD_BYTES`); a caller's larger limit for media does not apply.
-  const file = await fetchFile(client, instance, recordFileId, { ...options, maxBytes: Math.min(options.maxBytes ?? 12_288, 12_288) });
+  // A record is at most `MAX_RECORD_BYTES`; a caller's larger limit for media does not apply.
+  const file = await fetchFile(client, instance, recordFileId, { ...options, maxBytes: Math.min(options.maxBytes ?? MAX_RECORD_BYTES, MAX_RECORD_BYTES) });
   try {
     return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(file.bytes)) as unknown;
   } catch {

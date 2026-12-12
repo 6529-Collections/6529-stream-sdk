@@ -452,7 +452,7 @@ describe(`a real work on ${instance.name}`, () => {
   it("its primary file is fetched and verified when it can be, and the fetch says why when it cannot", async () => {
     const page = await readWorkPage(client, instance, ref, { fetchFiles: "none", fetchRecord: false });
     const primary = page.files[0];
-    if (primary?.onChain || (primary?.locators.length ?? 0) > 0) {
+    if (primary?.onChain || (primary?.locators?.length ?? 0) > 0) {
       const file = await fetchWorkFile(client, instance, ref);
       expect(file.bytes.length).toBeGreaterThan(0);
     } else {

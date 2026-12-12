@@ -25,7 +25,13 @@ wallet's chain before every signature and transaction and refuses a wrong one wi
 To route every transaction and signature of an action through your own code, give the clients
 `sendTransaction` and `signTypedData`, as
 [Your own sender and signer](../README.md#your-own-sender-and-signer) in the README shows. You
-get the calldata and the typed data, and the action keeps its checks.
+get the calldata and the typed data, and the action keeps its checks. It asks the wallet for its
+chain again immediately before each hand-over.
+
+A transaction an action sent comes back as `Sent`: `hash` is the transaction that was mined, and
+`submittedHash` is the one the wallet answered. Follow a pending transaction by
+`submittedHash`, and link the mined one by `hash`. To learn a hash before the receipt, give the
+clients `onTransactionSubmitted`.
 
 ### Errors
 
@@ -36,6 +42,18 @@ To turn any failure into your own sentence, call `describeError(error)`. Switch 
 on `contractError`, the contract's own error name. `CONTRACT_ERROR_CODES` maps each contract
 error that means the same as a library code to that code, such as `ContentAlreadyMinted` to
 `CONTENT_ALREADY_MINTED`.
+
+Two codes say that a transaction's story did not end with its receipt:
+
+- `TRANSACTION_REPLACED` (`TransactionReplacedError`): the wallet's user cancelled the pending
+  transaction or put a different call in its place. The call did not run. The error holds
+  `submittedHash`, `minedHash` and `reason` (`"cancelled"` or `"replaced"`).
+- `ACTION_INCOMPLETE` (`IncompleteActionError`): `storeFile`, `settleEditionSale` or
+  `attestFileComplete` stopped after at least one of its transactions was mined. The error holds
+  the mined hashes (`transactions`), the contract function that failed (`failedStep`) and the
+  failure (`cause`), and `describeError` reads the contract's error name from `cause`. Show the
+  mined transactions as done, and call the action again to go on. A release that created its
+  vault first throws it too when the release then fails.
 
 ### Logs and the RPC provider
 
@@ -82,24 +100,28 @@ const page = await readWorkPage(client, sepoliaR12, { tokenId }, { fetchFiles: "
 
 | Field | What it holds | Notes for display |
 | --- | --- | --- |
+| `blockNumber` | The block the work's facts, its record and its file list were read at | The sale, the vaults, the metadata and the edition are each read at the latest block of their own request |
 | `work` | Item hash, artist ID and identity, collection, serial, kind, owner, `firstSale`, royalty, record flags, license, media list | `firstSale` is `"none"`, `"sold"`, `"unsold"`, `"rescued"` or `"unknown"`. `owner` is null for a burned token. `artist` holds addresses and profile IDs, and no name |
-| `item` | The item the work was minted from, or null if the read found none | When present it hashes to `work.itemHash` |
+| `item` | The item the work was minted from, or null if the read found none | `checks.itemMatchesToken` says whether it hashes to `work.itemHash` |
 | `parties` | Who is credited, the lead artist first | From `item` |
-| `files[]` | Each file: ID, role, SHA-256, size, type, `onChain`, `locators`, `check`, `bytes`, `display` | `bytes` only when `check.status === "verified"`. Show them as `display` says. See [Showing a file](#showing-a-file) |
+| `files[]` | Each file: ID, role, SHA-256, size, type, `onChain`, `locators`, `check`, `bytes`, `display` | `bytes` only when `check.status === "verified"`. Show them as `display` says. The attributes from SHA-256 to `locators` are null for a file whose description was not read, and `check.cause` is then the error. See [Showing a file](#showing-a-file) |
 | `record` | `fileId`, `json`, `parsed` (name, description, artists, year, medium, dimensions, attributes), `check`, `finalized` | The text is the artist's own: escape it. `parsed` is null unless the record verified |
 | `metadata` | `tokenURI`, parsed: what marketplaces and wallets show | Not verified. Compare it with the page; do not build the page from it. `recordStatus` set means the renderer did not use the record |
 | `license` | `spdxId`, `textFileId`, `key`, `locked`, `canChange`, `atMint` | Use `canChange` for "can this still change": it is false for CC0 and for a locked license |
 | `royalty` | `receiver`, `rate` (of 100,000), `percent`, `locked` | |
-| `royaltyVault` | The second vault royalties are paid to, and the seller vault's part waiting there | `collectRoyalties` moves that part on, and anyone can send it |
-| `split` | The seller vault, and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released` | Show `paidTo` as the address being paid. See [Payees](#payees) |
+| `royaltyVault` | The second vault royalties are paid to, and the seller vault's part waiting there | `collectRoyalties` moves that part on, and anyone can send it. `split.created` is false for a vault nobody has created yet, and `collectRoyalties` then creates it first. Null when the read of the vault failed |
+| `royaltyVaultError` | Why `royaltyVault` is null: the error of its read. Null when the vault was read | Say that the vault was not read. `royalty.receiver` still names the address royalties are paid to |
+| `split` | The seller vault, whether the ledger has created it (`created`), and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released` | Show `paidTo` as the address being paid. See [Payees](#payees) |
 | `sale`, `saleHistory` | The 1/1 auction now, and its bids and settlement | `sale.bid` is 0 and `bidder` null when nobody holds a bid. `minimumBid` is null when the sale takes no bids |
 | `editionSale`, `edition` | An edition master's edition sale, and the edition (`minted`, `sealedMaximum`, `cap`) | Null for an original. Show the three numbers separately. See [Editions](#editions) |
 | `checks` | What was checked | Each is `true`, `false` or `null`. See [`checks`](#checks) |
 | `filesFetched` | `{ verified, total }`, the record included | |
 | `sources` | For each part, the contract it was read from or the transaction it was decoded from | Link the transaction when the item came from one. See [Sources](#sources) |
 
-[`CHANGELOG.md`](../CHANGELOG.md) lists what 0.2.0 changes in this shape: the `paused` and
-`heldFor` fields of a payee, and `paidTo` being null while a payout is paused.
+[`CHANGELOG.md`](../CHANGELOG.md) lists what changed in this shape. Version 0.2.0 added the
+`paused` and `heldFor` fields of a payee, and made `paidTo` null while a payout is paused. The
+changes after 0.3.0 add `blockNumber` and `royaltyVaultError`, and let the attributes of a file
+be null.
 
 ### Editions
 
@@ -131,14 +153,18 @@ Every field is `true`, `false` or `null`.
 
 | Check | Meaning |
 | --- | --- |
-| `itemMatchesToken` | The item found hashes to the item hash the token stores |
-| `contentMatchesPrimaryFile` | The item's content hash is the primary file's SHA-256 |
-| `filesMatchItem` | The files the record lists are the media list the item commits to |
+| `itemMatchesToken` | `item` hashes to `work.itemHash`. Null when no item was found |
+| `contentMatchesPrimaryFile` | The item's content hash is the primary file's SHA-256. Null without the item, or when that file's description was not read |
+| `filesMatchItem` | `files`, with their hashes, are the media list the item commits to. Null without the item, without files, or when a file's description was not read |
 | `splitMatchesMint` | The seller vault derived from the item's payees is the one the mint recorded |
 | `filesVerified` | Every listed file, and the record if open, was fetched and verified. False when one was `unavailable`. Null when none was `unavailable` and some were not fetched, or no file is listed and the record is not open |
 
 With the default `fetchFiles: "primary"`, `filesVerified` is never `true` for a work of several
 files.
+
+Each check compares parts of the page as it is returned: `item` with `work`, `files` with
+`item`, `split` with `mint`. The page asks the token for the work's facts once, so every part
+belongs to that one answer.
 
 ### Payees
 
@@ -157,6 +183,11 @@ payee, that is only the wallet that equals `paidTo`. The artist's other wallets 
 `signReleaseAuthorization` and `releaseSigned`. For an address payee, any connected wallet can
 send the release, and the money goes to `paidTo`. To call `releaseFromVault`, pass
 `split.payees.map((payee) => payee.listed)` as the payee list.
+
+`split.created` is false while nobody has created the vault, as after a sale started with a
+first bid. The amounts are still owed. The first release then sends two transactions: one
+creates the vault and one pays. Tell the user before the wallet asks twice. The result carries
+the first as `vaultCreated`.
 
 ### Options
 
@@ -184,7 +215,10 @@ Each file carries `display` (`displayAdvice(mimeType)`):
 | `download` | A download link | Render it |
 
 - Set the blob's type from `file.mimeType`, which the manifest declares and the file ID
-  commits to. The store limits it to lowercase letters, digits and `+-._/`.
+  commits to. The store limits it to lowercase letters, digits and `+-._/`. For a verified
+  file, `mimeType`, `length` and `display` come from the manifest the bytes were checked
+  against. `mimeType` is null only for a file whose description was not read. Such a file
+  has no bytes, and its `display` says to offer a download.
 - An image URL inside the token metadata (`metadata.json`, the parsed `tokenURI`) or inside a
   record can point anywhere. Loading it tells that server who is looking. Prefer the verified
   `files[]`.
@@ -208,7 +242,7 @@ as a package root, an item hash or a state hash, so the site shows that:
 | `signIndependentConsent` | The item and the royalty rate the artist approved |
 | `signRelicenseConsent`, `signRoyaltyRateConsent`, `signRenounce` | The work's current state (`readWorkState`) and the change. Every party signs the same deadline: pass the first signer's `deadline` to the others |
 | `stageIdentityChange` | All four fields of the identity after the change (`readAccount` gives the current ones) |
-| `signReleaseAuthorization` | The vault, the recipient and the amount (`"all"` must be chosen explicitly) |
+| `signReleaseAuthorization` | The vault, the recipient and the amount. `"all"` must be chosen explicitly, and the largest `uint256` is refused as an exact amount because the ledger reads it as everything |
 
 ## Moving an adapter written before version 0.1.0
 

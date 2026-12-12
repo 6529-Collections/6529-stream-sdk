@@ -66,12 +66,18 @@ export function isContractRevert(error: unknown, errorName?: string): boolean {
   return errorName === undefined && error.walk((cause) => cause instanceof ExecutionRevertedError) !== null;
 }
 
-/** Runs a read and answers `fallback` when the contract reverts. Any other failure is thrown. */
-export async function orOnRevert<T, F>(read: Promise<T>, fallback: F): Promise<T | F> {
+/**
+ * Runs a read and answers `fallback` when the contract reverts. Any other failure is thrown.
+ *
+ * With `errorName`, only a revert with that error of the contract answers `fallback`. A revert
+ * with another name, or one the node gives no data for, is thrown: it does not say what the
+ * named error says.
+ */
+export async function orOnRevert<T, F>(read: Promise<T>, fallback: F, errorName?: string): Promise<T | F> {
   try {
     return await read;
   } catch (error) {
-    if (isContractRevert(error)) return fallback;
+    if (isContractRevert(error, errorName)) return fallback;
     throw error;
   }
 }
@@ -172,7 +178,8 @@ export interface LogScanOptions {
  * windows so that public RPCs accept the requests. `args` filters by indexed arguments.
  *
  * With `options.logSource` the source answers, and scans only what it asks for; with
- * `options.logClient` the log requests go to that client.
+ * `options.logClient` the log requests go to that client. The client that is scanned must be on
+ * the instance's chain, or the call throws a `WrongChainError`.
  *
  * The provider must serve logs back to the first block scanned. One that has pruned them
  * (EIP-4444, error 4444) gets a `HistoryUnavailableError` (`HISTORY_UNAVAILABLE`).
@@ -184,7 +191,8 @@ export async function scanEvents<const TEvent extends AbiEvent>(
   options: LogScanOptions = {}
 ): Promise<EventLogs<TEvent>> {
   const logClient = options.logClient ?? client;
-  if (options.logClient) await assertInstanceChain(options.logClient, instance);
+  // Whichever client is scanned: an empty answer from another chain would read as "no events".
+  await assertInstanceChain(logClient, instance);
   const window = options.blockWindow ?? 40_000n;
   const first = options.fromBlock ?? instance.startBlock;
   const scan = async (range: { readonly fromBlock?: bigint; readonly toBlock?: bigint } = {}): Promise<ScannedLogs<TEvent>> => {

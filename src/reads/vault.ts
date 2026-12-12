@@ -1,15 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
-import { getAbiItem, isAddressEqual, zeroAddress, type Address, type Client } from "viem";
+import type { Address, Client } from "viem";
 import { readContract } from "viem/actions";
 
-import { DENOMINATOR, ZERO_HASH } from "../constants.js";
-import { StreamSdkError } from "../errors.js";
-import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
+import { DENOMINATOR } from "../constants.js";
 import { stream6529Abi } from "../generated/abis/Stream6529.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import type { Payee } from "../types.js";
-import { scanEvents, type LogScanOptions } from "./chain.js";
-import { readSplit, type Split, type WorkRef } from "./work.js";
+import type { LogScanOptions } from "./chain.js";
+import { royaltyVaultOf, vaultOf } from "./vaultParts.js";
+import type { Split, WorkRef } from "./work.js";
 
 /**
  * The payee list of a work's royalty vault: the work's seller vault takes everything but the
@@ -28,8 +27,6 @@ export function royaltyPayees(seller: Address, feeRecipient: Address, feeShare: 
   return BigInt(seller) < BigInt(feeRecipient) ? [sellerPayee, feePayee] : [feePayee, sellerPayee];
 }
 
-const WALLET_CREATED = /*#__PURE__*/ getAbiItem({ abi: splitLedgerAbi, name: "WalletCreated" });
-
 /**
  * A vault (split wallet) by its address: its payees, and what each has released and can
  * release now in ETH.
@@ -39,20 +36,16 @@ const WALLET_CREATED = /*#__PURE__*/ getAbiItem({ abi: splitLedgerAbi, name: "Wa
  * nobody has created yet (ETH sent to its address is still held for it; build its payee list
  * from the work's item and use `readSplit`).
  *
+ * A sale started on the auction itself leaves both of a work's vaults in that state
+ * (`startCuratedSale` with `firstBid`). `readRoyaltyVault` finds the payees of such a royalty
+ * vault, and `createVault` creates a vault from its payee list.
+ *
  * Contract: the `WalletCreated` event and `walletFor`, `releasable`, `released` of
  * [`SplitLedger`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol).
  */
 export async function readVault(client: Client, instance: StreamInstance, wallet: Address, options: LogScanOptions = {}): Promise<Split | null> {
   await assertInstanceChain(client, instance);
-  const created = await scanEvents(client, instance, { address: instance.addresses.splitLedger, event: WALLET_CREATED, args: { wallet } }, options);
-  const log = created[0];
-  if (!log) return null;
-  if (log.args.salt !== ZERO_HASH) throw new StreamSdkError("MISMATCH", `Vault ${wallet} was created with a salt this release does not handle.`);
-  const split = await readSplit(client, instance, log.args.payees);
-  if (!isAddressEqual(split.wallet, wallet)) {
-    throw new StreamSdkError("MISMATCH", `The payee list in the WalletCreated event does not derive vault ${wallet}.`);
-  }
-  return split;
+  return vaultOf(client, instance, wallet, options);
 }
 
 /** Where a work's royalties go, and what waits there. */
@@ -60,8 +53,11 @@ export interface RoyaltyVault {
   /** The address marketplaces pay royalties to (`royaltyInfo`). */
   readonly receiver: Address;
   /**
-   * The royalty vault's payees: the work's seller vault and the network's fee recipient. Null
-   * when the receiver is the seller vault itself (no network share), or was never created.
+   * The royalty vault's payees: the work's seller vault and the network's fee recipient.
+   * `split.created` is false for a vault nobody has created yet.
+   *
+   * Null when the receiver is the seller vault itself (no network share), and when the payees
+   * of a vault nobody has created cannot be rebuilt from the work's sale.
    */
   readonly split: Split | null;
   /** The seller vault among the payees, with what can be moved on to it now. */
@@ -75,23 +71,26 @@ export interface RoyaltyVault {
  * Anyone can move the seller vault's part on (`collectRoyalties`), and the work's payees then
  * take their shares from the seller vault as they do for sale proceeds (`releaseFromVault`).
  *
+ * The payees of a vault the ledger has created come from its `WalletCreated` event. A sale
+ * started on the auction itself creates no vault (`startCuratedSale` with `firstBid`), and no
+ * event names the payees. They are then rebuilt from the work's sale: the seller vault and the
+ * network's share the auction keeps, and the network's fee recipient.
+ *
+ * A rebuilt list is answered only when it derives the receiver's address. The share is the one
+ * the auction keeps, and the fee recipients tried are the ledger's and the product's current
+ * one. When neither list derives the address, `split` is null.
+ *
  * Contract:
  * [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol)
- * (`royaltyReceiver`), and `readVault`.
+ * (`royaltyReceiver`), and `readVault`. For a vault nobody has created:
+ * [`EnglishAuction.auction`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol),
+ * [`SplitLedger.network`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
+ * and
+ * [`EconomicsResolver.networkFeeRecipient`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/EconomicsResolver.sol).
  */
 export async function readRoyaltyVault(client: Client, instance: StreamInstance, ref: WorkRef, options: LogScanOptions = {}): Promise<RoyaltyVault> {
   await assertInstanceChain(client, instance);
-  const work = await readContract(client, { address: ref.token ?? instance.addresses.stream, abi: stream6529Abi, functionName: "workOf", args: [ref.tokenId] });
-  const receiver = work.royaltyReceiver;
-  if (isAddressEqual(receiver, zeroAddress)) return { receiver, split: null, sellerShare: null };
-  const split = await readVault(client, instance, receiver, options);
-  // In a royalty vault both payees are fixed addresses, and the one that is itself a vault of the ledger is the seller vault.
-  let sellerShare: Split["payees"][number] | null = null;
-  if (split?.payees.length === 2 && split.payees.every((payee) => payee.artistId === 0n)) {
-    for (const payee of split.payees) {
-      const isVault = await readContract(client, { address: instance.addresses.splitLedger, abi: splitLedgerAbi, functionName: "isWallet", args: [payee.listed.account] });
-      if (isVault) sellerShare = payee;
-    }
-  }
-  return { receiver, split: sellerShare ? split : null, sellerShare };
+  const token = ref.token ?? instance.addresses.stream;
+  const work = await readContract(client, { address: token, abi: stream6529Abi, functionName: "workOf", args: [ref.tokenId] });
+  return royaltyVaultOf(client, instance, { token, tokenId: ref.tokenId, receiver: work.royaltyReceiver }, options);
 }

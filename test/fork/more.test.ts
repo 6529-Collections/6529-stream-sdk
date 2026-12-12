@@ -57,8 +57,10 @@ import {
   readPendingChange,
   readRoyaltyVault,
   readSale,
+  readSaleTerms,
   readSplit,
   readStatements,
+  readVault,
   readWork,
   readWorkFiles,
   readWorkPage,
@@ -75,6 +77,7 @@ import {
   settleOrRefund,
   settleSale,
   signIndependentConsent,
+  signMove,
   signReleaseAuthorization,
   signRelicenseConsent,
   signReplacementAcceptance,
@@ -590,6 +593,90 @@ describe("the paths that run rarely", () => {
     const vaultBefore = await publicClient.getBalance({ address: instance.addresses.feeVault });
     expect((await flushEscrow(anyone, instance, { wallet: instance.addresses.feeVault })).amount).toBe(fee.owed);
     expect((await publicClient.getBalance({ address: instance.addresses.feeVault })) - vaultBefore).toBe(fee.owed);
+  });
+});
+
+describe("a curated sale started with a first bid", () => {
+  const artist = fork.wallet();
+  const bidder = fork.wallet();
+  const other = fork.wallet();
+
+  it("pays proceeds and royalties out of vaults the start did not create", async () => {
+    await fork.fund(artist, bidder, other);
+    const { collectionId } = await createCollectionThroughGate(artist, instance, { name: "SDK Fork First Bid", metadataHash: keccak256(toBytes("first bid")) });
+    const media = prepareFile(art("First bid"), "image/svg+xml");
+    const json = prepareFile(record("First bid"), "application/json");
+    await storeFile(artist, instance, media);
+    await storeFile(artist, instance, json);
+    const built = buildItem(protocol, {
+      artist: artist.address,
+      artistId: newArtistId(artist.address),
+      collectionId,
+      primary: { fileId: media.fileId, sha256: media.sha256 },
+      recordFileId: json.fileId,
+      license: { spdxId: "CC0-1.0", textFileId: await readCc0TextFileId(publicClient, instance) },
+    });
+    const tree = packageTree([itemHash(protocol, built.item)]);
+    await registerPackageThroughGate(other, instance, tree.root);
+    await acceptPackage(artist, instance, { packageRoot: tree.root, profile: testProfile(artist.address) });
+
+    // The artist signs the move and the first bidder sends the start with its bid. The auction
+    // mints the work itself: no starter runs, so nobody creates the two vaults.
+    const move = await signMove(artist, instance, { packageRoot: tree.root, item: built.item, proof: [] });
+    const firstBid = (await readSaleTerms(publicClient, instance)).firstBidMinimum;
+    const started = await startCuratedSale(bidder, instance, { packageRoot: tree.root, item: built.item, proof: [], media: built.media, move, firstBid });
+    const ref = { tokenId: started.tokenId };
+    await openRecord(other, instance, { tokenId: started.tokenId, item: built.item, media: built.media });
+    await fork.travelPast((await readSale(publicClient, instance, ref)).endTime);
+    await settleSale(other, instance, ref);
+    expect((await readWork(publicClient, instance, ref)).owner).toBe(bidder.address);
+
+    // The proceeds wait at the seller vault's address, and the ledger has no vault there.
+    const waitingSplit = await readSplit(publicClient, instance, built.item.payees);
+    const due = waitingSplit.payees[0]?.releasable ?? 0n;
+    expect(waitingSplit.created).toBe(false);
+    expect(due).toBeGreaterThan(0n);
+    expect(await readVault(publicClient, instance, waitingSplit.wallet)).toBeNull();
+    // Another wallet is refused before anything is sent: no vault is created for a release that cannot follow.
+    await expect(releaseFromVault(other, instance, { payees: built.item.payees, index: 0 })).rejects.toThrow(/payout address/);
+    expect((await readSplit(publicClient, instance, built.item.payees)).created).toBe(false);
+
+    // The artist's release creates the vault first, then pays.
+    const paid = await releaseFromVault(artist, instance, { payees: built.item.payees, index: 0 });
+    expect(paid.vaultCreated).not.toBeNull();
+    expect(paid.amount).toBe(due);
+    const paidSplit = await readSplit(publicClient, instance, built.item.payees);
+    expect(paidSplit.created).toBe(true);
+    expect(paidSplit.payees[0]).toMatchObject({ releasable: 0n, released: due });
+    expect((await readVault(publicClient, instance, waitingSplit.wallet))?.wallet).toBe(waitingSplit.wallet);
+
+    // The royalty vault was not created either: its payees are rebuilt from the sale.
+    const royalty = await readRoyaltyVault(publicClient, instance, ref);
+    expect(royalty.receiver).not.toBe(waitingSplit.wallet);
+    expect(royalty.split).toMatchObject({ wallet: royalty.receiver, created: false });
+    expect(royalty.sellerShare?.account).toBe(waitingSplit.wallet);
+    expect(await collectRoyalties(other, instance, ref)).toBeNull();
+    const page = await readWorkPage(publicClient, instance, ref, { fetchFiles: "none", fetchRecord: false });
+    expect(page.royaltyVault?.split?.created).toBe(false);
+    expect(page.split?.created).toBe(true);
+
+    // A royalty payment of 1 ETH arrives at the address.
+    await fork.testClient.setBalance({ address: royalty.receiver, value: (await publicClient.getBalance({ address: royalty.receiver })) + parseEther("1") });
+    const waiting = (await readRoyaltyVault(publicClient, instance, ref)).sellerShare?.releasable ?? 0n;
+    expect(waiting).toBeGreaterThan(0n);
+    // The router creates no vault: its claim of the same share is skipped, by the ledger's name for it.
+    const royaltyList = royalty.split?.payees.map((payee) => payee.listed) ?? [];
+    const skipped = await claimMany(other, instance, { claims: [{ payees: royaltyList, index: royalty.sellerShare?.index ?? 0 }], continueOnFailure: true });
+    expect(skipped.amounts).toEqual([0n]);
+    expect(skipped.failed).toMatchObject([{ contractError: "WalletNotDeployed" }]);
+    // Anyone moves the seller vault's part on, and the royalty vault is created on the way.
+    const moved = await collectRoyalties(other, instance, ref);
+    expect(moved?.vaultCreated).not.toBeNull();
+    expect(moved?.amount).toBe(waiting);
+    expect((await readRoyaltyVault(publicClient, instance, ref)).split).toMatchObject({ wallet: royalty.receiver, created: true });
+    expect((await readSplit(publicClient, instance, built.item.payees)).payees[0]?.releasable).toBe(waiting);
+    // With both vaults created, a release is one transaction again.
+    expect(await releaseFromVault(artist, instance, { payees: built.item.payees, index: 0 })).toMatchObject({ amount: waiting, vaultCreated: null });
   });
 });
 

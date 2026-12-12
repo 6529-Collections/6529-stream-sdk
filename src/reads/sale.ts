@@ -252,9 +252,20 @@ export interface SaleHistory {
   } | null;
 }
 
+/** Where a log is in the chain: its block, then its index in that block. */
+type Placed = { readonly blockNumber: bigint; readonly logIndex: number };
+
+/** Whether `log` comes later in the chain than `other`. */
+function isAfter(log: Placed, other: Placed): boolean {
+  return log.blockNumber > other.blockNumber || (log.blockNumber === other.blockNumber && log.logIndex > other.logIndex);
+}
+
 /**
  * The bids and the settlement of a work's sale, from the auction's events. A restart keeps
- * the sale ID, so only events since the latest start count.
+ * the sale ID, so only events after the latest start count.
+ *
+ * "After" is by block and then by log index. An unsold work's settlement and its restart can
+ * be in one block, and that settlement belongs to the earlier run.
  *
  * Contract: the `SaleStarted`, `BidPlaced` and `SaleSettled` events of
  * [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
@@ -273,13 +284,17 @@ export async function readSaleHistory(
     scanEvents(client, instance, { address, event: BID_PLACED, args: { saleId: id } }, options),
     scanEvents(client, instance, { address, event: SALE_SETTLED, args: { saleId: id } }, options),
   ]);
-  const since = starts.at(-1)?.blockNumber ?? 0n;
-  const settled = settles.filter((log) => log.blockNumber >= since).at(-1);
+  // The earliest and the latest start by place in the chain, whatever order a log source answers in.
+  const first = starts.reduce<(typeof starts)[number] | undefined>((found, log) => (found && !isAfter(found, log) ? found : log), undefined);
+  const latest = starts.reduce<(typeof starts)[number] | undefined>((found, log) => (found && !isAfter(log, found) ? found : log), undefined);
+  const ofLatestRun = (log: Placed) => latest === undefined || isAfter(log, latest);
+  const settled = settles.filter(ofLatestRun).reduce<(typeof settles)[number] | undefined>((found, log) => (found && !isAfter(log, found) ? found : log), undefined);
   return {
-    firstStartTransaction: starts[0]?.transactionHash ?? null,
+    firstStartTransaction: first?.transactionHash ?? null,
     starts: starts.length,
     bids: bids
-      .filter((log) => log.blockNumber >= since)
+      .filter(ofLatestRun)
+      .sort((a, b) => (isAfter(a, b) ? -1 : isAfter(b, a) ? 1 : 0))
       .map((log) => ({
         bidder: log.args.bidder,
         recipient: log.args.recipient,
@@ -287,8 +302,7 @@ export async function readSaleHistory(
         endTime: log.args.endTime,
         blockNumber: log.blockNumber,
         transactionHash: log.transactionHash,
-      }))
-      .reverse(),
+      })),
     settlement: settled
       ? {
           buyer: isAddressEqual(settled.args.buyer, zeroAddress) ? null : settled.args.buyer,

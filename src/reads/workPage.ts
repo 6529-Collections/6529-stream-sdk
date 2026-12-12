@@ -1,36 +1,75 @@
 // SPDX-License-Identifier: Apache-2.0
 import type { Address, Client, Hex } from "viem";
+import { getBlockNumber } from "viem/actions";
 
-import { CC0_LICENSE_KEY, FILE_ROLE, ITEM_KIND } from "../constants.js";
+import { CC0_LICENSE_KEY, FILE_ROLE, ITEM_KIND, MAX_RECORD_BYTES } from "../constants.js";
 import { displayAdvice, type DisplayAdvice } from "../display.js";
 import { fetchFile, type FetchFileOptions, type FileSource } from "../files/fetch.js";
-import { mediaHash } from "../hashing/items.js";
+import { itemHash, mediaHash } from "../hashing/items.js";
 import { assertInstanceChain, contractAt, type StreamInstance } from "../instance.js";
-import type { PackageItem } from "../types.js";
+import type { MediaFile, PackageItem } from "../types.js";
 import type { LogScanOptions } from "./chain.js";
 import { readEditionSale, type EditionSale } from "./editionSale.js";
 import { parseRecord, readEdition, readTokenMetadata, type Edition, type TokenMetadata, type WorkRecord } from "./metadata.js";
 import { readSale, readSaleHistory, type Sale, type SaleHistory } from "./sale.js";
-import { readRoyaltyVault, type RoyaltyVault } from "./vault.js";
-import { readSplit, readWork, readWorkFiles, readWorkItem, readWorkMint, type Split, type Work, type WorkFile, type WorkMint } from "./work.js";
+import type { RoyaltyVault } from "./vault.js";
+import { royaltyVaultOf } from "./vaultParts.js";
+import { readSplit, readWork, type Split, type Work, type WorkFile, type WorkMint } from "./work.js";
+import { describeFile, itemOf, mintOf } from "./workParts.js";
 
 /** Whether a file's bytes were fetched and checked. */
 export type FileCheck =
   /** Fetched, and every byte checked against the file ID and its SHA-256. */
   | { readonly status: "verified"; readonly source: FileSource; readonly locator: string | null }
-  /** No source served bytes that match. `attempts` says what was tried. */
-  | { readonly status: "unavailable"; readonly attempts: readonly string[] }
+  /**
+   * No bytes that match were obtained. `attempts` says what was tried. `cause` is set when the
+   * file's description could not be read from the chain: nothing is then known about where the
+   * file is, and `cause` is the error of that read.
+   */
+  | { readonly status: "unavailable"; readonly attempts: readonly string[]; readonly cause?: unknown }
   /** Not fetched, by the options given. */
   | { readonly status: "notFetched" };
 
-/** One file of a work, with its bytes when they were fetched and verified. */
-export interface WorkPageFile extends WorkFile {
+/**
+ * One file of a work on its page: the file ID and role the work's record lists, what the
+ * content store and the delivery module say about the file, and its bytes when they were
+ * fetched and verified.
+ *
+ * For a verified file the attributes from `sha256` to `digestKind` are those of the manifest
+ * the bytes were checked against. All attributes from `sha256` to `locators` are null when the
+ * file's description could not be read: `check.status` is then `"unavailable"`, and
+ * `check.cause` is the error.
+ */
+export interface WorkPageFile {
+  readonly fileId: Hex;
+  /** `FILE_ROLE`: 0 primary, 1 preview, anything else auxiliary. */
+  readonly role: number;
+  /** SHA-256 of the decoded file, as its manifest declares it. */
+  readonly sha256: Hex | null;
+  /** The stored length in bytes. */
+  readonly length: bigint | null;
+  readonly chunkCount: number | null;
+  /** `ENCODING`. */
+  readonly encoding: number | null;
+  readonly mimeType: string | null;
+  /** 0 for a SHA-256 digest; another kind is not handled by this release. */
+  readonly digestKind: number | null;
+  /** True when every chunk is in the content store, so the file can be read from the chain. */
+  readonly onChain: boolean | null;
+  /** Registered copies elsewhere: `ar://<txid>` (kind 1) and `ipfs://<CIDv1>` (kind 2). */
+  readonly locators: WorkFile["locators"] | null;
   readonly check: FileCheck;
   /** The decoded media, present only with `check.status === "verified"`. */
   readonly bytes: Uint8Array | null;
-  /** How to show a file of this type without giving it power over the page (`displayAdvice`). */
+  /**
+   * How to show a file of this type without giving it power over the page (`displayAdvice`).
+   * For a file whose type is not known it says to offer a download.
+   */
   readonly display: DisplayAdvice;
 }
+
+/** The attributes of a file whose description could not be read. */
+const UNREAD = { sha256: null, length: null, chunkCount: null, encoding: null, mimeType: null, digestKind: null, onChain: null, locators: null } as const;
 
 /**
  * Where a fact on the page comes from.
@@ -53,7 +92,13 @@ export type FactSource =
  * relative to what your RPC reports the chain to hold.
  */
 export interface WorkPage {
-  /** The work's facts and its record, as the chain holds them now. */
+  /**
+   * The block the work's facts, its record and its file list were read at: together they
+   * describe one state of the chain. The sale, the vaults, the metadata and the edition are
+   * each read at the latest block of their own request.
+   */
+  readonly blockNumber: bigint;
+  /** The work's facts and its record, as the chain held them at `blockNumber`. */
   readonly work: Work;
   /**
    * The item the work was minted from: parties, payees, the license it was approved with, sale
@@ -99,9 +144,21 @@ export interface WorkPage {
   } | null;
   /** The royalty on later sales, and the vault it is paid to. */
   readonly royalty: { readonly receiver: Address; readonly rate: number; readonly percent: number; readonly locked: boolean };
-  /** The royalty vault: royalties are split there between the network and the seller vault. */
+  /**
+   * The royalty vault: royalties are split there between the network and the seller vault.
+   * Null when it could not be read: `royaltyVaultError` is then the reason, and
+   * `royalty.receiver` still names the address royalties are paid to.
+   */
   readonly royaltyVault: RoyaltyVault | null;
-  /** The seller vault and each payee's share and balance; null without the item. */
+  /**
+   * Why `royaltyVault` is null: the error of its read (`HISTORY_UNAVAILABLE`, `MISMATCH`, a
+   * request that failed). Null when the vault was read.
+   */
+  readonly royaltyVaultError: Error | null;
+  /**
+   * The seller vault and each payee's share and balance; null without the item.
+   * `split.created` is false for a vault nobody has created yet (`createVault`).
+   */
   readonly split: Split | null;
   /** Who is credited: the item's parties, in order, the lead artist first. */
   readonly parties: readonly { readonly account: Address; readonly role: number; readonly lead: boolean }[];
@@ -114,13 +171,18 @@ export interface WorkPage {
   /**
    * What was checked. `true`: checked and it held. `false`: checked and it FAILED: do not
    * present that part as fact. `null`: not checked (the data was not available or not fetched).
+   *
+   * Each check compares the parts of this page with each other, as they are returned here.
    */
   readonly checks: {
-    /** The item found hashes to the item hash the token stores. Null when no item was found. */
+    /** `item` hashes to `work.itemHash`. Null when no item was found. */
     readonly itemMatchesToken: boolean | null;
-    /** The item's content hash is the primary file's SHA-256. */
+    /** The item's content hash is the primary file's SHA-256. Null without the item, or when that file's description could not be read. */
     readonly contentMatchesPrimaryFile: boolean | null;
-    /** The files the record lists, with their hashes, are the media list the item commits to. */
+    /**
+     * `files`, with their hashes, are the media list the item commits to. Null without the
+     * item, without files, or when a file's description could not be read.
+     */
     readonly filesMatchItem: boolean | null;
     /** The seller vault derived from the item's payees is the one the mint recorded. */
     readonly splitMatchesMint: boolean | null;
@@ -147,9 +209,6 @@ export interface WorkPageOptions extends FetchFileOptions, LogScanOptions {
   readonly holder?: Address;
 }
 
-/** A record is at most this large: the contracts' own limit (`Limits.MAX_RECORD_BYTES`). */
-const MAX_RECORD_BYTES = 12_288;
-
 function reasonOf(error: unknown): readonly string[] {
   const attempts = (error as { attempts?: unknown }).attempts;
   if (Array.isArray(attempts) && attempts.length > 0) return attempts.map(String);
@@ -172,12 +231,18 @@ function reasonOf(error: unknown): readonly string[] {
  *   recorded, and the royalty vault (`readRoyaltyVault`);
  * - the 1/1 sale and its history, the edition sale and the edition.
  *
- * A file that cannot be fetched or does not verify does not fail the call: it comes back with
- * `check.status === "unavailable"` and no bytes, so the page can say so. `checks` says what
- * was verified, what failed and what was not checked; `sources` names the contract and
- * function behind each part. Not included: the works of the same artist or collection
- * (`readWorks`), statements about the work (`readStatements`), and artist names (the chain
- * holds profile IDs, not names).
+ * A file that cannot be described, cannot be fetched or does not verify does not fail the call:
+ * it comes back with `check.status === "unavailable"` and no bytes, so the page can say so. A
+ * royalty vault that cannot be read comes back null, with the reason in `royaltyVaultError`.
+ * `checks` says what was verified, what failed and what was not checked; `sources` names the
+ * contract and function behind each part.
+ *
+ * The token is asked for its facts once, at one block (`blockNumber`), together with its
+ * record and its file list. The item, the mint, the files and the royalty vault are then read
+ * for exactly those facts, and each check compares the parts the page returns.
+ *
+ * Not included: the works of the same artist or collection (`readWorks`), statements about the
+ * work (`readStatements`), and artist names (the chain holds profile IDs, not names).
  *
  * Contract: `sources` in the result names the contract and function behind each part.
  *
@@ -192,29 +257,62 @@ export async function readWorkPage(
   await assertInstanceChain(client, instance);
   const token = ref.token ?? instance.addresses.stream;
   const at = { token, tokenId: ref.tokenId };
-  const [work, found, mint, listed, sale, saleHistory, metadata] = await Promise.all([
-    readWork(client, instance, at),
-    readWorkItem(client, instance, at, options),
-    readWorkMint(client, instance, at, options),
-    readWorkFiles(client, instance, at),
+  // One block for the work's facts, its record and its file list. Asked fresh: viem remembers
+  // the block number for a few seconds.
+  const blockNumber = await getBlockNumber(client, { cacheTime: 0 });
+  const [work, sale, saleHistory, metadata] = await Promise.all([
+    readWork(client, instance, at, { blockNumber }),
     readSale(client, instance, at),
     readSaleHistory(client, instance, at, options),
     readTokenMetadata(client, instance, at),
+  ]);
+  // The mint and the item are proven against the item hash of this `work`, and the files are
+  // the ones its record lists: the token is not asked a second time.
+  const minted = mintOf(client, instance, token, ref.tokenId, { itemHash: work.itemHash, blockNumber, burned: work.owner === null }, options);
+  const [mint, found, described] = await Promise.all([
+    minted,
+    itemOf(client, instance, token, ref.tokenId, work.itemHash, () => minted, options),
+    Promise.all(
+      work.media.map((file) =>
+        describeFile(client, instance, token, ref.tokenId, file, blockNumber).then(
+          (listed) => ({ file, listed, error: undefined }),
+          (error: unknown) => ({ file, listed: null, error })
+        )
+      )
+    ),
   ]);
   const item = found?.item ?? null;
 
   const want = options.fetchFiles ?? "primary";
   const files = await Promise.all(
-    listed.map(async (file): Promise<WorkPageFile> => {
-      const display = displayAdvice(file.mimeType);
-      if (want === "none" || (want === "primary" && file.role !== FILE_ROLE.PRIMARY)) {
-        return { ...file, check: { status: "notFetched" }, bytes: null, display };
+    described.map(async ({ file, listed, error }): Promise<WorkPageFile> => {
+      if (listed === null) {
+        // The record lists the file. What the store and the delivery module say about it is not known.
+        return { ...file, ...UNREAD, check: { status: "unavailable", attempts: reasonOf(error), cause: error }, bytes: null, display: displayAdvice("") };
+      }
+      const display = displayAdvice(listed.mimeType);
+      if (want === "none" || (want === "primary" && listed.role !== FILE_ROLE.PRIMARY)) {
+        return { ...listed, check: { status: "notFetched" }, bytes: null, display };
       }
       try {
-        const fetched = await fetchFile(client, instance, file.fileId, { ...options, locators: options.locators ?? file.locators });
-        return { ...file, check: { status: "verified", source: fetched.source, locator: fetched.locator }, bytes: fetched.bytes, display };
+        const fetched = await fetchFile(client, instance, listed.fileId, { ...options, locators: options.locators ?? listed.locators });
+        // The bytes were checked against this manifest, and the manifest against the file ID:
+        // it describes the file, whatever the listing said.
+        const proven = fetched.manifest;
+        return {
+          ...listed,
+          sha256: proven.sha256,
+          length: proven.length,
+          chunkCount: proven.chunkHashes.length,
+          encoding: proven.encoding,
+          mimeType: proven.mimeType,
+          digestKind: proven.digestKind,
+          check: { status: "verified", source: fetched.source, locator: fetched.locator },
+          bytes: fetched.bytes,
+          display: displayAdvice(proven.mimeType),
+        };
       } catch (error) {
-        return { ...file, check: { status: "unavailable", attempts: reasonOf(error) }, bytes: null, display };
+        return { ...listed, check: { status: "unavailable", attempts: reasonOf(error) }, bytes: null, display };
       }
     })
   );
@@ -233,20 +331,31 @@ export async function readWorkPage(
   }
 
   const master = work.kind === ITEM_KIND.EDITION_MASTER;
-  const [split, editionSale, royaltyVault] = await Promise.all([
+  const [split, editionSale, royalty] = await Promise.all([
     item ? readSplit(client, instance, item.payees) : null,
     master ? readEditionSale(client, instance, at) : null,
-    readRoyaltyVault(client, instance, at, options).catch(() => null),
+    // The vault of the receiver this `work` names. Its failure is kept: the page is a page
+    // without the vault, and it says why the vault is missing.
+    royaltyVaultOf(client, instance, { token, tokenId: ref.tokenId, receiver: work.royalty.receiver }, options).then(
+      (vault) => ({ vault, error: null }),
+      (error: unknown) => ({ vault: null, error: error instanceof Error ? error : new Error(String(error)) })
+    ),
   ]);
   const edition = editionSale ? await readEdition(client, instance, { editions: editionSale.editions, editionId: ref.tokenId, ...(options.holder ? { holder: options.holder } : {}) }, options) : null;
 
-  const primary = listed.find((file) => file.role === FILE_ROLE.PRIMARY);
+  const primary = files.find((file) => file.role === FILE_ROLE.PRIMARY);
+  // The media list of this page: complete only when every file's SHA-256 is known.
+  const media: MediaFile[] = [];
+  for (const file of files) {
+    if (file.sha256 !== null) media.push({ fileId: file.fileId, sha256Hash: file.sha256, role: file.role });
+  }
   const checksOfFiles = [...files.map((file) => file.check.status), ...(work.record.opened ? [recordCheck.status] : [])];
   const filesVerified =
     checksOfFiles.includes("unavailable") ? false : checksOfFiles.length > 0 && checksOfFiles.every((status) => status === "verified") ? true : null;
   const a = instance.addresses;
   const tokenContract = work.curated ? "Stream6529" : "IndependentStream6529";
   return {
+    blockNumber,
     work,
     item,
     mint,
@@ -268,7 +377,8 @@ export async function readWorkPage(
         }
       : null,
     royalty: { ...work.royalty, percent: work.royalty.rate / 1_000 },
-    royaltyVault,
+    royaltyVault: royalty.vault,
+    royaltyVaultError: royalty.error,
     split,
     parties: (item?.parties ?? []).map((party, index) => ({ account: party.account, role: party.role, lead: index === 0 })),
     sale,
@@ -276,16 +386,10 @@ export async function readWorkPage(
     editionSale,
     edition,
     checks: {
-      // readWorkItem returns an item only when it hashes to the stored item hash.
-      itemMatchesToken: item ? true : null,
-      contentMatchesPrimaryFile: item && primary ? item.contentHash.toLowerCase() === primary.sha256.toLowerCase() : null,
-      filesMatchItem:
-        item && listed.length > 0
-          ? mediaHash(
-              instance.protocol,
-              listed.map((file) => ({ fileId: file.fileId, sha256Hash: file.sha256, role: file.role }))
-            ) === item.mediaHash
-          : null,
+      // Each check is computed from the objects returned here.
+      itemMatchesToken: item ? itemHash(instance.protocol, item) === work.itemHash : null,
+      contentMatchesPrimaryFile: item && primary && primary.sha256 !== null ? item.contentHash.toLowerCase() === primary.sha256.toLowerCase() : null,
+      filesMatchItem: item && files.length > 0 && media.length === files.length ? mediaHash(instance.protocol, media) === item.mediaHash : null,
       splitMatchesMint: split && mint ? split.wallet.toLowerCase() === mint.seller.toLowerCase() : null,
       filesVerified,
     },
@@ -308,8 +412,13 @@ export async function readWorkPage(
       files: { kind: "contract", contract: "ContentStore", address: a.contentStore, reads: "fileInfo, chunkHash, isComplete, readChunk" },
       locators: { kind: "contract", contract: "WorkDelivery", address: a.workDelivery, reads: "locators" },
       metadata: { kind: "contract", contract: tokenContract, address: token, reads: "tokenURI (answered by the Renderer)" },
-      split: { kind: "contract", contract: "SplitLedger", address: a.splitLedger, reads: "walletFor, releasable, released" },
-      royaltyVault: { kind: "contract", contract: "SplitLedger", address: a.splitLedger, reads: "event WalletCreated, walletFor, releasable, released, isWallet" },
+      split: { kind: "contract", contract: "SplitLedger", address: a.splitLedger, reads: "walletFor, isWallet, releasable, released" },
+      royaltyVault: {
+        kind: "contract",
+        contract: "SplitLedger",
+        address: a.splitLedger,
+        reads: "event WalletCreated, walletFor, releasable, released, isWallet; for a vault nobody has created: network, EnglishAuction.auction, EconomicsResolver.networkFeeRecipient",
+      },
       sale: { kind: "contract", contract: "EnglishAuction", address: a.englishAuction, reads: "auction, auctionClock, minimumBid, pendingDelivery, refusableAt, config, paused" },
       saleHistory: { kind: "contract", contract: "EnglishAuction", address: a.englishAuction, reads: "events SaleStarted, BidPlaced, SaleSettled" },
       editionSale: { kind: "contract",

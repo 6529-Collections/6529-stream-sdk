@@ -5,8 +5,12 @@ import { describe, expect, it } from "vitest";
 
 import { HistoryUnavailableError, scanEvents } from "../src/index.js";
 import { instance } from "./helpers/instance.js";
+import { mockChain } from "./helpers/mockChain.js";
 
 const event = parseAbiItem("event Ping(uint256 indexed id)");
+
+/** The instance's chain ID, as a node answers `eth_chainId`: scanEvents asks which chain the client is on. */
+const CHAIN_ID = `0x${instance.chainId.toString(16)}`;
 
 /** A node that answers the block number, and refuses the first `refusals` log requests as past its head. */
 function lagging(refusals: number, message: string) {
@@ -16,6 +20,7 @@ function lagging(refusals: number, message: string) {
     transport: custom(
       {
         request: ({ method }: { method: string }) => {
+          if (method === "eth_chainId") return Promise.resolve(CHAIN_ID);
           if (method === "eth_blockNumber") return Promise.resolve("0x64");
           if (method !== "eth_getLogs") return Promise.reject(new Error(`unexpected ${method}`));
           asked += 1;
@@ -37,6 +42,7 @@ function pruning(refusals: number) {
     transport: custom(
       {
         request: ({ method }: { method: string }) => {
+          if (method === "eth_chainId") return Promise.resolve(CHAIN_ID);
           if (method === "eth_blockNumber") return Promise.resolve("0x64");
           asked += 1;
           if (asked <= refusals) return Promise.reject(new RpcRequestError({ body: {}, url: "http://node", error: { code: 4444, message: "pruned history unavailable" } }));
@@ -87,5 +93,36 @@ describe("scanEvents on an RPC whose nodes disagree about the head", () => {
     const node = lagging(10, "query returned more than 10000 results");
     await expect(scanEvents(node.client, instance, query, { fromBlock: 90n })).rejects.toThrow(/more than 10000/);
     expect(node.asked()).toBe(1);
+  });
+});
+
+describe("scanEvents checks the chain of the client it scans", () => {
+  const query = { address: instance.addresses.stream, event };
+  /** A node of another chain that has no logs for this address, and counts the log requests it gets. */
+  const elsewhere = (asked: string[]) =>
+    mockChain({
+      chainId: 31_337,
+      contracts: {},
+      rpc: {
+        eth_blockNumber: () => "0x64",
+        eth_getLogs: () => {
+          asked.push("eth_getLogs");
+          return [];
+        },
+      },
+    });
+  const here = () => mockChain({ chainId: instance.chainId, contracts: {}, rpc: { eth_blockNumber: () => "0x64", eth_getLogs: () => [] } });
+
+  it("refuses the read's own client on another chain, where an empty answer would read as no events", async () => {
+    const asked: string[] = [];
+    await expect(scanEvents(elsewhere(asked), instance, query, { fromBlock: 90n })).rejects.toMatchObject({ name: "WrongChainError", code: "WRONG_CHAIN" });
+    expect(asked).toEqual([]);
+  });
+
+  it("refuses a log client on another chain, and scans one on the instance's chain", async () => {
+    const asked: string[] = [];
+    await expect(scanEvents(here(), instance, query, { fromBlock: 90n, logClient: elsewhere(asked) })).rejects.toMatchObject({ code: "WRONG_CHAIN" });
+    expect(asked).toEqual([]);
+    expect(await scanEvents(here(), instance, query, { fromBlock: 90n })).toEqual([]);
   });
 });

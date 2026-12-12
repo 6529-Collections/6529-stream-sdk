@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { BaseError, ContractFunctionRevertedError, UserRejectedRequestError } from "viem";
+import { BaseError, ContractFunctionRevertedError, UserRejectedRequestError, type Hex } from "viem";
 
 /** What an error of this library can be given besides its message. */
 export interface StreamErrorOptions extends ErrorOptions {
@@ -40,6 +40,8 @@ const OWN_ERROR_NAMES: ReadonlySet<string> = new Set([
   "FileVerificationError",
   "HistoryUnavailableError",
   "FlowError",
+  "TransactionReplacedError",
+  "IncompleteActionError",
 ]);
 
 /**
@@ -162,6 +164,85 @@ export class HistoryUnavailableError extends StreamSdkError {
   }
 }
 
+/**
+ * The transaction an action sent was never mined: another transaction of the same sender with
+ * the same nonce was mined in its place, and it does not make the same call. The wallet's user
+ * cancelled the pending transaction or put a different one in its place. The action's call did
+ * not run.
+ *
+ * A replacement that makes the same call at a higher fee is not this error: the action goes on
+ * with it, and its result carries both hashes (`Sent.hash`, `Sent.submittedHash`).
+ */
+export class TransactionReplacedError extends StreamSdkError {
+  /** The hash the wallet or `sendTransaction` answered. That transaction can no longer be mined. */
+  readonly submittedHash: Hex;
+  /** The hash of the transaction mined in its place. */
+  readonly minedHash: Hex;
+  /**
+   * `"cancelled"`: the transaction mined is a transfer of no value, with no data, from the
+   * sender to itself. `"replaced"`: it is anything else.
+   */
+  readonly reason: "cancelled" | "replaced";
+  constructor(submittedHash: Hex, minedHash: Hex, reason: "cancelled" | "replaced") {
+    super(
+      "TRANSACTION_REPLACED",
+      reason === "cancelled"
+        ? `Transaction ${submittedHash} was cancelled: ${minedHash}, a transfer of nothing from the sender to itself, was mined with its nonce. The call did not run.`
+        : `Transaction ${submittedHash} was replaced: ${minedHash}, which makes a different call, was mined with its nonce. The call did not run.`
+    );
+    this.name = "TransactionReplacedError";
+    this.submittedHash = submittedHash;
+    this.minedHash = minedHash;
+    this.reason = reason;
+  }
+}
+
+/**
+ * An action that sends several transactions stopped after at least one of them was mined.
+ * `transactions` holds the hashes mined before it stopped, and `cause` is the failure that
+ * stopped it, unchanged.
+ *
+ * The mined transactions stand. `storeFile`, `settleEditionSale` and `attestFileComplete` throw
+ * this, and each of them skips what is done already when it is called again. A release that
+ * created its vault first throws it too (`releaseFromVault`): the vault stands, and the next
+ * call sends the release alone.
+ */
+export class IncompleteActionError extends StreamSdkError {
+  /** The action that stopped, by its exported name. */
+  readonly action: string;
+  /** The hashes of the action's transactions that were mined before it stopped, in order. */
+  readonly transactions: readonly Hex[];
+  /**
+   * The contract function of the transaction that failed (`writeChunk`, `registerManifest`,
+   * `settle`, `attestComplete`), or null when a read between two transactions failed.
+   */
+  readonly failedStep: string | null;
+  /**
+   * What the action was working on when it stopped. `storeFile`: `fileId`, and `chunkIndex`, the
+   * index of the chunk concerned or null for the manifest. `settleEditionSale`: `saleId`.
+   * `attestFileComplete`: `fileId`, `completeThrough` and `chunkCount`.
+   */
+  readonly context: Readonly<Record<string, unknown>>;
+  constructor(
+    stopped: { readonly action: string; readonly transactions: readonly Hex[]; readonly failedStep: string | null; readonly context: Readonly<Record<string, unknown>> },
+    cause: unknown
+  ) {
+    const count = stopped.transactions.length;
+    // viem's messages run over many lines; the first one names the failure.
+    const reason = (cause instanceof Error ? cause.message : String(cause)).split("\n")[0] ?? "";
+    super(
+      "ACTION_INCOMPLETE",
+      `${stopped.action} stopped at ${stopped.failedStep ?? "a read"} after ${count} of its transactions ${count === 1 ? "was" : "were"} mined (${stopped.transactions.join(", ")}): ${reason}`,
+      { cause }
+    );
+    this.name = "IncompleteActionError";
+    this.action = stopped.action;
+    this.transactions = stopped.transactions;
+    this.failedStep = stopped.failedStep;
+    this.context = stopped.context;
+  }
+}
+
 /** A step cannot run in the state the chain is in. `code` says which. */
 export class FlowError extends StreamSdkError {
   constructor(code: FlowErrorCode, message: string, options?: StreamErrorOptions) {
@@ -188,7 +269,11 @@ export type StreamErrorCode =
   /** The chain's clock, as the RPC reports it, is far from this computer's: no deadline is set from it. */
   | "CLOCK_MISMATCH"
   /** A transaction was mined but reverted. */
-  | "TRANSACTION_REVERTED";
+  | "TRANSACTION_REVERTED"
+  /** A transaction was cancelled or replaced by a different one before it was mined. */
+  | "TRANSACTION_REPLACED"
+  /** An action of several transactions stopped after at least one of them was mined. */
+  | "ACTION_INCOMPLETE";
 
 export type FlowErrorCode =
   /** The instance has no open gate, or the gate no longer holds its roles. */

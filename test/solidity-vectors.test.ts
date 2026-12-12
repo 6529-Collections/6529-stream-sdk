@@ -169,6 +169,18 @@ describe("item hashing", () => {
     expect(licenseKey("CC0-1.0")).toBe(CC0_LICENSE_KEY);
     expect(licenseKey("É")).toBe(keccak256(toBytes("É")));
   });
+
+  // An identifier may hold only digits and the letters a to f after "0x", and it is still text.
+  // The expected keys are keccak256 of the lowercased ASCII text, computed outside this library
+  // with Foundry: cast keccak "$(cast from-utf8 0xabcd)".
+  it.each([
+    ["0xABCD", "0x77b446f7f7431b79d3ee0ee3faafefd90f1f8cc91b5c88cf21bac16ac0c8590b"],
+    ["0xabcd", "0x77b446f7f7431b79d3ee0ee3faafefd90f1f8cc91b5c88cf21bac16ac0c8590b"],
+    ["0x00", "0x27489e20a0060b723a1748bdff5e44570ee9fae64141728105692eac6031e8a4"],
+    ["0x", "0x39bef1777deb3dfb14f64b9f81ced092c501fee72f90e93d03bb95ee89df9837"],
+  ])("licenseKey(%s) hashes the identifier's text, also when it reads as a hex number", (spdxId, key) => {
+    expect(licenseKey(spdxId)).toBe(key);
+  });
 });
 
 describe("package trees", () => {

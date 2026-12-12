@@ -1,10 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 import { isAddressEqual, zeroAddress, type Address, type Hex } from "viem";
 
-import { CC0_SPDX_ID, CURRENCY_DEFAULT, CURRENCY_ETH, DENOMINATOR, FILE_ROLE, ITEM_KIND, PARTY_ROLE, SALE_KIND, SEED_POLICY, ZERO_HASH } from "./constants.js";
+import {
+  CC0_SPDX_ID,
+  CURRENCY_DEFAULT,
+  CURRENCY_ETH,
+  DENOMINATOR,
+  FILE_ROLE,
+  ITEM_KIND,
+  MAX_LICENSE_ID_BYTES,
+  MAX_PARTIES,
+  PARTY_ROLE,
+  SALE_KIND,
+  SEED_POLICY,
+  ZERO_HASH,
+} from "./constants.js";
 import { FlowError } from "./errors.js";
 import type { StreamProtocol } from "./instance.js";
 import { mediaHash } from "./hashing/items.js";
+import { assertMediaCount } from "./media.js";
 import type { License, MediaFile, PackageItem, Party, Payee } from "./types.js";
 
 /** What a work by one artist needs before it can be approved and minted. */
@@ -39,11 +53,6 @@ export interface BuiltItem {
   readonly item: PackageItem;
   readonly media: readonly MediaFile[];
 }
-
-/** The most parties one item names (`Limits.MAX_PARTIES`). */
-const MAX_PARTIES = 16;
-/** The longest SPDX identifier (`Limits.MAX_LICENSE_ID_BYTES`). */
-const MAX_LICENSE_ID_BYTES = 64;
 
 /** One rule an item breaks: a stable name, and a sentence for people. */
 export interface ItemProblem {
@@ -156,7 +165,9 @@ export function canonicalPayees(payees: readonly Payee[]): Payee[] {
  * fields to the artist before any signature.
  *
  * Payees are put in the order the contracts accept, and the item is checked with
- * `itemProblems`: the first broken rule is thrown as a `FlowError` whose message names it.
+ * `itemProblems`: the first broken rule is thrown as a `FlowError` whose message names it. A
+ * media list of more than `MAX_MEDIA_FILES` (32) files, the primary one included, is refused
+ * the same way: no record can list it.
  *
  * Not checked here, because it needs the chain: that a payee named by artist ID is the account
  * of one of the parties, and that the files are registered. The registry refuses the item at
@@ -173,6 +184,7 @@ export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem
   if (media.slice(1).some((file) => file.role === FILE_ROLE.PRIMARY)) {
     throw new FlowError("INVALID_INPUT", "A work has exactly one primary file, and it comes first.");
   }
+  assertMediaCount(media);
   const parties: Party[] = [
     { account: draft.artist, role: PARTY_ROLE.ARTIST },
     ...(draft.collaborators ?? []).map((account) => ({ account, role: PARTY_ROLE.COLLABORATOR })),

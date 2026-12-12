@@ -2,7 +2,7 @@
 import { bytesToHex, isAddressEqual, keccak256, toBytes, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { readContract, simulateContract } from "viem/actions";
 
-import { INDEPENDENT_FORM, PACKAGE_STATUS, PRODUCT } from "../constants.js";
+import { INDEPENDENT_FORM, MAX_PROOF_DEPTH, PACKAGE_STATUS, PRODUCT } from "../constants.js";
 import { encodeStreamMintRequest } from "../encoding.js";
 import { FlowError } from "../errors.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
@@ -161,6 +161,9 @@ export async function readNextMoveNonce(client: Client, instance: StreamInstance
   throw new FlowError("NO_MOVE_NONCE", `Artist ${artistId} has no unused move nonce below ${limit}.`);
 }
 
+/** The error a token contract answers for a token that does not exist: never minted, or burned. */
+const NONEXISTENT_TOKEN = "ERC721NonexistentToken";
+
 /**
  * The token already minted from `item` on `token`, or null.
  *
@@ -177,14 +180,17 @@ export async function readNextMoveNonce(client: Client, instance: StreamInstance
  * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol).
  *
  * @throws FlowError `CONTENT_ALREADY_MINTED` when the content is minted as another item.
+ * @throws the read's own error when `itemHashOf` fails in any other way than the token's
+ * `ERC721NonexistentToken`: only that error says the token was burned.
  */
 export async function readMintedToken(client: Client, instance: StreamInstance, token: Address, item: PackageItem): Promise<bigint | null> {
   await assertInstanceChain(client, instance);
   const onToken = { address: token, abi: stream6529Abi } as const;
   const minted = await readContract(client, { ...onToken, functionName: "tokenOfContent", args: [item.contentHash] });
   if (minted === 0n) return null;
-  // `itemHashOf` reverts for a token that was burned.
-  const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [minted] }), null);
+  // The content names a token, so it was minted. `itemHashOf` reverts with the token's
+  // nonexistent-token error once that token is burned; no other failure says so.
+  const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [minted] }), null, NONEXISTENT_TOKEN);
   if (mintedItem === null) return null;
   if (mintedItem !== itemHash(instance.protocol, item)) {
     throw new FlowError("CONTENT_ALREADY_MINTED", `This primary file is already token ${minted} of ${token}, minted from another item.`, {
@@ -241,6 +247,9 @@ export interface ContentState {
  * for the curated token and of
  * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol)
  * for an artist's own contract (their `_checkContent`).
+ *
+ * @throws the read's own error when `itemHashOf` fails in any other way than the token's
+ * `ERC721NonexistentToken`: only that error says the token was burned.
  */
 export async function readContentState(
   client: Client,
@@ -260,8 +269,9 @@ export async function readContentState(
     readContract(client, { ...policy, functionName: "isBarred", args: [hash] }),
   ]);
   if (tokenId === 0n) return { status: "unused", tokenId: null, sameItem: null, releasedTo: 0n, barred, mintable: !barred };
-  // `itemHashOf` reverts for a token that was burned.
-  const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [tokenId] }), null);
+  // The content names a token, so it was minted. `itemHashOf` reverts with the token's
+  // nonexistent-token error once that token is burned; no other failure says so.
+  const mintedItem = await orOnRevert(readContract(client, { ...onToken, functionName: "itemHashOf", args: [tokenId] }), null, NONEXISTENT_TOKEN);
   if (mintedItem !== null) return { status: "live", tokenId, sameItem: mintedItem === hash, releasedTo: 0n, barred, mintable: false };
   const releasedTo = await readContract(client, { ...policy, functionName: "releasedTo", args: [args.token, args.item.contentHash] });
   return { status: "burned", tokenId, sameItem: null, releasedTo, barred, mintable: releasedTo !== 0n && releasedTo === args.artistId && !barred };
@@ -304,6 +314,10 @@ export interface ItemPreview {
  * every party has accepted, the item's proof (checked here), the media files, and whether the
  * content was minted before (`readMintedToken` answers that).
  *
+ * The proof is checked as the start checks it: it leads to the root, and it has at most
+ * `MAX_PROOF_DEPTH` (32) nodes. The registry refuses a longer proof with `ItemNotInPackage`
+ * even when its arithmetic is right.
+ *
  * Contract:
  * [`PackageRegistry.preview`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol).
  *
@@ -320,6 +334,12 @@ export async function previewCuratedItem(
     throw new FlowError("INVALID_INPUT", `The item breaks ${problems.length === 1 ? "a rule" : "rules"} of the package registry: ${problems.map((problem) => `${problem.message} (${problem.rule})`).join(" ")}`);
   }
   const hash = itemHash(instance.protocol, args.item);
+  // The registry's dry run does not look at the proof, so its bound is applied here.
+  if (args.proof.length > MAX_PROOF_DEPTH) {
+    throw new FlowError("INVALID_INPUT", `The proof has ${args.proof.length} nodes, and the package registry takes at most ${MAX_PROOF_DEPTH}: it would refuse the start (ItemNotInPackage).`, {
+      contractError: "ItemNotInPackage",
+    });
+  }
   if (!isPackageItem(args.proof, args.packageRoot, hash)) {
     throw new FlowError("INVALID_INPUT", "The item is not in the package: the proof does not lead to the root.");
   }

@@ -12,8 +12,8 @@ import { stream6529Abi } from "../generated/abis/Stream6529.js";
 import { streamWorkFacts6529Abi } from "../generated/abis/StreamWorkFacts6529.js";
 import { uniformEditionAuctionAbi } from "../generated/abis/UniformEditionAuction.js";
 import { saleId as saleIdOf } from "../hashing/ids.js";
-import { mediaHash } from "../hashing/items.js";
 import { type StreamInstance } from "../instance.js";
+import { assertMediaList } from "../media.js";
 import { readIsWallet } from "../reads/accounts.js";
 import { gateOf, previewCuratedItem, readMintedToken, readNextMoveNonce, readPackageStatus, readStoredProfile } from "../reads/creation.js";
 import { chainDeadline, isContractRevert, orOnRevert } from "../reads/chain.js";
@@ -248,8 +248,19 @@ export interface StartedSale {
  * opening bid) it is `EnglishAuction.startWithBid`, and the record is opened afterwards with
  * `openRecord`.
  *
+ * `startWithBid` creates neither the seller vault nor the royalty vault. Proceeds and royalties
+ * are paid to the two addresses all the same and wait there. The release actions create a
+ * vault before its first release (`releaseFromVault`, `collectRoyalties`), and `createVault`
+ * creates one on its own.
+ *
  * If the item is minted already nothing is sent and its token is returned. The check compares
  * item hashes as well as the content (`readMintedToken`).
+ *
+ * The media list is checked first, on both paths, against the rules `StreamWorkFacts6529.open`
+ * applies to it. A list has 1 to `MAX_MEDIA_FILES` (32) files and one primary file, which comes
+ * first and carries the item's `contentHash`, and it hashes to the item's `mediaHash`.
+ * `startWithBid` does not carry the list, so nothing on chain stops the mint of a work whose
+ * record `open` then refuses every time.
  *
  * Contract:
  * [`SaleStarter.start`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/SaleStarter.sol),
@@ -263,7 +274,7 @@ export async function startCuratedSale(
     readonly packageRoot: Hex;
     readonly item: PackageItem;
     readonly proof: readonly Hex[];
-    /** The item's media list; it must hash to the item's `mediaHash`. */
+    /** The item's media list: at most `MAX_MEDIA_FILES` files, hashing to the item's `mediaHash`. */
     readonly media: readonly MediaFile[];
     /** From `signMove`. Omit it and the connected wallet signs now. */
     readonly move?: SignedMove;
@@ -272,9 +283,7 @@ export async function startCuratedSale(
 ): Promise<StartedSale> {
   await assertReady(clients, instance);
   const token = instance.addresses.stream;
-  if (mediaHash(instance.protocol, args.media) !== args.item.mediaHash) {
-    throw new FlowError("INVALID_INPUT", "The media list does not hash to the item's mediaHash.");
-  }
+  assertMediaList(instance.protocol, args.item, args.media);
   const minted = await readMintedToken(clients.public, instance, token, args.item);
   if (minted !== null) return { tokenId: minted, saleId: saleIdOf(token, minted), sent: null };
   const move = args.move ?? (await signMove(clients, instance, args));
@@ -311,30 +320,42 @@ export async function startCuratedSale(
  *
  * Contract: [`StreamWorkFacts6529.open`,
  * `markOnChainComplete`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol).
+ *
+ * @returns `opened` and `completed`, the transaction of each step, null for a step that was
+ * not sent; and `onChainComplete`, whether the record is complete on chain now. With
+ * `completed` null it tells the two reasons apart: true when the record was complete already,
+ * false when a file is not stored in full yet and the record cannot be marked.
  */
 export async function openRecord(
   clients: StreamClients,
   instance: StreamInstance,
   args: { readonly token?: Address; readonly tokenId: bigint; readonly item: PackageItem; readonly media: readonly MediaFile[] }
-): Promise<{ opened: Sent | null; completed: Sent | null }> {
+): Promise<{ opened: Sent | null; completed: Sent | null; onChainComplete: boolean }> {
   await assertReady(clients, instance);
   const token = args.token ?? instance.addresses.stream;
   const facts = { address: instance.addresses.workFacts, abi: streamWorkFacts6529Abi } as const;
   const read = () => readContract(clients.public, { ...facts, functionName: "factsOf", args: [token, args.tokenId] });
   let opened: Sent | null = null;
   if (!(await read()).opened) {
+    // `open` reverts for such a list with `InvalidRecord`, which names no reason.
+    assertMediaList(instance.protocol, args.item, args.media);
     opened = await send(clients, instance, { ...facts, functionName: "open", args: [token, args.tokenId, args.item, args.media] });
   }
   // Read again: someone may have completed it in between, and completion needs every chunk stored.
   let completed: Sent | null = null;
-  if (!(await read()).onChainComplete) {
+  let onChainComplete = (await read()).onChainComplete;
+  if (!onChainComplete) {
     const possible = await orOnRevert(
       simulateContract(clients.public, { ...facts, functionName: "markOnChainComplete", args: [token, args.tokenId], account: accountOf(clients) }),
       null
     );
-    if (possible) completed = await send(clients, instance, { ...facts, functionName: "markOnChainComplete", args: [token, args.tokenId] });
+    if (possible) {
+      completed = await send(clients, instance, { ...facts, functionName: "markOnChainComplete", args: [token, args.tokenId] });
+      // A mined `markOnChainComplete` returns with the record complete, whoever completed it.
+      onChainComplete = true;
+    }
   }
-  return { opened, completed };
+  return { opened, completed, onChainComplete };
 }
 
 /**

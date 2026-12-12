@@ -3,7 +3,7 @@ import type { Address, Client, Hex } from "viem";
 import { readContract } from "viem/actions";
 
 import { SLOT_RENDERER } from "../constants.js";
-import { StreamSdkError } from "../errors.js";
+import { FlowError, StreamSdkError } from "../errors.js";
 import { contentStoreAbi } from "../generated/abis/ContentStore.js";
 import { stream6529Abi } from "../generated/abis/Stream6529.js";
 import { streamWorkFacts6529Abi } from "../generated/abis/StreamWorkFacts6529.js";
@@ -13,10 +13,12 @@ import { licenseKey } from "../hashing/items.js";
 import { workStateHash, type WorkState } from "../hashing/workState.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import { chainDeadline } from "../reads/chain.js";
+import { readAt } from "../reads/pinned.js";
 import type { WorkRef } from "../reads/work.js";
 import { relicenseTypedData, renouncePowersTypedData, royaltyRateChangeTypedData, signingDomains, walletProof } from "../signing/messages.js";
 import type { License } from "../types.js";
 import { assertReady, send, sign, type Sent, type StreamClients } from "./shared.js";
+import { tracked, type Progress } from "./steps.js";
 
 /** A work's changeable state and the hash that names it. */
 export interface WorkStateRead extends WorkState {
@@ -285,32 +287,77 @@ export async function addLocator(
   });
 }
 
+/** What `attestFileComplete` did, and how far the attestation is. */
+export interface FileAttestation {
+  /** True when the whole file is attested: `completeThrough` is `chunkCount`. */
+  readonly complete: boolean;
+  /** The store's attested prefix after the last transaction: how many leading chunks it has checked. */
+  readonly completeThrough: bigint;
+  /** The number of chunks the file's manifest lists. */
+  readonly chunkCount: bigint;
+  /** The transactions sent, in order; empty when the file was attested already. */
+  readonly transactions: Sent[];
+}
+
 /**
  * Attests that the content store holds every chunk of a file, so the file counts as on chain.
  * Anyone can.
  *
- * A large file is attested over several calls of `chunksPerCall` chunks (default 64); this
- * sends them until the file is attested. Nothing is sent when it already is.
+ * A large file is attested over several calls of `chunksPerCall` chunks (default 64). This
+ * sends them until the store's attested prefix, `completeThrough`, is the file's chunk count,
+ * and sends nothing when it already is.
  *
- * Contract: [`ContentStore.attestComplete`,
- * `isComplete`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
+ * Storing every chunk does not attest a file. `isComplete` answers true for such a file by
+ * checking each chunk past the attested prefix, and the store's interface says that for the
+ * largest files this check costs more gas than one transaction's gas cap. After the attestation
+ * it checks no chunk.
+ *
+ * At most `maxTransactions` (default 80) are sent. When they run out first, `complete` is
+ * false and `completeThrough` says how many chunks are attested; call again to go on.
+ *
+ * Contract: [`ContentStore.attestComplete`, `completeThrough`,
+ * `fileInfo`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
  *
  * @throws from the simulation, with `ContentChunkMissing`, if a chunk was never written.
+ * @throws IncompleteActionError when a step fails after an earlier attestation was mined. It
+ * carries the hashes mined so far, and `context.completeThrough` says how far the store is.
  */
 export async function attestFileComplete(
   clients: StreamClients,
   instance: StreamInstance,
   args: { readonly fileId: Hex; readonly chunksPerCall?: number; readonly maxTransactions?: number }
-): Promise<{ complete: boolean; transactions: Sent[] }> {
+): Promise<FileAttestation> {
+  const chunksPerCall = args.chunksPerCall ?? 64;
+  const maxTransactions = args.maxTransactions ?? 80;
+  // A step of no chunks attests nothing, and the loop would spend every transaction on it.
+  if (!Number.isSafeInteger(chunksPerCall) || chunksPerCall <= 0) {
+    throw new FlowError("INVALID_INPUT", `chunksPerCall is a whole number above 0; got ${chunksPerCall}.`);
+  }
+  if (!Number.isSafeInteger(maxTransactions) || maxTransactions < 0) {
+    throw new FlowError("INVALID_INPUT", `maxTransactions is a whole number, 0 or above; got ${maxTransactions}.`);
+  }
   await assertReady(clients, instance);
   const store = { address: instance.addresses.contentStore, abi: contentStoreAbi } as const;
-  const isComplete = () => readContract(clients.public, { ...store, functionName: "isComplete", args: [args.fileId] });
+  // `fileInfo` reverts for a file the store does not know; `completeThrough` answers 0 for it.
+  const { chunkCount } = await readContract(clients.public, { ...store, functionName: "fileInfo", args: [args.fileId] });
+  // After a send the prefix is read at the block of its receipt. A public RPC is many nodes,
+  // and one that is a block behind would answer the old prefix and have the step sent again.
+  const attested = (blockNumber?: bigint) => readAt(clients.public, blockNumber, { ...store, functionName: "completeThrough", args: [args.fileId] });
   const transactions: Sent[] = [];
-  for (let round = 0; round < (args.maxTransactions ?? 80); round++) {
-    if (await isComplete()) return { complete: true, transactions };
-    transactions.push(await send(clients, instance, { ...store, functionName: "attestComplete", args: [args.fileId, BigInt(args.chunksPerCall ?? 64)] }));
-  }
-  return { complete: await isComplete(), transactions };
+  let completeThrough = await attested();
+  const progress: Progress = { action: "attestFileComplete", transactions: [], step: null, context: { fileId: args.fileId, completeThrough, chunkCount } };
+  return tracked(progress, async () => {
+    while (completeThrough < chunkCount && transactions.length < maxTransactions) {
+      progress.step = "attestComplete";
+      const sent = await send(clients, instance, { ...store, functionName: "attestComplete", args: [args.fileId, BigInt(chunksPerCall)] });
+      transactions.push(sent);
+      progress.transactions.push(sent.hash);
+      progress.step = null;
+      completeThrough = await attested(sent.receipt.blockNumber);
+      progress.context = { fileId: args.fileId, completeThrough, chunkCount };
+    }
+    return { complete: completeThrough === chunkCount, completeThrough, chunkCount, transactions };
+  });
 }
 
 /** The token contract of a work reference. */
