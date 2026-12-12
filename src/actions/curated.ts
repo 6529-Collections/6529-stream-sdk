@@ -105,16 +105,25 @@ export async function registerPackageThroughGate(clients: StreamClients, instanc
  * registry's rules before the wallet is asked to sign, because a broken item is otherwise found
  * only when its sale starts.
  *
- * `profile` is used only when the wallet has no account yet, and is then stored on the new
- * account: its 6529 profile ID and the hash of its profile document. An existing account's
- * stored fields are always used. The deadline is `lifetimeSeconds` (default one hour) after the
- * chain's latest block.
+ * `profile` is the wallet's 6529 profile ID and the hash of its profile document. A wallet's
+ * first acceptance stores them on its new account. An acceptance by a wallet that has an
+ * account must repeat the fields stored there, so those are signed, and they come from the RPC.
+ *
+ * The wallet signs these fields. When `profile` is given and the RPC answers other fields as
+ * stored, nothing is signed: either the account's fields are not the ones the caller means, or
+ * the RPC's answer is wrong. Pass `profile` whenever the fields are known. Without it, the
+ * fields the RPC answers for an account are signed as they are.
+ *
+ * The deadline is `lifetimeSeconds` (default one hour) after the chain's latest block.
  *
  * Contract:
  * [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol);
  * message `PackageAcceptance` (`packageAcceptanceTypedData`).
  *
  * @returns the transaction, or null when the wallet had accepted this root already.
+ * @throws FlowError `MISMATCH` when `profile` differs from the fields the RPC answers for the
+ * wallet's account. The registry refuses such an acceptance with `ProfileMismatch`.
+ * @throws FlowError `INVALID_INPUT` when the wallet has no account and no `profile` is given.
  */
 export async function acceptPackage(
   clients: StreamClients,
@@ -138,7 +147,17 @@ export async function acceptPackage(
   const registry = { address: instance.addresses.packageRegistry, abi: packageRegistryAbi } as const;
   const accepted = await readContract(clients.public, { ...registry, functionName: "acceptedAs", args: [args.packageRoot, account] });
   if (accepted !== 0n) return null;
-  const profile = (await readStoredProfile(clients.public, instance, account)) ?? args.profile;
+  const stored = await readStoredProfile(clients.public, instance, account);
+  const sameHash = (one: Hex, other: Hex) => one.toLowerCase() === other.toLowerCase();
+  if (stored && args.profile && !(sameHash(stored.profileId, args.profile.profileId) && sameHash(stored.profileDocHash, args.profile.profileDocHash))) {
+    // The fields are signed, and the stored ones come from the RPC: they do not replace the ones the caller named.
+    throw new FlowError(
+      "MISMATCH",
+      `The profile fields given differ from the ones the chain answers for the account of ${account}. Nothing was signed. An acceptance by a wallet that has an account must repeat the account's stored fields.`,
+      { contractError: "ProfileMismatch" }
+    );
+  }
+  const profile = stored ?? args.profile;
   if (!profile) {
     throw new FlowError("INVALID_INPUT", "This wallet has no account yet: pass the profile fields its first acceptance stores.");
   }
