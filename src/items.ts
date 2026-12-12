@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: Apache-2.0
-import { isAddressEqual, zeroAddress, type Address, type Hex } from "viem";
+import { isAddressEqual, size, zeroAddress, type Address, type Hex } from "viem";
 
 import {
   CC0_SPDX_ID,
@@ -10,6 +10,7 @@ import {
   ITEM_KIND,
   MAX_LICENSE_ID_BYTES,
   MAX_PARTIES,
+  MAX_PAYEES,
   PARTY_ROLE,
   SALE_KIND,
   SEED_POLICY,
@@ -61,6 +62,7 @@ export interface ItemProblem {
     | "LEAD_ARTIST_ROLE"
     | "PARTY_ROLE"
     | "PARTY_TWICE"
+    | "LEAD_NOT_CONTRACT_ARTIST"
     | "PAYEE_COUNT"
     | "PAYEE_NAMED_ONE_WAY"
     | "PAYEE_SHARE_ZERO"
@@ -70,39 +72,82 @@ export interface ItemProblem {
     | "SHARES_TOTAL"
     | "SALE_TERMS"
     | "SEED"
-    | "LICENSE_ID";
+    | "LICENSE_ID"
+    | "CONTENT_HASH"
+    | "KIND"
+    | "EDITION_TERMS";
   readonly message: string;
 }
 
+/** `EditionRules.MAX_PARAMS_BYTES`: the most bytes of `params` in an item's edition terms. */
+const MAX_EDITION_PARAMS_BYTES = 64;
+
 /**
- * The rules of an item that can be checked without the chain, each with its name: the ones the
- * package registry enforces when a sale starts.
+ * The rules of an item that this library checks without the chain, each with its name. They
+ * are rules the registry of the item's contract applies when the sale starts: the package
+ * registry for the curated contract, the Independent Stream registry for an artist's own.
  *
  * An item that breaks one is approved and accepted all the same. The registry refuses it
- * (`InvalidItem`, with no reason) only when the sale starts, after every party has signed. Run
- * this before anyone signs; `previewCuratedItem` also asks the registry.
+ * (`InvalidItem` or `InvalidMintRequest`, with no reason) only when the sale starts, after
+ * every party has signed. Run this before anyone signs; `previewCuratedItem` also asks the
+ * package registry.
  *
- * `independent: true` checks an item for an artist's own contract, where a payee named by
- * address need not be a party.
+ * For the curated contract the rules are those of the package registry on parties, payees,
+ * sale terms, seed, license ID, content hash, kind and edition terms. An original has empty
+ * edition terms, and an edition master's terms name a sale kind and hold at most 64 bytes of
+ * params.
  *
- * Contract: `_checkItem` of
- * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol)
- * and the payee order of
+ * `independent: true` checks an item for an artist's own contract by the rules of the
+ * Independent Stream registry, which differ:
+ *
+ * - the sale is in ETH, named as `CURRENCY_ETH`: the default-currency value is refused;
+ * - an item has 1 to 64 payees (`MAX_PAYEES`), and a payee named by address need not be a party;
+ * - a payee named by artist ID is one of the parties: a party's address, read as a number, is
+ *   that ID;
+ * - with `artistId`, the artist ID the contract is listed for, the first party is the address
+ *   of that ID (`artistIdAddress`);
+ * - the edition terms are not checked: that registry has no rule on them.
+ *
+ * The rules on party roles, on listing a party once, on the lead artist's own address as a
+ * payee and on the seed are applied to such an item too, although that registry does not ask
+ * for them.
+ *
+ * Not checked, because it needs more than the item:
+ *
+ * - the media list, which the item names only by hash (the start actions check it);
+ * - that the files and the license text are registered, and that a CC0 license names the
+ *   instance's CC0 text;
+ * - for the curated contract, which account each party's wallet belongs to: two wallets of one
+ *   account are one party there, and a payee named by artist ID is the account of a party;
+ * - for an artist's own contract, that each payee named by artist ID has a payout address
+ *   when the sale starts, and that the contract of an edition master has a listed editions
+ *   contract.
+ *
+ * Contract: `_checkItem`, `_checkTerms` and `_checkParties` of
+ * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol),
+ * [`EditionRules.isValid`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/editions/EditionRules.sol),
+ * `_checkItem` and `_checkParties` of
+ * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol),
+ * and the payee rules of
  * [`Splits`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/Splits.sol).
  */
-export function itemProblems(item: PackageItem, options: { readonly independent?: boolean } = {}): ItemProblem[] {
+export function itemProblems(item: PackageItem, options: { readonly independent?: boolean; readonly artistId?: bigint } = {}): ItemProblem[] {
   const problems: ItemProblem[] = [];
   const add = (rule: ItemProblem["rule"], message: string) => problems.push({ rule, message });
   const { parties, payees } = item;
   const lead = parties[0]?.account;
+  const independent = options.independent === true;
 
   if (parties.length === 0 || parties.length > MAX_PARTIES) add("PARTIES", `An item names 1 to ${MAX_PARTIES} parties.`);
   if (parties[0] && parties[0].role !== PARTY_ROLE.ARTIST) add("LEAD_ARTIST_ROLE", "The first party is the lead artist and has the artist role.");
   if (parties.some((party) => party.role > PARTY_ROLE.COLLABORATOR)) add("PARTY_ROLE", "A party is an artist (0) or a collaborator (1).");
   if (new Set(parties.map((party) => party.account.toLowerCase())).size !== parties.length) add("PARTY_TWICE", "Each party is listed once.");
+  if (independent && options.artistId !== undefined && lead && BigInt(lead) !== options.artistId) {
+    add("LEAD_NOT_CONTRACT_ARTIST", `The first party of an item for an artist's own contract is the address of the contract's artist ID ${options.artistId} (artistIdAddress), and this item names ${lead}.`);
+  }
 
-  if (payees.length === 0 || (!options.independent && payees.length > parties.length)) {
-    add("PAYEE_COUNT", "An item has at least one payee and no more payees than parties.");
+  if (payees.length === 0 || payees.length > (independent ? MAX_PAYEES : parties.length)) {
+    add("PAYEE_COUNT", independent ? `An item for an artist's own contract has 1 to ${MAX_PAYEES} payees.` : "An item has at least one payee and no more payees than parties.");
   }
   payees.forEach((payee, index) => {
     const byAddress = payee.artistId === 0n;
@@ -118,20 +163,43 @@ export function itemProblems(item: PackageItem, options: { readonly independent?
     if (byAddress && lead && isAddressEqual(payee.account, lead)) {
       add("PAYEE_IS_LEAD_ADDRESS", "The lead artist is paid through its account (by artist ID), not at its address.");
     }
-    if (byAddress && !options.independent && !isAddressEqual(payee.account, zeroAddress) && !parties.some((party) => isAddressEqual(party.account, payee.account))) {
+    if (byAddress && !independent && !isAddressEqual(payee.account, zeroAddress) && !parties.some((party) => isAddressEqual(party.account, payee.account))) {
       add("PAYEE_NOT_A_PARTY", `Payee ${payee.account} is not a party of the work: nobody is paid without accepting the package.`);
+    }
+    // The Independent Stream registry knows a party's account by its address alone.
+    if (!byAddress && independent && !parties.some((party) => BigInt(party.account) === payee.artistId)) {
+      add("PAYEE_NOT_A_PARTY", `Payee ${index}, artist ${payee.artistId}, is not a party of the work: a payee named by artist ID is the address of one of the parties, read as a number.`);
     }
   });
   if (payees.reduce((sum, payee) => sum + payee.share, 0) !== DENOMINATOR) add("SHARES_TOTAL", "The payees' shares add up to 100,000.");
 
-  if (BigInt(item.sale.saleKind) === 0n || ![CURRENCY_ETH, CURRENCY_DEFAULT].some((currency) => isAddressEqual(currency, item.sale.currency))) {
-    add("SALE_TERMS", "The sale names a sale kind, and ETH (or the default currency, which is ETH).");
+  const currencies = independent ? [CURRENCY_ETH] : [CURRENCY_ETH, CURRENCY_DEFAULT];
+  if (BigInt(item.sale.saleKind) === 0n || !currencies.some((currency) => isAddressEqual(currency, item.sale.currency))) {
+    add(
+      "SALE_TERMS",
+      independent
+        ? "The sale names a sale kind, and ETH as the zero address (CURRENCY_ETH): an artist's own contract does not take the default-currency value."
+        : "The sale names a sale kind, and ETH (or the default currency, which is ETH)."
+    );
   }
   if (item.seedPolicy > SEED_POLICY.VRF || (item.seedPolicy === SEED_POLICY.ARTIST) !== (BigInt(item.seed) !== 0n)) {
     add("SEED", "A seed is given exactly when the seed policy is the artist's own seed.");
   }
   if (!/^[A-Za-z0-9.+-]+$/.test(item.license.spdxId) || item.license.spdxId.length > MAX_LICENSE_ID_BYTES) {
     add("LICENSE_ID", `A license ID is 1 to ${MAX_LICENSE_ID_BYTES} characters from A-Z, a-z, 0-9, ".", "+" and "-".`);
+  }
+  if (BigInt(item.contentHash) === 0n) add("CONTENT_HASH", "The content hash is the SHA-256 of the primary file, and is never zero.");
+  if (item.kind > ITEM_KIND.EDITION_MASTER) add("KIND", "An item is an original (0) or an edition master (1).");
+  // Edition terms are a rule of the package registry alone.
+  if (!independent) {
+    const { edition } = item;
+    if (item.kind === ITEM_KIND.ORIGINAL) {
+      if (edition.maxCount !== 0 || !isAddressEqual(edition.currency, zeroAddress) || BigInt(edition.saleKind) !== 0n || size(edition.params) !== 0) {
+        add("EDITION_TERMS", "An original has empty edition terms: no maximum count, the zero currency, no sale kind and no params.");
+      }
+    } else if (BigInt(edition.saleKind) === 0n || size(edition.params) > MAX_EDITION_PARAMS_BYTES) {
+      add("EDITION_TERMS", `The edition terms of an edition master name a sale kind and hold at most ${MAX_EDITION_PARAMS_BYTES} bytes of params.`);
+    }
   }
   return problems;
 }
@@ -169,9 +237,14 @@ export function canonicalPayees(payees: readonly Payee[]): Payee[] {
  * media list of more than `MAX_MEDIA_FILES` (32) files, the primary one included, is refused
  * the same way: no record can list it.
  *
- * Not checked here, because it needs the chain: that a payee named by artist ID is the account
- * of one of the parties, and that the files are registered. The registry refuses the item at
- * the start of the sale otherwise.
+ * Not checked here, because it needs the chain: for the curated contract, that a payee named by
+ * artist ID is the account of one of the parties; for every contract, that the files are
+ * registered. The registry refuses the item at the start of the sale otherwise.
+ *
+ * The item is checked by the rules of the curated contract. For an artist's own contract,
+ * check it also with `itemProblems(item, { independent: true, artistId })`: there the first
+ * party is the address of the contract's artist ID (`artistIdAddress`), which is not always
+ * the artist's wallet.
  *
  * Contract: the `PackageItem` struct of
  * [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/PackageTypes.sol).

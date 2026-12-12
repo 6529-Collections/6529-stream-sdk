@@ -89,7 +89,13 @@ describe("a site's own sender and signer", () => {
       chainId: instance.chainId,
       contracts: {
         [instance.addresses.englishAuction]: { abi: englishAuctionAbi, functions: { settle } },
-        [instance.addresses.independentRegistry]: { abi: independentStreamRegistryAbi, functions: { itemOf: () => ({ approved: true, used: false, royaltyRate: 5000 }) } },
+        [instance.addresses.independentRegistry]: {
+          abi: independentStreamRegistryAbi,
+          functions: {
+            itemOf: () => ({ approved: true, used: false, royaltyRate: 5000 }),
+            listingOf: () => ({ artistId: BigInt(vectors.independent.artist as Address), status: 1, form: 0, feeShare: 10_000, deployer: zeroAddress, partner: zeroAddress }),
+          },
+        },
       },
       // An older viem waits for a receipt by polling blocks and asks for the transaction first.
       pollingInterval: 20,
