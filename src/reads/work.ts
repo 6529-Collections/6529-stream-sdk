@@ -14,7 +14,7 @@ import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import type { ArtistIdentity, MediaFile, PackageItem, Payee } from "../types.js";
 import { chainTime, orOnRevert, type LogScanOptions } from "./chain.js";
 import { readAt } from "./pinned.js";
-import { describeFile, itemOf, mintOf } from "./workParts.js";
+import { describeFile, itemOf, listingOf, mintOf } from "./workParts.js";
 
 /** Which work: a token ID of the curated `Stream6529`, or of an artist's own contract when `token` is given. */
 export interface WorkRef {
@@ -37,12 +37,41 @@ const OUTCOME_NAMES: Record<number, FirstSaleOutcome> = {
   [OUTCOME.RESCUED]: "rescued",
 };
 
+/**
+ * How the Independent Stream registry lists an artist's own token contract. Only a contract
+ * the registry has listed has one: a read of any other contract throws `NOT_LISTED`.
+ */
+export interface Listing {
+  /**
+   * `"active"`, or `"delisted"` once the network delisted the contract or the artist account
+   * it is listed for. A delisted contract takes no new works, and the auction takes no bids
+   * for its works (`readSale(...).served`). The works minted before stay as they are.
+   */
+  readonly status: "active" | "delisted";
+  /** The artist account the contract is listed for. */
+  readonly artistId: bigint;
+  /** `INDEPENDENT_FORM`: 0 a 1/1 token contract, 1 an editions contract. */
+  readonly form: number;
+  /** The other half of a pair (a 1/1 contract's editions contract, an editions contract's 1/1 contract), or null. */
+  readonly partner: Address | null;
+  /** The network's share of first sales and royalties now, out of 100,000. The network can only lower it. */
+  readonly feeShare: number;
+  /** The version of the deployer that recorded the contract. */
+  readonly templateVersion: number;
+}
+
 /** A work's facts and its record, as the token and the facts contract state them now. */
 export interface Work {
   readonly token: Address;
   readonly tokenId: bigint;
   /** True for the curated `Stream6529`; false for an artist's own Independent Stream contract. */
   readonly curated: boolean;
+  /**
+   * How the Independent Stream registry lists the token contract; null for the curated
+   * `Stream6529`. A work of a contract that was delisted still reads, and `listing.status`
+   * says so.
+   */
+  readonly listing: Listing | null;
   /** The hash of the item the work was minted from: its identity. */
   readonly itemHash: Hex;
   readonly artistId: bigint;
@@ -108,11 +137,19 @@ function tokenOf(instance: StreamInstance, ref: WorkRef): Address {
  * `collectionOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol),
  * [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol),
  * [`Accounts.artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
- * An artist's own contract answers the same functions.
+ * An artist's own contract answers the same functions, and
+ * [`IndependentStreamRegistry.entry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol)
+ * says how it is listed.
+ *
+ * A `token` other than the instance's `Stream6529` is read as an Independent Stream work only
+ * when the instance's registry has listed the contract. Any contract can answer these
+ * functions, so one the registry never listed is refused. A contract that was listed and then
+ * delisted still reads, with `listing.status` `"delisted"`.
  *
  * With `options.blockNumber` every read is made at that block, so the facts describe one state
  * of the chain. Without it each read is answered at the latest block of its own request.
  *
+ * @throws StreamSdkError `NOT_LISTED` if `token` is a contract the Independent Stream registry never listed.
  * @throws StreamSdkError `NO_SUCH_WORK` if the token was never minted (`workOf` then answers zeros).
  * @throws the read's own error when `ownerOf` fails in any other way than the token's
  * `ERC721NonexistentToken`: only that error says the work was burned.
@@ -122,10 +159,11 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
   const token = tokenOf(instance, ref);
   const onToken = { address: token, abi: stream6529Abi } as const;
   const at = options.blockNumber;
+  const listed = listingOf(client, instance, token, at);
   const holder = readAt(client, at, { ...onToken, functionName: "ownerOf", args: [ref.tokenId] });
   // Its failure is judged below, once `workOf` has said whether the token was ever minted.
   holder.catch(() => undefined);
-  const [work, facts] = await Promise.all([
+  const answered = Promise.all([
     readAt(client, at, { ...onToken, functionName: "workOf", args: [ref.tokenId] }).catch((error: unknown) => {
       // No code at the address, or a contract that does not answer workOf: not a Stream token.
       if (error instanceof BaseError && error.walk((cause) => cause instanceof ContractFunctionZeroDataError)) {
@@ -140,6 +178,11 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
       args: [token, ref.tokenId],
     }),
   ]);
+  answered.catch(() => undefined);
+  // The registry's answer is judged first: a contract it never listed is refused, whatever
+  // that contract answers itself.
+  const listing = await listed;
+  const [work, facts] = await answered;
   if (work.itemHash === ZERO_HASH) {
     throw new StreamSdkError("NO_SUCH_WORK", `Token ${ref.tokenId} of ${token} was never minted.`);
   }
@@ -158,6 +201,7 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
     token,
     tokenId: ref.tokenId,
     curated: isAddressEqual(token, instance.addresses.stream),
+    listing,
     itemHash: work.itemHash,
     artistId: work.artistId,
     artist: artist ? artist[0] : null,
@@ -223,6 +267,8 @@ export interface WorkMint {
  *
  * Contract: the `WorkMinted` event of
  * [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol).
+ *
+ * @throws StreamSdkError `NOT_LISTED` if `token` is a contract the Independent Stream registry never listed.
  */
 export async function readWorkMint(
   client: Client,
@@ -231,7 +277,9 @@ export async function readWorkMint(
   options: LogScanOptions = {}
 ): Promise<WorkMint | null> {
   await assertInstanceChain(client, instance);
-  return mintOf(client, instance, tokenOf(instance, ref), ref.tokenId, {}, options);
+  const token = tokenOf(instance, ref);
+  await listingOf(client, instance, token);
+  return mintOf(client, instance, token, ref.tokenId, {}, options);
 }
 
 /** The item a work was minted from, proven against the hash the token stores. */
@@ -266,6 +314,8 @@ export interface WorkItem {
  * Contract: the `RecordOpened` event of
  * [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol);
  * `EnglishAuction.start`, `startWithBid` and `SaleStarter.start` calldata.
+ *
+ * @throws StreamSdkError `NOT_LISTED` if `token` is a contract the Independent Stream registry never listed.
  */
 export async function readWorkItem(
   client: Client,
@@ -275,6 +325,7 @@ export async function readWorkItem(
 ): Promise<WorkItem | null> {
   await assertInstanceChain(client, instance);
   const token = tokenOf(instance, ref);
+  await listingOf(client, instance, token);
   // `workOf` keeps answering for a burned token; `itemHashOf` reverts for one.
   const { itemHash: expected } = await readContract(client, { address: token, abi: stream6529Abi, functionName: "workOf", args: [ref.tokenId] });
   if (expected === ZERO_HASH) return null;

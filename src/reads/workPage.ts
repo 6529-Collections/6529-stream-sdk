@@ -244,8 +244,13 @@ function reasonOf(error: unknown): readonly string[] {
  * Not included: the works of the same artist or collection (`readWorks`), statements about the
  * work (`readStatements`), and artist names (the chain holds profile IDs, not names).
  *
+ * A `token` other than the instance's `Stream6529` must be a contract the instance's
+ * Independent Stream registry has listed. `work.listing` and `sale.listing` then say how it is
+ * listed, and `sale.served` whether the auction still takes bids for it.
+ *
  * Contract: `sources` in the result names the contract and function behind each part.
  *
+ * @throws StreamSdkError `NOT_LISTED` if `token` is a contract the Independent Stream registry never listed.
  * @throws StreamSdkError `NO_SUCH_WORK` if the token was never minted.
  */
 export async function readWorkPage(
@@ -260,12 +265,12 @@ export async function readWorkPage(
   // One block for the work's facts, its record and its file list. Asked fresh: viem remembers
   // the block number for a few seconds.
   const blockNumber = await getBlockNumber(client, { cacheTime: 0 });
-  const [work, sale, saleHistory, metadata] = await Promise.all([
-    readWork(client, instance, at, { blockNumber }),
-    readSale(client, instance, at),
-    readSaleHistory(client, instance, at, options),
-    readTokenMetadata(client, instance, at),
-  ]);
+  const beside = Promise.all([readSale(client, instance, at), readSaleHistory(client, instance, at, options), readTokenMetadata(client, instance, at)]);
+  beside.catch(() => undefined);
+  // The work's own refusal comes first: a contract the registry never listed, or a token never
+  // minted, is reported as that, whatever else fails for the address.
+  const work = await readWork(client, instance, at, { blockNumber });
+  const [sale, saleHistory, metadata] = await beside;
   // The mint and the item are proven against the item hash of this `work`, and the files are
   // the ones its record lists: the token is not asked a second time.
   const minted = mintOf(client, instance, token, ref.tokenId, { itemHash: work.itemHash, blockNumber, burned: work.owner === null }, options);
@@ -395,7 +400,7 @@ export async function readWorkPage(
     },
     filesFetched: { verified: checksOfFiles.filter((status) => status === "verified").length, total: files.length + (work.record.opened ? 1 : 0) },
     sources: {
-      work: { kind: "contract", contract: tokenContract, address: token, reads: "workOf, ownerOf, collectionOf" },
+      work: { kind: "contract", contract: tokenContract, address: token, reads: work.curated ? "workOf, ownerOf, collectionOf" : "workOf, ownerOf, collectionOf; the listing: IndependentStreamRegistry.entry" },
       record: { kind: "contract", contract: "StreamWorkFacts6529", address: a.workFacts, reads: "factsOf" },
       artist: { kind: "contract", contract: "Accounts", address: a.accounts, reads: "artist" },
       item:
@@ -419,7 +424,14 @@ export async function readWorkPage(
         address: a.splitLedger,
         reads: "event WalletCreated, walletFor, releasable, released, isWallet; for a vault nobody has created: network, EnglishAuction.auction, EconomicsResolver.networkFeeRecipient",
       },
-      sale: { kind: "contract", contract: "EnglishAuction", address: a.englishAuction, reads: "auction, auctionClock, minimumBid, pendingDelivery, refusableAt, config, paused" },
+      sale: {
+        kind: "contract",
+        contract: "EnglishAuction",
+        address: a.englishAuction,
+        reads: work.curated
+          ? "auction, auctionClock, minimumBid, pendingDelivery, refusableAt, config, paused"
+          : "auction, auctionClock, minimumBid, pendingDelivery, refusableAt, config, paused; the listing and whether the auction serves the contract: IndependentStreamRegistry.entry, StreamDirectory6529.moduleOf, isActive of the module it names",
+      },
       saleHistory: { kind: "contract", contract: "EnglishAuction", address: a.englishAuction, reads: "events SaleStarted, BidPlaced, SaleSettled" },
       editionSale: { kind: "contract",
         contract: work.curated ? "UniformEditionAuction" : "IndependentEditionAuction",
