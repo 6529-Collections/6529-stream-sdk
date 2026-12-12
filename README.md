@@ -150,7 +150,8 @@ one time and fails the next.
   `readEditionSale`, `readSplit`, `readWorkFiles`, the account reads and the file fetches.
 - These scan events and need the history: `readWorkPage`, `readWorkItem`, `readWorkMint`,
   `readSaleHistory`, `readEditionBids`, `readEdition` (for the original cap), `readWorks`,
-  `readStatements`, `readVault`, `readRoyaltyVault` and `readNetwork` (for scheduled calls).
+  `readStatements`, `readVault`, `readRoyaltyVault`, `readEarlierRoyaltyVaults` and
+  `readNetwork` (for scheduled calls).
 
 Every read that scans events takes two options that help with a pruning provider
 (`LogScanOptions`):
@@ -391,6 +392,7 @@ The library keeps these rules, and your own signing code must keep them too:
 | `parseRecord` | The known keys of a descriptive record, typed |
 | `readEdition` | The edition of a master: copies minted, the sealed maximum, the creator's original cap (from the creation event), a holder's balance |
 | `readSplit`, `readVault`, `readRoyaltyVault`, `readRoyalty` | The seller vault and what each payee can release, any vault by address, the royalty vault, and a royalty for a price |
+| `readEarlierRoyaltyVaults` | The royalty vaults a work had before the network lowered its share of the royalties, and what each still holds |
 | `readEscrow`, `readNetworkVaults` | What the revenue escrow holds for an account, and the network's fee vault and museum vault |
 | `readSale`, `readSaleHistory` | The 1/1 auction's state, top bid, end time and minimum bid, and its bids and settlement |
 | `readEditionSale`, `readEditionBid`, `readEditionBids` | The edition auction's status, ladder, units per step, end times and result, and its bids and outcomes |
@@ -428,6 +430,10 @@ A share does not wait in a vault without limit. Anyone can mark what a payee can
 has passed (180 days at launch), anyone can send the rest of the marked amount to the network.
 `readSplit` shows a mark that runs on a payee's ETH share, and the time it is due, as `mark`.
 The revenue escrow has the same period (`readEscrow`).
+
+When the network lowers its share of a work's royalties, the work gets a new royalty vault.
+What the vault before it holds stays there. `readEarlierRoyaltyVaults` lists those vaults, and
+`collectRoyalties` with `vault` set to one of them moves the seller vault's part on.
 
 A sale started with a first bid (`startCuratedSale` with `firstBid`) creates neither vault.
 Proceeds and royalties are paid to the two addresses all the same and wait there. The ledger
