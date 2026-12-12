@@ -117,6 +117,17 @@ describe("what a batch claim paid, item by item", () => {
     expect(sent.failed).toEqual([]);
   });
 
+  it("the network's share claimed directly after it was paid along is a skipped item, not that payment", async () => {
+    // The ledger paid the network everything it was due along with item 0, so item 1 has nothing to release.
+    const sent = await claimMany(
+      claiming([released(ledger, walletA, 0, first, 5n, 0), released(ledger, walletA, 2, network, 1n, 1), claimFailed(walletA, 2, 1, nothingDue, 2)]),
+      instance,
+      { claims: [firstOfA, { payees: vaultA, index: 2 }], continueOnFailure: true }
+    );
+    expect(sent.amounts).toEqual([5n, 0n]);
+    expect(sent.failed).toMatchObject([{ index: 1, payee: 2, contractError: "NothingToRelease" }]);
+  });
+
   it("an item with neither event is an error: the receipt does not say what happened to it", async () => {
     await expect(claimMany(claiming([released(ledger, walletA, 0, first, 5n, 0)]), instance, { claims, continueOnFailure: true })).rejects.toMatchObject({
       code: "MISSING_EVENT",

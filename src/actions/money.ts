@@ -149,11 +149,14 @@ export async function claimMany(
     args: [args.claims.map((claim) => ({ payees: claim.payees, salt: ZERO_HASH, asset: claim.asset ?? CURRENCY_ETH, payee: BigInt(claim.index) })), args.continueOnFailure ?? false],
   });
   const skipped = parseEventLogs({ abi: claimRouterAbi, logs: sent.receipt.logs, eventName: "ClaimFailed" }).filter((log) => isAddressEqual(log.address, instance.addresses.claimRouter));
-  // The ledger's releases in the order they happened. The router runs the items in order, and
-  // a release emits its own event before the one of the network's share it pays along. So an
+  // The ledger's releases in the order they happened. The router runs the items in order, so an
   // item's release is the first one for its vault, asset and payee after the release of the
-  // paid item before it. A share paid along comes before that point for every later item: it
-  // is the amount of none of them, also when a later item claims the same payee itself.
+  // paid item before it.
+  //
+  // A release pays the network's share of its vault along and emits that event directly after
+  // its own. It is the amount of no item. The item directly after cannot be paid for that
+  // payee: the network was paid everything it was due, and no call that funds the vault runs
+  // before that item. For every later paid item the event lies before the search starts.
   const releases = parseEventLogs({ abi: splitLedgerAbi, logs: sent.receipt.logs, eventName: "Released" }).filter((log) => isAddressEqual(log.address, instance.addresses.splitLedger));
   let from = 0;
   const amounts: bigint[] = [];
