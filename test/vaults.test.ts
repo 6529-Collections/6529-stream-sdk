@@ -102,6 +102,7 @@ function setup(
             // `releasable` does not look at whether the vault exists.
             releasable: () => due,
             released: () => 0n,
+            markOf: () => [0n, 0n],
             network: () => options.ledgerNetwork ?? network,
             createWallet: (payees: readonly Payee[]) => vaultAddress(instance, payees),
             release: releasing,

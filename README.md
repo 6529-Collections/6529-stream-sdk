@@ -423,6 +423,12 @@ later sales go to a second vault, the royalty vault, which splits them between t
 the seller vault. `readRoyaltyVault` shows it, and `collectRoyalties`, which anyone can send,
 moves the seller vault's part on. The payees then take their shares as before.
 
+A share does not wait in a vault without limit. Anyone can mark what a payee can release
+(`SplitLedger.mark`). If the payee has not released up to that level once the unclaimed period
+has passed (180 days at launch), anyone can send the rest of the marked amount to the network.
+`readSplit` shows a mark that runs on a payee's ETH share, and the time it is due, as `mark`.
+The revenue escrow has the same period (`readEscrow`).
+
 A sale started with a first bid (`startCuratedSale` with `firstBid`) creates neither vault.
 Proceeds and royalties are paid to the two addresses all the same and wait there. The ledger
 releases nothing from an address before its vault is created, and `created` on the answers of

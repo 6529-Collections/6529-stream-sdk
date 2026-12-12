@@ -239,6 +239,7 @@ export function mockWork(
           walletFor: (payees: typeof item.payees) => vaultAddress(instance, payees),
           releasable: () => 0n,
           released: () => 0n,
+          markOf: () => [0n, 0n],
           isWallet: () => false,
           ...options.answers?.ledger,
         },

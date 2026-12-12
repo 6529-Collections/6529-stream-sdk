@@ -7,6 +7,7 @@ import { StreamSdkError } from "../errors.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
 import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
 import { stream6529Abi } from "../generated/abis/Stream6529.js";
+import { streamDirectory6529Abi } from "../generated/abis/StreamDirectory6529.js";
 import { streamWorkFacts6529Abi } from "../generated/abis/StreamWorkFacts6529.js";
 import { licenseKey } from "../hashing/items.js";
 import { vaultAddress } from "../hashing/vault.js";
@@ -400,6 +401,32 @@ export async function readRoyalty(client: Client, instance: StreamInstance, ref:
   return { receiver, amount };
 }
 
+/**
+ * A mark that runs on a payee's share of a vault. Anyone can mark what a payee can release
+ * (`SplitLedger.mark`). If the payee has not released up to `target` by `dueAt`, anyone can
+ * then send the rest of the marked amount to the network (`forfeit`).
+ */
+export interface ShareMark {
+  /**
+   * The released total the payee has to reach, in wei: what it had released when the mark was
+   * set, plus what it could release then. Money that arrived later is not part of it.
+   */
+  readonly target: bigint;
+  /** Unix seconds when the mark was set. Nobody can replace a mark that runs, so its clock cannot be restarted. */
+  readonly markedAt: bigint;
+  /**
+   * Unix seconds from which the rest can be sent to the network: `markedAt` plus the unclaimed
+   * period the network has set now (180 days at launch). The ledger reads the period when a
+   * forfeit is sent, so a change of the period moves this time.
+   */
+  readonly dueAt: bigint;
+  /**
+   * What the payee still has to release to reach `target`, in wei. From `dueAt` on, a forfeit
+   * sends this much to the network, and at most what the payee can release at that moment.
+   */
+  readonly remaining: bigint;
+}
+
 /** One payee of a split wallet, with what it can take out now. */
 export interface SplitPayee {
   readonly index: number;
@@ -438,7 +465,8 @@ export interface SplitPayee {
    * Why an `"artist"` payee that has an account is paid nobody right now, or null:
    * - `"frozen"`: the network froze the account; its payout reads zero until the freeze ends.
    * - `"changing"`: a change that moves the payout address is pending.
-   * The vault holds the payee's share meanwhile; nothing is lost.
+   * The vault holds the payee's share meanwhile. A mark on the share keeps running while the
+   * payout is paused (`mark`).
    */
   readonly paused: "frozen" | "changing" | null;
   /**
@@ -457,6 +485,11 @@ export interface SplitPayee {
   readonly releasable: bigint;
   /** ETH this payee has released so far. */
   readonly released: bigint;
+  /**
+   * The mark that runs on this payee's ETH share, or null. Null also for a mark the payee has
+   * released up to: nothing of it can go to the network.
+   */
+  readonly mark: ShareMark | null;
 }
 
 /**
@@ -504,10 +537,19 @@ export interface Split {
  * holds as releasable before that, and releases nothing from it until the vault is created
  * (`createVault`).
  *
- * Contract: [`SplitLedger.walletFor`, `isWallet`, `releasable`,
- * `released`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol),
+ * A share is not held without limit. Anyone can mark what a payee can release now
+ * (`SplitLedger.mark`). If the payee has not released up to the marked level once the
+ * unclaimed period has passed (180 days at launch), anyone can send the rest of the marked
+ * amount to the network (`forfeit`). `mark` on each payee is the mark that runs on its ETH
+ * share, with the time it is due. A release before that time keeps the share.
+ *
+ * Contract: [`SplitLedger.walletFor`, `isWallet`, `releasable`, `released`, `markOf`,
+ * `resolver`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol),
  * with salt zero, as the terms module derives a work's seller vault; [`Accounts.payoutAddress`,
- * `artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
+ * `artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol);
+ * for a mark that runs,
+ * [`StreamDirectory6529.unclaimedPeriod`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamDirectory6529.sol)
+ * on the ledger's resolver.
  */
 export async function readSplit(client: Client, instance: StreamInstance, payees: readonly Payee[]): Promise<Split> {
   await assertInstanceChain(client, instance);
@@ -521,13 +563,21 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
   if (!isAddressEqual(answered, wallet)) {
     throw new StreamSdkError("MISMATCH", `The ledger answers vault ${answered} for this payee list, but its address computed here is ${wallet}.`);
   }
+  // The unclaimed period, asked as the ledger asks it at a forfeit: of its own resolver, now.
+  // Read once, and only when a mark runs.
+  let period: Promise<bigint> | undefined;
+  const unclaimedPeriod = () =>
+    (period ??= readContract(client, { ...ledger, functionName: "resolver" })
+      .then((resolver) => readContract(client, { address: resolver, abi: streamDirectory6529Abi, functionName: "unclaimedPeriod" }))
+      .then(BigInt));
   const rows = await Promise.all(
     payees.map(async (payee, index): Promise<SplitPayee> => {
       const byArtist = payee.artistId !== 0n;
       const accounts = { address: instance.addresses.accounts, abi: accountsAbi } as const;
-      const [releasable, released, answered, known] = await Promise.all([
+      const [releasable, released, [target, markedAt], answered, known] = await Promise.all([
         readContract(client, { ...ledger, functionName: "releasable", args: [payees, ZERO_HASH, zeroAddress, BigInt(index)] }),
         readContract(client, { ...ledger, functionName: "released", args: [wallet, zeroAddress, BigInt(index)] }),
+        readContract(client, { ...ledger, functionName: "markOf", args: [wallet, zeroAddress, BigInt(index)] }),
         // For an account that does not exist yet, `payoutAddress` answers the zero address and
         // `artist` reverts with UnknownArtist. That error is read as "no such account" from
         // either; any other failure is thrown.
@@ -546,6 +596,9 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
         paused = BigInt(frozenUntil) > (await chainTime(client)) ? "frozen" : "changing";
         heldFor = identity.payout;
       }
+      // A mark runs until the payee has released up to its level. The ledger keeps a mark that
+      // was reached, and nothing of it can be forfeited.
+      const mark: ShareMark | null = target !== 0n && released < target ? { target, markedAt, dueAt: markedAt + (await unclaimedPeriod()), remaining: target - released } : null;
       return {
         index,
         artistId: payee.artistId,
@@ -561,6 +614,7 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
         releasableBy: byArtist ? "payoutAddress" : "anyone",
         releasable,
         released,
+        mark,
       };
     })
   );

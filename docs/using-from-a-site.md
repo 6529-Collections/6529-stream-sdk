@@ -111,7 +111,7 @@ const page = await readWorkPage(client, sepoliaR12, { tokenId }, { fetchFiles: "
 | `royalty` | `receiver`, `rate` (of 100,000), `percent`, `locked` | |
 | `royaltyVault` | The second vault royalties are paid to, and the seller vault's part waiting there | `collectRoyalties` moves that part on, and anyone can send it. `split.created` is false for a vault nobody has created yet, and `collectRoyalties` then creates it first. Null when the read of the vault failed |
 | `royaltyVaultError` | Why `royaltyVault` is null: the error of its read. Null when the vault was read | Say that the vault was not read. `royalty.receiver` still names the address royalties are paid to |
-| `split` | The seller vault, whether the ledger has created it (`created`), and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released` | Show `paidTo` as the address being paid. See [Payees](#payees) |
+| `split` | The seller vault, whether the ledger has created it (`created`), and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released`, `mark` | Show `paidTo` as the address being paid. See [Payees](#payees) |
 | `sale`, `saleHistory` | The 1/1 auction now, and its bids and settlement | `sale.bid` is 0 and `bidder` null when nobody holds a bid. `minimumBid` is null when the sale takes no bids |
 | `editionSale`, `edition` | An edition master's edition sale, and the edition (`minted`, `sealedMaximum`, `cap`) | Null for an original. Show the three numbers separately. See [Editions](#editions) |
 | `checks` | What was checked | Each is `true`, `false` or `null`. See [`checks`](#checks) |
@@ -183,6 +183,10 @@ payee, that is only the wallet that equals `paidTo`. The artist's other wallets 
 `signReleaseAuthorization` and `releaseSigned`. For an address payee, any connected wallet can
 send the release, and the money goes to `paidTo`. To call `releaseFromVault`, pass
 `split.payees.map((payee) => payee.listed)` as the payee list.
+
+`mark` is set while a mark runs on the payee's ETH share. Anyone can set one. If the payee has
+not released `mark.remaining` by `mark.dueAt`, anyone can then send that amount to the network.
+Show the date beside the share. A paused payee cannot release, and its mark keeps running.
 
 `split.created` is false while nobody has created the vault, as after a sale started with a
 first bid. The amounts are still owed. The first release then sends two transactions: one
