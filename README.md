@@ -417,7 +417,11 @@ the page. The file comes back with its ID and role, null attributes and the erro
 `check.cause`. The vault comes back null, with the error in `royaltyVaultError`.
 
 The same functions read an artist's own (Independent Stream) contract: pass its address as
-`token`.
+`token`. `readWork`, `readWorkPage`, `readWorkMint`, `readWorkItem` and `readSale` first ask the
+instance's Independent Stream registry how it lists that contract. They throw `NOT_LISTED` for a
+contract the registry never listed: any contract can answer the calls a work is read with. A
+contract that was delisted still reads, and `listing` on the work and on the sale says so.
+`served` on the sale says whether the auction still takes bids for the contract.
 
 Sale proceeds and royalties wait in two different vaults. The price of the first sale goes to
 the work's seller vault, where each payee takes its share (`releaseFromVault`). Royalties from
@@ -532,6 +536,15 @@ reason, after every party has signed. `itemProblems` names the broken rule, and
 `previewCuratedItem` runs the same rules and then asks the registry. `buildItem` runs
 `itemProblems`, and `acceptPackage` (given the items) and `signMove` run `previewCuratedItem`,
 before anything is signed.
+
+An artist's own contract has rules of its own: the sale is in ETH, an item has up to 64 payees,
+and the first party is the artist the contract is listed for. `itemProblems` checks them with
+`independent: true`. `approveIndependentItem` and `signIndependentConsent` read the contract's
+listing and run that check before anything is signed or sent.
+
+`vaultAddress` and `vaultAddressOf` refuse a payee list the ledger would create no vault for,
+with the ledger's own error name as `contractError`. The ledger never creates a vault at the
+address of such a list.
 
 The check for a work that is minted already compares the item hash. A token contract mints a
 content hash once. The same image minted elsewhere can belong to another work, because another

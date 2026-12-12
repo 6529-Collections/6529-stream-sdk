@@ -38,6 +38,10 @@ clients `onTransactionSubmitted`.
 The library throws `StreamSdkError`, with a stable `code` (`StreamErrorCode`). A contract's own
 refusal comes through as viem's error, and `isContractRevert(error, "Name")` tells which one.
 
+`NOT_LISTED` means that the token contract is neither the instance's curated contract nor one
+its Independent Stream registry ever listed. `readWorkPage`, `readWork` and `readSale` throw it.
+Show "not a work of this network" for it, and nothing the contract answered.
+
 To turn any failure into your own sentence, call `describeError(error)`. Switch on `code`, then
 on `contractError`, the contract's own error name. `CONTRACT_ERROR_CODES` maps each contract
 error that means the same as a library code to that code, such as `ContentAlreadyMinted` to
@@ -53,7 +57,8 @@ Two codes say that a transaction's story did not end with its receipt:
   the mined hashes (`transactions`), the contract function that failed (`failedStep`) and the
   failure (`cause`), and `describeError` reads the contract's error name from `cause`. Show the
   mined transactions as done, and call the action again to go on. A release that created its
-  vault first throws it too when the release then fails.
+  vault first throws it too when the release then fails: `releaseFromVault`,
+  `releaseFromVaultTo`, `releaseSigned` and `collectRoyalties`.
 
 ### Logs and the RPC provider
 
@@ -101,7 +106,7 @@ const page = await readWorkPage(client, sepoliaR12, { tokenId }, { fetchFiles: "
 | Field | What it holds | Notes for display |
 | --- | --- | --- |
 | `blockNumber` | The block the work's facts, its record and its file list were read at | The sale, the vaults, the metadata and the edition are each read at the latest block of their own request |
-| `work` | Item hash, artist ID and identity, collection, serial, kind, owner, `firstSale`, royalty, record flags, license, media list | `firstSale` is `"none"`, `"sold"`, `"unsold"`, `"rescued"` or `"unknown"`. `owner` is null for a burned token. `artist` holds addresses and profile IDs, and no name |
+| `work` | Item hash, artist ID and identity, collection, serial, kind, owner, `firstSale`, royalty, record flags, license, media list | `firstSale` is `"none"`, `"sold"`, `"unsold"`, `"rescued"` or `"unknown"`. `owner` is null for a burned token. `artist` holds addresses and profile IDs, and no name. `listing` is null for the curated contract |
 | `item` | The item the work was minted from, or null if the read found none | `checks.itemMatchesToken` says whether it hashes to `work.itemHash` |
 | `parties` | Who is credited, the lead artist first | From `item` |
 | `files[]` | Each file: ID, role, SHA-256, size, type, `onChain`, `locators`, `check`, `bytes`, `display` | `bytes` only when `check.status === "verified"`. Show them as `display` says. The attributes from SHA-256 to `locators` are null for a file whose description was not read, and `check.cause` is then the error. See [Showing a file](#showing-a-file) |
@@ -112,16 +117,20 @@ const page = await readWorkPage(client, sepoliaR12, { tokenId }, { fetchFiles: "
 | `royaltyVault` | The second vault royalties are paid to, and the seller vault's part waiting there | `collectRoyalties` moves that part on, and anyone can send it. `split.created` is false for a vault nobody has created yet, and `collectRoyalties` then creates it first. Null when the read of the vault failed |
 | `royaltyVaultError` | Why `royaltyVault` is null: the error of its read. Null when the vault was read | Say that the vault was not read. `royalty.receiver` still names the address royalties are paid to |
 | `split` | The seller vault, whether the ledger has created it (`created`), and per payee: `kind`, `artistId`, `account`, share, `paidTo`, `releasableBy`, `releasable`, `released`, `mark` | Show `paidTo` as the address being paid. See [Payees](#payees) |
-| `sale`, `saleHistory` | The 1/1 auction now, and its bids and settlement | `sale.bid` is 0 and `bidder` null when nobody holds a bid. `minimumBid` is null when the sale takes no bids |
+| `sale`, `saleHistory` | The 1/1 auction now, and its bids and settlement | `sale.bid` is 0 and `bidder` null when nobody holds a bid. `minimumBid` is null when the sale takes no bids. `sale.served` is false when the auction takes no more bids for an artist's own contract: hide the bid form |
 | `editionSale`, `edition` | An edition master's edition sale, and the edition (`minted`, `sealedMaximum`, `cap`) | Null for an original. Show the three numbers separately. See [Editions](#editions) |
 | `checks` | What was checked | Each is `true`, `false` or `null`. See [`checks`](#checks) |
 | `filesFetched` | `{ verified, total }`, the record included | |
 | `sources` | For each part, the contract it was read from or the transaction it was decoded from | Link the transaction when the item came from one. See [Sources](#sources) |
 
+For an artist's own contract, `work.listing` holds how the registry lists the contract. Its
+`status` is `"active"` or `"delisted"`. Say on the page of a delisted contract that the network
+delisted it.
+
 [`CHANGELOG.md`](../CHANGELOG.md) lists what changed in this shape. Version 0.2.0 added the
 `paused` and `heldFor` fields of a payee, and made `paidTo` null while a payout is paused. The
 changes after 0.3.0 add `blockNumber` and `royaltyVaultError`, and let the attributes of a file
-be null.
+be null. They also add `work.listing`, `sale.listing`, `sale.served` and a payee's `mark`.
 
 ### Editions
 
