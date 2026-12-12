@@ -79,12 +79,18 @@ export const CHUNK_SIZE = 24_575;
 export const MAX_CHUNKS = 4_096;
 /** `ContentStore.MAX_MIME_LENGTH`: the most bytes of a file's MIME type. */
 export const MAX_MIME_LENGTH = 64;
+/** `Splits.MAX_PAYEES`: the most payees one vault has, and so the most payees of one item. */
+export const MAX_PAYEES = 64;
 
 // The bounds of `Limits.sol`. A contract refuses an input above its bound, except
 // `MAX_PREVIEW_BYTES`, which only the renderer applies. Both instances of this library hold
 // the same values.
 
-/** `Limits.MAX_PARTIES`: the most parties (the lead artist and collaborators) of one item, and so the most payees. */
+/**
+ * `Limits.MAX_PARTIES`: the most parties (the lead artist and collaborators) of one item. An
+ * item of the curated contract has no more payees than parties, so it is also the most payees
+ * of such an item. An item of an artist's own contract has up to `MAX_PAYEES`.
+ */
 export const MAX_PARTIES = 16;
 /** `Limits.MAX_MEDIA_FILES`: the most media files of one work, the primary file included. */
 export const MAX_MEDIA_FILES = 32;

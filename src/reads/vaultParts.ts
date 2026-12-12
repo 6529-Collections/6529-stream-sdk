@@ -75,9 +75,12 @@ async function rebuiltRoyaltyPayees(client: Client, instance: StreamInstance, wo
     () => readContract(client, { address: instance.addresses.splitLedger, abi: splitLedgerAbi, functionName: "network" }),
     () => readContract(client, { address: instance.addresses.economics, abi: economicsResolverAbi, functionName: "networkFeeRecipient", args: [product] }),
   ];
+  // The ledger itself is no payee of its own vaults, so a list that names it has no vault.
+  const noPayee = (account: Address) => isAddressEqual(account, zeroAddress) || isAddressEqual(account, instance.addresses.splitLedger);
+  if (noPayee(sale.seller)) return null;
   for (const read of recipients) {
     const recipient = await read();
-    if (isAddressEqual(recipient, sale.seller)) continue;
+    if (isAddressEqual(recipient, sale.seller) || noPayee(recipient)) continue;
     const payees = royaltyPayees(sale.seller, recipient, sale.feeShare);
     if (isAddressEqual(vaultAddress(instance, payees), work.receiver)) return payees;
   }

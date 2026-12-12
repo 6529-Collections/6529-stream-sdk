@@ -227,6 +227,12 @@ describe("a royalty vault nobody has created", () => {
     expect(await readRoyaltyVault(clients.public, instance, { tokenId: 1n }, { logSource })).toEqual({ receiver: royaltyVault, split: null, sellerShare: null });
   });
 
+  it("answers no vault for a fee recipient that can be no payee: the zero address, the ledger itself", async () => {
+    // No payee list is built with such a recipient, so no vault address is asked for one.
+    const { clients, logSource } = setup({ ledgerNetwork: zeroAddress, productRecipient: ledger });
+    expect(await readRoyaltyVault(clients.public, instance, { tokenId: 1n }, { logSource })).toEqual({ receiver: royaltyVault, split: null, sellerShare: null });
+  });
+
   it("answers no vault when the sale's terms do not derive the receiver's address", async () => {
     const { clients, logSource } = setup({ feeShare: 12_345n });
     expect(await readRoyaltyVault(clients.public, instance, { tokenId: 1n }, { logSource })).toEqual({ receiver: royaltyVault, split: null, sellerShare: null });

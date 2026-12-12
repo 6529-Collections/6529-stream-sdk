@@ -511,11 +511,14 @@ describe("vault addresses (from SplitLedger.walletFor)", () => {
     expect(vaultAddressOf(v.ledger, protocol.vaultInitCodeHash, decodePayees(c.payees), c.salt)).toBe(c.wallet);
   });
 
-  it("another payee list, order, share or salt is another vault", () => {
+  it("another payee list, share or salt is another vault, and another order is no vault", () => {
     const payees = decodePayees(v.cases[1].payees);
     const base = vaultAddressOf(v.ledger, protocol.vaultInitCodeHash, payees);
     expect(base).toBe(v.cases[1].wallet);
-    expect(vaultAddressOf(v.ledger, protocol.vaultInitCodeHash, [...payees].reverse())).not.toBe(base);
+    // The ledger takes one order of a payee list (`PayeesNotCanonical` for any other).
+    expect(() => vaultAddressOf(v.ledger, protocol.vaultInitCodeHash, [...payees].reverse())).toThrow(/out of order/);
+    const otherShares = payees.map((payee, index) => ({ ...payee, share: payee.share + (index === 0 ? 1 : -1) }));
+    expect(vaultAddressOf(v.ledger, protocol.vaultInitCodeHash, otherShares)).not.toBe(base);
     expect(vaultAddressOf(v.ledger, protocol.vaultInitCodeHash, payees, v.cases[2].salt)).toBe(v.cases[2].wallet);
     expect(vaultAddressOf(v.cases[0].wallet, protocol.vaultInitCodeHash, payees)).not.toBe(base);
   });
