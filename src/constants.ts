@@ -2,10 +2,20 @@
 import { keccak256, toBytes, zeroAddress, type Address, type Hex } from "viem";
 
 /**
- * Constants of the 6529 Stream contracts. The tests check each one against the value the
- * Solidity code produces (`test/vectors/<instance>.json`), except the size limits at the end
- * of the file. The vectors do not hold those, so `test/limits.test.ts` compares them with the
- * numbers of the Solidity source, typed by hand.
+ * Constants of the 6529 Stream contracts.
+ *
+ * The tests compare these with values the Solidity code produced
+ * (`test/vectors/<instance>.json`): `CC0_LICENSE_KEY`, `SALE_KIND`, `PRODUCT`, `CURRENCY_ETH`,
+ * `CURRENCY_DEFAULT`, `SLOT_RENDERER` and `CHUNK_SIZE`. The vectors do not hold the size limits
+ * at the end of the file, so `test/limits.test.ts` compares those with the numbers of the
+ * Solidity source, typed by hand.
+ *
+ * No test compares the others with a value the Solidity code produced: `ZERO_HASH`,
+ * `DENOMINATOR`, `CC0_SPDX_ID` and the numbered values (`ITEM_KIND`, `PARTY_ROLE`,
+ * `SEED_POLICY`, `FILE_ROLE`, `LOCATOR_KIND`, `ENCODING`, `OUTCOME`, `AUCTION_STATE`,
+ * `EDITION_STATUS`, `PACKAGE_STATUS`, `INDEPENDENT_FORM`, `LISTING_STATUS`, `WORK_POWERS`,
+ * `STATEMENT_ROLE`). They were typed from the declarations of the Solidity source. Some are
+ * inputs of hashes and encodings that the tests do compare with the vectors.
  *
  * Source: https://github.com/6529-Collections/6529-stream/tree/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types
  */
