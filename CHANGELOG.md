@@ -38,7 +38,9 @@ start with "Result type" name what a site that uses 0.3.0 will notice in types a
   `IncompleteActionError` (`ACTION_INCOMPLETE`) when a step fails after an earlier transaction
   was mined. It holds the mined hashes, the step that failed and the failure as `cause`.
   `describeError` and `revertName` read the contract's error from `cause`, and
-  `isContractRevert` is false for the error itself.
+  `isContractRevert` is false for the error itself. `releaseFromVault`, `releaseFromVaultTo`,
+  `releaseSigned` and `collectRoyalties` throw it when the release fails after the vault's
+  creation was mined.
 - `StreamClients` takes `onTransactionSubmitted`, which is told of every transaction's hash
   before the action waits for the receipt. The action does not wait for it, and ignores an
   error it throws and a promise of it that rejects.
@@ -57,8 +59,8 @@ start with "Result type" name what a site that uses 0.3.0 will notice in types a
   parts returned, and a verified file is described by the manifest its bytes were checked
   against.
 - `readWork` takes an optional fourth argument, `{ blockNumber }`.
-- `orOnRevert` takes an optional third argument, the name of the one contract error that
-  answers the fallback.
+- `orOnRevert` takes an optional third argument: the name of the contract error that answers
+  the fallback, or a list of names. `isContractRevert` takes a list too.
 - `chunkData` and `assertDecoded` are exported from the package. The reference listed them, and
   only their own modules exported them.
 - The development dependencies that `npm audit fix` updates in place are updated in the
@@ -79,6 +81,73 @@ start with "Result type" name what a site that uses 0.3.0 will notice in types a
   from the work's sale. Before, they answered `split: null` for it, and `collectRoyalties`
   answered null while royalties waited at the address. The seller vault among a royalty
   vault's payees is the one the work's sale names.
+- `readWork`, `readWorkPage`, `readWorkMint`, `readWorkItem` and `readSale` ask the instance's
+  Independent Stream registry how it lists a token contract other than the instance's
+  `Stream6529`. For a contract the registry never listed they throw the new `NOT_LISTED`.
+  Before, any contract that answered the calls was read as an Independent Stream work. A
+  contract that was delisted still reads.
+- `readSale` answers `minimumBid: null` for a sale of an artist's own contract that the auction
+  no longer serves. Before, it answered the auction's number, which no bid could use.
+- `vaultAddress` and `vaultAddressOf` apply the ledger's rules for a payee list
+  (`Splits.validate`) before they compute an address. A list that breaks one throws
+  `INVALID_INPUT` with the ledger's error name as `contractError`. Before, they answered an
+  address the ledger never creates a vault at. `MAX_PAYEES` (64) is exported.
+- `itemProblems` with `independent: true` checks the rules of the Independent Stream registry
+  that need only the item: ETH named as the zero address, 1 to 64 payees, and a payee named by
+  artist ID that is one of the parties. Before, it checked such an item by the curated rules
+  with two of them relaxed. With the new `artistId` option the first party must be the address
+  of the contract's artist ID. For both contracts it names a zero content hash and an unknown
+  kind, and for the curated contract the edition terms the package registry refuses. The new
+  rule names are `LEAD_NOT_CONTRACT_ARTIST`, `CONTENT_HASH`, `KIND` and `EDITION_TERMS`.
+- `approveIndependentItem` and `signIndependentConsent` read the contract's listing and refuse
+  an item that breaks one of those rules (`INVALID_INPUT`), before anything is signed or sent.
+- Reads that answered "none" for any revert now name the contract error that means it:
+  `UnknownSale`, `SaleNotRefusable`, `UnknownArtist`, `UnknownAuction`, `UnknownBid`,
+  `ContentFileUnknown` and `NotOnChainComplete`. Any other failure of those reads is thrown.
+  It was read as "none" before. This changes `readSale`, `readRoyaltyVault`, `readWork`,
+  `readSplit`, `readAccount`, `readEditionSale`, `readEditionBid`, `isFileRegistered`,
+  `openRecord`, `openCuratedEditionSale` and `openIndependentEditionSale`.
+- Reads of a contract function that has no "none" revert lost their fallback, and a failure of
+  one is thrown: `readSale` (the pending delivery), `readAccountOf`,
+  `deployIndependentContract` and `deployIndependentEditions` (`isWallet`),
+  `readPendingChange`, `readNetwork` (the module reads), `readEditionSale` (the clearing) and
+  `readStatements` (the latest dispute outcome). The statement log reverts that last read so
+  that a failure never passes for "no outcome".
+- `readEarlierRoyaltyVaults` lists the royalty vaults a work had before the network lowered its
+  share of the royalties (`StreamTerms.lowerFeeShare`), oldest first, with the payees of each
+  and what each can release in ETH. Royalties paid before a lowering stay in the vault before
+  it, and `readRoyaltyVault` reads only the vault of now. It scans the `FeeShareLowered` events
+  of the instance's terms module. It throws `MISMATCH` when the payees it builds do not derive
+  the address the chain names.
+- `collectRoyalties` takes an optional `vault`: an earlier royalty vault to collect from. It
+  refuses (`INVALID_INPUT`) an address that is neither the work's royalty receiver now nor one
+  of its earlier royalty vaults.
+- `acceptPackage` throws `MISMATCH`, before the wallet is asked, when `profile` is given and
+  differs from the profile fields the chain answers for the wallet's account. Before, it signed
+  the answered fields. The registry refuses such an acceptance itself (`ProfileMismatch`).
+- The doc comments of the typed-data builders say which signature form each contract reads:
+  the raw signature, or the proof form of `walletProof`. `consentTypedData` names the `subject`
+  of a listing consent (the registry) and of an item consent (the token contract). The headers
+  of `constants.ts` and `signing/messages.ts` say what the tests compare with values the
+  Solidity code produced, and what they do not. A new test compares
+  `encodeIndependentEditionsConfig` with the constructor of the contract's ABI.
+- Result type: `Work` gains the required `listing`, and `Sale` gains the required `listing` and
+  `served`. `listing` is null for the curated contract. For an artist's own contract it is the
+  new `Listing`: `status` (`"active"` or `"delisted"`), `artistId`, `form`, `partner`,
+  `feeShare` and `templateVersion`. `served` says whether the auction still takes bids for the
+  contract. A site that builds a `Work` or a `Sale` of its own must add the fields.
+- Result type: `SplitPayee` gains the required `mark`, the new `ShareMark` or null. Anyone can
+  mark what a payee can release (`SplitLedger.mark`). If the payee has not released up to the
+  marked level once the unclaimed period has passed, anyone can send the rest of it to the
+  network. `mark` holds the level, when it was set, when it is due and what is left to
+  release. `readSplit` reads it for ETH. A site that builds a `SplitPayee` of its own must add
+  the field.
+- Result type: `StartedSale` gains the required `alreadyStarted`. `startCuratedSale` fills it
+  when it finds the item minted and sends nothing: the work's seller vault and royalty vault,
+  whether the ledger has created each, and whether the record is open (`StartedWorkSetup`). A
+  start sent to the auction itself leaves all three to later calls, and anyone who has seen a
+  start request can send it there. It is null when the call sent the start, and always from
+  `startIndependentSale`.
 - Result type: `Sent` gains the required `submittedHash`, and `Sent.hash` is the hash of the
   transaction that was mined. A site that builds a `Sent` of its own must add the field.
 - Result type: `attestFileComplete` returns `FileAttestation`, which adds `completeThrough` and

@@ -8,8 +8,19 @@ import type { ArtistIdentity, PartyAcceptance } from "../types.js";
  * Every EIP-712 message the 6529 Stream contracts check, as typed data ready for
  * `walletClient.signTypedData` (or `hashTypedData` to get the digest).
  *
- * Each signing contract uses the domain `(name, "1", chainId, itself)`. The tests check
- * every message here against digests and signatures the Solidity code produced and accepted.
+ * Each signing contract uses the domain `(name, "1", chainId, itself)`.
+ *
+ * The tests compare the digest of every message here, and a signature made with a test key,
+ * with the vectors the Solidity code produced (`test/vectors/<instance>.json`). A signed
+ * message is a vector only after the real contract accepted its signature, or after its
+ * digest came from the contract's own view function. So a vector is not always a signature a
+ * contract accepted.
+ *
+ * The contracts read a signature in one of two forms, and each function below says which one
+ * its contract reads. The raw form is the signature itself. The proof form is the signing
+ * wallet's 20 bytes followed by the signature (`walletProof`). It names the wallet, which lets
+ * any wallet of an account sign for the account. Pass the form the contract reads: for an
+ * ordinary wallet the other form is refused.
  *
  * Source of the type strings: [`Typehashes.sol`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/Typehashes.sol),
  * and beside their code for `WorkRules`, `SplitLedger` and `StatementLog`.
@@ -51,8 +62,14 @@ export function signingDomains(instance: StreamInstance) {
 }
 
 /**
- * The proof form the contracts read a wallet's signature in: the wallet's 20 bytes followed
- * by its signature (`abi.encodePacked(wallet, signature)`).
+ * The proof form of a wallet's signature: the wallet's 20 bytes followed by its signature
+ * (`abi.encodePacked(wallet, signature)`).
+ *
+ * The contracts read this form where any wallet of an account can sign: `PackageAcceptance`,
+ * `MoveToStream`, `Consent`, `IdentityChange`, `Relicense`, `RoyaltyRateChange` and
+ * `RenouncePowers`. They read the raw signature where one named address signs:
+ * `PackageApproval`, `ArtistRegistration`, `ReplacementAcceptance`, `ReleaseAuthorization` and
+ * the statement `Authorization`. Do not pass a proof there.
  *
  * Contract: [`Accounts.requireSigned`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
  */
@@ -70,6 +87,9 @@ export function walletProof(wallet: Address, signature: Hex): Hex {
  *
  * Contract: checked by [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol);
  * the digest is `PackageRegistry.acceptanceDigest`.
+ *
+ * Signature form: the proof form, `walletProof(wallet, signature)`. A wallet that has no
+ * account yet signs for itself, and its proof names `account`.
  */
 export function packageAcceptanceTypedData(packageRegistry: SigningDomain, packageRoot: Hex, acceptance: PartyAcceptance) {
   return {
@@ -112,6 +132,9 @@ export interface MoveToStream {
  *
  * Contract: checked by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol)
  * when a sale starts; the digest is `PackageRegistry.moveDigest`.
+ *
+ * Signature form: the proof form, `walletProof(wallet, signature)`. It is the `signature` of
+ * the move inside the start request.
  */
 export function moveToStreamTypedData(packageRegistry: SigningDomain, move: MoveToStream) {
   return {
@@ -147,8 +170,10 @@ export interface PackageApproval {
  * Type: `PackageApproval(bytes32 packageRoot,bytes32 evidenceHash,uint256 signerEpoch)`
  *
  * Contract: checked by [`Eip712CurationVerifier`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/Eip712CurationVerifier.sol)
- * for `PackageRegistry.registerPackage`; the digest is `approvalDigest`. The attestation the
- * registry takes is `abi.encode(signer, signature)`.
+ * for `PackageRegistry.registerPackage`; the digest is `approvalDigest`.
+ *
+ * Signature form: the raw signature, inside the attestation the registry takes:
+ * `abi.encode(signer, signature)`.
  */
 export function packageApprovalTypedData(curationVerifier: SigningDomain, approval: PackageApproval) {
   return {
@@ -175,6 +200,8 @@ export function packageApprovalTypedData(curationVerifier: SigningDomain, approv
  *
  * Contract: checked by [`Accounts.registerIndependent`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol),
  * called from `IndependentStreamRegistry.register`; the digest is `Accounts.registrationDigest`.
+ *
+ * Signature form: the raw signature of `account`.
  */
 export function artistRegistrationTypedData(accounts: SigningDomain, registration: PartyAcceptance) {
   return {
@@ -206,8 +233,20 @@ export function artistRegistrationTypedData(accounts: SigningDomain, registratio
  *
  * Type: `Consent(address subject,bytes32 what)`
  *
- * Contract: checked by [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol),
- * where `subject` is the calling contract; the digest is `Accounts.consentDigest`.
+ * The `subject` depends on what is consented to:
+ * - A listing (`listIndependentContract`): `subject` is the Independent Stream registry,
+ *   `instance.addresses.independentRegistry`, and `what` is `listingSubject`. The token
+ *   contract is inside `what`.
+ * - An item (`signIndependentConsent`): `subject` is the artist's token contract, and `what`
+ *   is `independentConsent`.
+ *
+ * Contract: the digest is [`Accounts.consentDigest`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
+ * A listing consent is checked by `Accounts.requireConsent`, which takes the calling contract,
+ * the registry, as `subject`. An item consent is checked by
+ * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol),
+ * which names the token as `subject` and calls `Accounts.requireSigned`.
+ *
+ * Signature form: the proof form, `walletProof(wallet, signature)`, for both.
  */
 export function consentTypedData(accounts: SigningDomain, consent: { readonly subject: Address; readonly what: Hex }) {
   return {
@@ -231,6 +270,8 @@ export function consentTypedData(accounts: SigningDomain, consent: { readonly su
  * Contract: checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol)
  * when the change is staged; the digest is `Accounts.changeDigest`. `nonce` is
  * `Accounts.changeNonce(artistId)`.
+ *
+ * Signature form: the proof form, `walletProof(wallet, signature)`.
  */
 export function identityChangeTypedData(
   accounts: SigningDomain,
@@ -269,6 +310,8 @@ export function identityChangeTypedData(
  *
  * Contract: checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol);
  * the digest is `Accounts.replacementDigest`.
+ *
+ * Signature form: the raw signature of the new root.
  */
 export function replacementAcceptanceTypedData(
   accounts: SigningDomain,
@@ -320,6 +363,9 @@ export interface WorkChange {
  *
  * Contract: checked by [`WorkRules.relicense`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol),
  * one signature per party, and the network makes the call.
+ *
+ * Signature form: the proof form, `walletProof(wallet, signature)`, one for each party in the
+ * order of the item's parties.
  */
 export function relicenseTypedData(workRules: SigningDomain, change: WorkChange & { readonly licenseKey: Hex; readonly textFileId: Hex }) {
   return {
@@ -353,6 +399,9 @@ export function relicenseTypedData(workRules: SigningDomain, change: WorkChange 
  *
  * Contract: checked by [`WorkRules.setRoyaltyRate`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol),
  * one signature per party, and the network makes the call.
+ *
+ * Signature form: the proof form, `walletProof(wallet, signature)`, one for each party in the
+ * order of the item's parties.
  */
 export function royaltyRateChangeTypedData(workRules: SigningDomain, change: WorkChange & { readonly rate: number }) {
   return {
@@ -377,6 +426,8 @@ export function royaltyRateChangeTypedData(workRules: SigningDomain, change: Wor
  * Type: `RenouncePowers(address token,uint256 tokenId,uint16 powers,bytes32 stateHash,uint64 deadline)`
  *
  * Contract: checked by [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol).
+ *
+ * Signature form: the proof form, `walletProof(wallet, signature)`.
  */
 export function renouncePowersTypedData(workRules: SigningDomain, change: WorkChange & { readonly powers: number }) {
   return {
@@ -423,6 +474,8 @@ export interface ReleaseAuthorization {
  *
  * Contract: checked by [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol);
  * the digest is `SplitLedger.releaseDigest`.
+ *
+ * Signature form: the raw signature of `account`.
  */
 export function releaseAuthorizationTypedData(splitLedger: SigningDomain, authorization: ReleaseAuthorization) {
   return {
@@ -478,6 +531,8 @@ export interface Statement {
  *
  * Contract: checked by [`StatementLog.appendSigned`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/StatementLog.sol);
  * the digest is `StatementLog.authorizationDigest`.
+ *
+ * Signature form: the raw signature of `signer`.
  */
 export function statementAuthorizationTypedData(
   statementLog: SigningDomain,

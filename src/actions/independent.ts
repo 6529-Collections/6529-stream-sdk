@@ -24,9 +24,15 @@ import { readListingPlan, readMintedToken } from "../reads/creation.js";
 import { startedTokenId, type StartedSale } from "./curated.js";
 import { assertReady, send, sign, type Sent, type StreamClients } from "./shared.js";
 
-/** Refuses an item that breaks a rule that needs no chain to check, naming the rule, before anything is signed or sent. */
-function assertItem(item: PackageItem): void {
-  const problems = itemProblems(item, { independent: true });
+/**
+ * Refuses an item for `token` that breaks a rule `itemProblems` checks, naming the rule, before
+ * anything is signed or sent. The first party is checked against the artist ID the registry
+ * lists `token` for. A contract the registry has not listed has none: the registry refuses the
+ * approval itself then.
+ */
+async function assertItem(clients: StreamClients, instance: StreamInstance, token: Address, item: PackageItem): Promise<void> {
+  const listing = await readContract(clients.public, { address: instance.addresses.independentRegistry, abi: independentStreamRegistryAbi, functionName: "listingOf", args: [token] });
+  const problems = itemProblems(item, { independent: true, ...(listing.status === LISTING_STATUS.NONE ? {} : { artistId: listing.artistId }) });
   if (problems.length > 0) {
     throw new FlowError("INVALID_INPUT", `The item breaks ${problems.length === 1 ? "a rule" : "rules"}: ${problems.map((problem) => `${problem.message} (${problem.rule})`).join(" ")}`);
   }
@@ -51,8 +57,9 @@ async function deploy(clients: StreamClients, instance: StreamInstance, deployer
 async function deployArtistId(clients: StreamClients, instance: StreamInstance, account: Address, given: bigint | undefined): Promise<bigint> {
   const own = await readArtistId(clients.public, instance, account);
   if (given === undefined || given === own.artistId) return own.artistId;
-  // `isWallet` reverts for an account that does not exist.
-  if (!(await orOnRevert(readIsWallet(clients.public, instance, given, account), false))) {
+  // `isWallet` answers false for a wallet that does not act for the account, known or not. A
+  // revert is a failed read, and is thrown.
+  if (!(await readIsWallet(clients.public, instance, given, account))) {
     throw new FlowError("INVALID_INPUT", `Wallet ${account} does not act for artist ${given}.`);
   }
   return given;
@@ -227,9 +234,12 @@ export async function listIndependentContract(
  * The approval can be changed until the item is minted. Nothing is sent when the item is
  * approved at this rate already.
  *
- * Contract: [`IndependentStreamRegistry.approveItem`,
- * `itemOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol).
+ * Contract: [`IndependentStreamRegistry.approveItem`, `itemOf`,
+ * `listingOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol).
  *
+ * @throws FlowError `INVALID_INPUT` when the item breaks a rule `itemProblems` checks for an
+ * artist's own contract. The first party is checked against the artist ID the contract is
+ * listed for.
  * @throws FlowError `ITEM_NOT_APPROVED` when the item was minted already.
  */
 export async function approveIndependentItem(
@@ -238,7 +248,7 @@ export async function approveIndependentItem(
   args: { readonly token: Address; readonly item: PackageItem; readonly royaltyRate: number }
 ): Promise<Sent | null> {
   await assertReady(clients, instance);
-  assertItem(args.item);
+  await assertItem(clients, instance, args.token, args.item);
   const registry = { address: instance.addresses.independentRegistry, abi: independentStreamRegistryAbi } as const;
   const hash = itemHash(instance.protocol, args.item);
   const current = await readContract(clients.public, { ...registry, functionName: "itemOf", args: [args.token, hash] });
@@ -257,6 +267,9 @@ export async function approveIndependentItem(
  * royaltyRate)`, checked by
  * [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol)
  * when the item is minted.
+ *
+ * @throws FlowError `INVALID_INPUT` when the item breaks a rule `itemProblems` checks for an
+ * artist's own contract, as for `approveIndependentItem`.
  */
 export async function signIndependentConsent(
   clients: StreamClients,
@@ -264,7 +277,7 @@ export async function signIndependentConsent(
   args: { readonly token: Address; readonly item: PackageItem; readonly royaltyRate: number }
 ): Promise<Hex> {
   const account = await assertReady(clients, instance);
-  assertItem(args.item);
+  await assertItem(clients, instance, args.token, args.item);
   // The collaborator consents to what the artist approved: the same item at the same rate.
   const approval = await readContract(clients.public, {
     address: instance.addresses.independentRegistry,
@@ -312,7 +325,7 @@ export async function startIndependentSale(
   // The registry reverts for such a list with `InvalidMintRequest`, which names no reason.
   assertMediaList(instance.protocol, args.item, args.media);
   const minted = await readMintedToken(clients.public, instance, args.token, args.item);
-  if (minted !== null) return { tokenId: minted, saleId: saleIdOf(args.token, minted), sent: null };
+  if (minted !== null) return { tokenId: minted, saleId: saleIdOf(args.token, minted), sent: null, alreadyStarted: null };
   const request = encodeIndependentMint({ item: args.item, media: args.media, consents: args.consents ?? [] });
   const auction = { address: instance.addresses.englishAuction, abi: englishAuctionAbi } as const;
   const sent =
@@ -320,7 +333,7 @@ export async function startIndependentSale(
       ? await send(clients, instance, { ...auction, functionName: "start", args: [args.token, request] })
       : await send(clients, instance, { ...auction, functionName: "startWithBid", args: [args.token, request, zeroAddress], value: args.firstBid });
   const tokenId = startedTokenId(sent, instance, args.token);
-  return { tokenId, saleId: saleIdOf(args.token, tokenId), sent };
+  return { tokenId, saleId: saleIdOf(args.token, tokenId), sent, alreadyStarted: null };
 }
 
 /**
@@ -340,7 +353,8 @@ export async function openIndependentEditionSale(
   await assertReady(clients, instance);
   const auction = { address: instance.addresses.independentEditionAuction, abi: uniformEditionAuctionAbi } as const;
   const editionSaleId = saleIdOf(args.editions, args.tokenId);
-  const existing = await orOnRevert(readContract(clients.public, { ...auction, functionName: "auction", args: [editionSaleId] }), null);
+  // The auction reverts with UnknownAuction for a sale nobody opened. Only that error says so.
+  const existing = await orOnRevert(readContract(clients.public, { ...auction, functionName: "auction", args: [editionSaleId] }), null, "UnknownAuction");
   if (existing && existing.status !== 0) return { saleId: editionSaleId, sent: null };
   const sent = await send(clients, instance, {
     ...auction,

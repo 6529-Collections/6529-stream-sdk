@@ -50,9 +50,11 @@ interface SaleTerms {
 
 /** The terms of the work's sale on the English auction, or null for a work the auction has no sale of. */
 async function saleTermsOf(client: Client, instance: StreamInstance, work: RoyaltyOf): Promise<SaleTerms | null> {
+  // The auction reverts with UnknownSale for a work it has no sale of. Only that error says so.
   const sale = await orOnRevert(
     readContract(client, { address: instance.addresses.englishAuction, abi: englishAuctionAbi, functionName: "auction", args: [saleIdOf(work.token, work.tokenId)] }),
-    null
+    null,
+    "UnknownSale"
   );
   if (!sale || isAddressEqual(sale.seller, zeroAddress)) return null;
   return { seller: sale.seller, feeShare: Number(sale.feeShare) };
@@ -75,9 +77,12 @@ async function rebuiltRoyaltyPayees(client: Client, instance: StreamInstance, wo
     () => readContract(client, { address: instance.addresses.splitLedger, abi: splitLedgerAbi, functionName: "network" }),
     () => readContract(client, { address: instance.addresses.economics, abi: economicsResolverAbi, functionName: "networkFeeRecipient", args: [product] }),
   ];
+  // The ledger itself is no payee of its own vaults, so a list that names it has no vault.
+  const noPayee = (account: Address) => isAddressEqual(account, zeroAddress) || isAddressEqual(account, instance.addresses.splitLedger);
+  if (noPayee(sale.seller)) return null;
   for (const read of recipients) {
     const recipient = await read();
-    if (isAddressEqual(recipient, sale.seller)) continue;
+    if (isAddressEqual(recipient, sale.seller) || noPayee(recipient)) continue;
     const payees = royaltyPayees(sale.seller, recipient, sale.feeShare);
     if (isAddressEqual(vaultAddress(instance, payees), work.receiver)) return payees;
   }

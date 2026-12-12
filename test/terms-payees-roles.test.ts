@@ -72,7 +72,7 @@ describe("a payee whose payout is paused", () => {
       chainId: instance.chainId,
       timestamp: NOW,
       contracts: {
-        [a.splitLedger]: { abi: splitLedgerAbi, functions: { walletFor: () => wallet, releasable: () => 7n, released: () => 3n, isWallet: () => true } },
+        [a.splitLedger]: { abi: splitLedgerAbi, functions: { walletFor: () => wallet, releasable: () => 7n, released: () => 3n, markOf: () => [0n, 0n], isWallet: () => true } },
         [a.accounts]: { abi: accountsAbiForTests, functions: accounts },
       },
     });

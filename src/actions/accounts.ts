@@ -5,7 +5,7 @@ import { readContract } from "viem/actions";
 import { FlowError } from "../errors.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
-import { chainDeadline, orOnRevert } from "../reads/chain.js";
+import { chainDeadline } from "../reads/chain.js";
 import { identityChangeTypedData, signingDomains, walletProof } from "../signing/messages.js";
 import type { ArtistIdentity } from "../types.js";
 import { assertReady, send, sign, type Sent, type StreamClients } from "./shared.js";
@@ -32,11 +32,10 @@ export interface PendingIdentityChange {
  */
 export async function readPendingChange(client: Client, instance: StreamInstance, artistId: bigint): Promise<PendingIdentityChange | null> {
   await assertInstanceChain(client, instance);
-  const pending = await orOnRevert(
-    readContract(client, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "pendingChange", args: [artistId] }),
-    null
-  );
-  if (!pending || pending.kind === 0) return null;
+  // The module answers kind 0 for an account with no pending change, and for one it does not
+  // know. A revert is a failed read, not "no change".
+  const pending = await readContract(client, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "pendingChange", args: [artistId] });
+  if (pending.kind === 0) return null;
   return { kind: pending.kind === 1 ? "own" : "replacement", next: pending.next, executableAt: pending.executableAt, contestedAt: pending.contestedAt };
 }
 

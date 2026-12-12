@@ -187,8 +187,9 @@ export async function readNetwork(
       // The token contracts and the directory answer the same two functions.
       const on = { address: holder.address, abi: streamDirectory6529Abi } as const;
       const [module, pending] = await Promise.all([
-        orOnRevert(readContract(client, { ...on, functionName: "moduleOf", args: [key] }), zeroAddress),
-        orOnRevert(readContract(client, { ...on, functionName: "pendingModule", args: [key] }), null),
+        // Both answer zero for an empty slot and revert for none: a revert is a failed read.
+        readContract(client, { ...on, functionName: "moduleOf", args: [key] }),
+        readContract(client, { ...on, functionName: "pendingModule", args: [key] }),
       ]);
       return {
         on: holder.on,
@@ -196,7 +197,7 @@ export async function readNetwork(
         slot: slot.name,
         what: slot.what,
         module: isAddressEqual(module, zeroAddress) ? null : module,
-        pending: pending && !isAddressEqual(pending.module, zeroAddress) ? { module: pending.module, readyAt: pending.readyAt } : null,
+        pending: isAddressEqual(pending.module, zeroAddress) ? null : { module: pending.module, readyAt: pending.readyAt },
       };
     })
   );
@@ -253,6 +254,8 @@ export async function readNetwork(
   // --- settings: each getter takes no arguments and answers one number
   const settings = await Promise.all(
     instance.governance.settings.map(async (setting): Promise<NetworkSetting> => {
+      // Unnamed on purpose: a raw call decodes no error name. A getter that reverts gives no
+      // number, and the setting is reported as changed (`now` is null).
       const answer = await orOnRevert(call(client, { to: setting.address, data: toFunctionSelector(setting.getter) }), null);
       const value = answer?.data ? decodeAbiParameters([{ type: "uint256" }], answer.data)[0] : null;
       const atGenesis = BigInt(setting.atGenesis);

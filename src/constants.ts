@@ -2,10 +2,20 @@
 import { keccak256, toBytes, zeroAddress, type Address, type Hex } from "viem";
 
 /**
- * Constants of the 6529 Stream contracts. The tests check each one against the value the
- * Solidity code produces (`test/vectors/<instance>.json`), except the size limits at the end
- * of the file. The vectors do not hold those, so `test/limits.test.ts` compares them with the
- * numbers of the Solidity source, typed by hand.
+ * Constants of the 6529 Stream contracts.
+ *
+ * The tests compare these with values the Solidity code produced
+ * (`test/vectors/<instance>.json`): `CC0_LICENSE_KEY`, `SALE_KIND`, `PRODUCT`, `CURRENCY_ETH`,
+ * `CURRENCY_DEFAULT`, `SLOT_RENDERER` and `CHUNK_SIZE`. The vectors do not hold the size limits
+ * at the end of the file, so `test/limits.test.ts` compares those with the numbers of the
+ * Solidity source, typed by hand.
+ *
+ * No test compares the others with a value the Solidity code produced: `ZERO_HASH`,
+ * `DENOMINATOR`, `CC0_SPDX_ID` and the numbered values (`ITEM_KIND`, `PARTY_ROLE`,
+ * `SEED_POLICY`, `FILE_ROLE`, `LOCATOR_KIND`, `ENCODING`, `OUTCOME`, `AUCTION_STATE`,
+ * `EDITION_STATUS`, `PACKAGE_STATUS`, `INDEPENDENT_FORM`, `LISTING_STATUS`, `WORK_POWERS`,
+ * `STATEMENT_ROLE`). They were typed from the declarations of the Solidity source. Some are
+ * inputs of hashes and encodings that the tests do compare with the vectors.
  *
  * Source: https://github.com/6529-Collections/6529-stream/tree/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types
  */
@@ -79,12 +89,18 @@ export const CHUNK_SIZE = 24_575;
 export const MAX_CHUNKS = 4_096;
 /** `ContentStore.MAX_MIME_LENGTH`: the most bytes of a file's MIME type. */
 export const MAX_MIME_LENGTH = 64;
+/** `Splits.MAX_PAYEES`: the most payees one vault has, and so the most payees of one item. */
+export const MAX_PAYEES = 64;
 
 // The bounds of `Limits.sol`. A contract refuses an input above its bound, except
 // `MAX_PREVIEW_BYTES`, which only the renderer applies. Both instances of this library hold
 // the same values.
 
-/** `Limits.MAX_PARTIES`: the most parties (the lead artist and collaborators) of one item, and so the most payees. */
+/**
+ * `Limits.MAX_PARTIES`: the most parties (the lead artist and collaborators) of one item. An
+ * item of the curated contract has no more payees than parties, so it is also the most payees
+ * of such an item. An item of an artist's own contract has up to `MAX_PAYEES`.
+ */
 export const MAX_PARTIES = 16;
 /** `Limits.MAX_MEDIA_FILES`: the most media files of one work, the primary file included. */
 export const MAX_MEDIA_FILES = 32;
