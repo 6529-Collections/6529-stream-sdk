@@ -72,6 +72,7 @@ function setup(
     ledgerNetwork?: Address;
     productRecipient?: Address;
     createdMeanwhile?: boolean;
+    saleSeller?: Address;
   } = {}
 ) {
   const created = new Set((options.created ?? []).map((vault) => vault.toLowerCase()));
@@ -119,7 +120,7 @@ function setup(
           abi: englishAuctionAbi,
           functions: {
             // The sale's record stays after it settled: the seller vault and the network's share it was started with.
-            auction: () => ({ token: a.stream, tokenId: 1n, seller: sellerVault, feeShare: options.feeShare ?? BigInt(FEE_SHARE), bidder: artist, recipient: artist, bid: 1n, endTime: 1n, pausedAt: 0n, state: 4 }),
+            auction: () => ({ token: a.stream, tokenId: 1n, seller: options.saleSeller ?? sellerVault, feeShare: options.feeShare ?? BigInt(FEE_SHARE), bidder: artist, recipient: artist, bid: 1n, endTime: 1n, pausedAt: 0n, state: 4 }),
           },
         },
       },
@@ -252,5 +253,12 @@ describe("a royalty vault nobody has created", () => {
     const { clients, logSource } = setup({ created: [royaltyVault, network], walletCreated });
     const vault = await readRoyaltyVault(clients.public, instance, { tokenId: 1n }, { logSource });
     expect(vault.sellerShare).toMatchObject({ index: sellerIndex, account: sellerVault });
+  });
+
+  it("answers no seller share when the work's sale names neither payee of the vault", async () => {
+    const walletCreated = [{ blockNumber: 5n, logIndex: 0, transactionHash: hash("d5"), args: { wallet: royaltyVault, configHash: hash("01"), salt: hash("00"), payees: royaltyList } }];
+    // Only the fee recipient is a vault of the ledger. With no sale that alone would name it the seller.
+    const { clients, logSource } = setup({ created: [royaltyVault, network], walletCreated, saleSeller: address("b2") });
+    expect(await readRoyaltyVault(clients.public, instance, { tokenId: 1n }, { logSource })).toEqual({ receiver: royaltyVault, split: null, sellerShare: null });
   });
 });

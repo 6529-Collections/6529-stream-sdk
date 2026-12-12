@@ -109,9 +109,12 @@ export async function royaltyVaultOf(client: Client, instance: StreamInstance, w
   // The work's sale names its seller vault, created or not. That comes first: the fee recipient
   // can be a vault of the ledger too, so being a vault does not say which payee is the seller.
   const sale = await saleTermsOf(client, instance, work);
-  const named = sale && created.payees.find((payee) => isAddressEqual(payee.listed.account, sale.seller));
-  if (named) return { receiver, split: created, sellerShare: named };
-  // Without a sale that names one of the two, the seller vault is the payee that is a vault of
+  if (sale) {
+    // A sale that names neither payee did not build this vault, so no seller share is guessed.
+    const named = created.payees.find((payee) => isAddressEqual(payee.listed.account, sale.seller));
+    return named ? { receiver, split: created, sellerShare: named } : none;
+  }
+  // With no sale of the work on the auction, the seller vault is the payee that is a vault of
   // the ledger, when exactly one of them is.
   const vaults: Split["payees"][number][] = [];
   for (const payee of created.payees) {
