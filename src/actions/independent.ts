@@ -57,8 +57,9 @@ async function deploy(clients: StreamClients, instance: StreamInstance, deployer
 async function deployArtistId(clients: StreamClients, instance: StreamInstance, account: Address, given: bigint | undefined): Promise<bigint> {
   const own = await readArtistId(clients.public, instance, account);
   if (given === undefined || given === own.artistId) return own.artistId;
-  // `isWallet` reverts for an account that does not exist.
-  if (!(await orOnRevert(readIsWallet(clients.public, instance, given, account), false))) {
+  // `isWallet` answers false for a wallet that does not act for the account, known or not. A
+  // revert is a failed read, and is thrown.
+  if (!(await readIsWallet(clients.public, instance, given, account))) {
     throw new FlowError("INVALID_INPUT", `Wallet ${account} does not act for artist ${given}.`);
   }
   return given;
@@ -352,7 +353,8 @@ export async function openIndependentEditionSale(
   await assertReady(clients, instance);
   const auction = { address: instance.addresses.independentEditionAuction, abi: uniformEditionAuctionAbi } as const;
   const editionSaleId = saleIdOf(args.editions, args.tokenId);
-  const existing = await orOnRevert(readContract(clients.public, { ...auction, functionName: "auction", args: [editionSaleId] }), null);
+  // The auction reverts with UnknownAuction for a sale nobody opened. Only that error says so.
+  const existing = await orOnRevert(readContract(clients.public, { ...auction, functionName: "auction", args: [editionSaleId] }), null, "UnknownAuction");
   if (existing && existing.status !== 0) return { saleId: editionSaleId, sent: null };
   const sent = await send(clients, instance, {
     ...auction,

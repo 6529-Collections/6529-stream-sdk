@@ -12,7 +12,7 @@ import { streamWorkFacts6529Abi } from "../../src/generated/abis/StreamWorkFacts
 import { workDeliveryAbi } from "../../src/generated/abis/WorkDelivery.js";
 import { buildItem, cc0License, itemHash, newArtistId, prepareFile, vaultAddress, ZERO_HASH, type EventLogs, type LogSource, type PreparedFile } from "./exports.js";
 import { instance } from "./instance.js";
-import { MockBareRevert, mockChain, type MockCall } from "./mockChain.js";
+import { MockBareRevert, MockRevert, mockChain, type MockCall } from "./mockChain.js";
 import { testAccount } from "./wallet.js";
 
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
@@ -82,7 +82,8 @@ export function mockWork(
   ]);
   const stored = (fileId: Hex): PreparedFile => {
     const file = files.get(fileId);
-    if (!file) throw new MockBareRevert();
+    // The store's own error for a file nobody registered.
+    if (!file) throw new MockRevert("ContentFileUnknown", [fileId]);
     return file;
   };
   const licenseText = hash("44");
@@ -124,7 +125,11 @@ export function mockWork(
     licenseId: item.license.spdxId,
     media: [{ fileId: art.fileId, role: 0 }],
   };
-  const unknownSale = () => {
+  // The auction's own error for a token whose sale it does not know.
+  const unknownSale = (id: bigint) => {
+    throw new MockRevert("UnknownSale", [id]);
+  };
+  const noAnswer = () => {
     throw new MockBareRevert();
   };
   const logs: Record<string, readonly unknown[] | (() => readonly unknown[])> = {
@@ -188,7 +193,7 @@ export function mockWork(
           collectionOf: () => ({ exists: true, minted: 1, metadataHash: ZERO_HASH, name: "Test works" }),
           tokenOfContent: () => tokenId,
           // No renderer answers: the page then has no marketplace metadata.
-          tokenURI: unknownSale,
+          tokenURI: noAnswer,
           ...options.answers?.token,
         },
       },
@@ -215,11 +220,12 @@ export function mockWork(
       [a.englishAuction]: {
         abi: englishAuctionAbi,
         functions: {
-          // The sale's own reads revert for a token whose sale the auction does not know.
+          // The sale's own reads revert with UnknownSale for a token whose sale the auction does
+          // not know. `pendingDelivery` answers the zero address for it.
           auction: unknownSale,
           auctionClock: unknownSale,
           minimumBid: unknownSale,
-          pendingDelivery: unknownSale,
+          pendingDelivery: () => zeroAddress,
           refusableAt: unknownSale,
           config: () => ({ duration: 86_400, extensionWindow: 600, incrementShare: 5_000, refusalGas: 100_000 }),
           paused: () => false,

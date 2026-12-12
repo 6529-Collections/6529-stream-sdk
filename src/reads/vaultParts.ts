@@ -50,9 +50,11 @@ interface SaleTerms {
 
 /** The terms of the work's sale on the English auction, or null for a work the auction has no sale of. */
 async function saleTermsOf(client: Client, instance: StreamInstance, work: RoyaltyOf): Promise<SaleTerms | null> {
+  // The auction reverts with UnknownSale for a work it has no sale of. Only that error says so.
   const sale = await orOnRevert(
     readContract(client, { address: instance.addresses.englishAuction, abi: englishAuctionAbi, functionName: "auction", args: [saleIdOf(work.token, work.tokenId)] }),
-    null
+    null,
+    "UnknownSale"
   );
   if (!sale || isAddressEqual(sale.seller, zeroAddress)) return null;
   return { seller: sale.seller, feeShare: Number(sale.feeShare) };

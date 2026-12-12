@@ -191,10 +191,11 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
   const owner = await orOnRevert(holder, null, "ERC721NonexistentToken");
   const [collection, artist] = await Promise.all([
     readAt(client, at, { ...onToken, functionName: "collectionOf", args: [BigInt(work.collectionId)] }),
-    // `Accounts.artist` reverts for an ID it does not know.
+    // `Accounts.artist` reverts with UnknownArtist for an ID it does not know.
     orOnRevert(
       readAt(client, at, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "artist", args: [work.artistId] }),
-      null
+      null,
+      "UnknownArtist"
     ),
   ]);
   return {
@@ -527,12 +528,15 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
       const [releasable, released, answered, known] = await Promise.all([
         readContract(client, { ...ledger, functionName: "releasable", args: [payees, ZERO_HASH, zeroAddress, BigInt(index)] }),
         readContract(client, { ...ledger, functionName: "released", args: [wallet, zeroAddress, BigInt(index)] }),
-        // `payoutAddress` reverts for an account that does not exist yet.
-        byArtist ? orOnRevert(readContract(client, { ...accounts, functionName: "payoutAddress", args: [payee.artistId] }), null) : payee.account,
-        byArtist ? orOnRevert(readContract(client, { ...accounts, functionName: "artist", args: [payee.artistId] }), null) : null,
+        // For an account that does not exist yet, `payoutAddress` answers the zero address and
+        // `artist` reverts with UnknownArtist. That error is read as "no such account" from
+        // either; any other failure is thrown.
+        byArtist ? orOnRevert(readContract(client, { ...accounts, functionName: "payoutAddress", args: [payee.artistId] }), null, "UnknownArtist") : payee.account,
+        byArtist ? orOnRevert(readContract(client, { ...accounts, functionName: "artist", args: [payee.artistId] }), null, "UnknownArtist") : null,
       ]);
-      // The accounts module answers the zero address while the account is frozen, or while a
-      // change that moves the payout is pending: the share is held, and nobody is paid.
+      // The accounts module answers the zero address while the account is frozen, while a
+      // change that moves the payout is pending, and for an account that does not exist: the
+      // share is held, and nobody is paid.
       const held = byArtist && answered !== null && isAddressEqual(answered, zeroAddress);
       const payout = held ? null : answered;
       let paused: SplitPayee["paused"] = null;

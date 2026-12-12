@@ -133,17 +133,15 @@ export async function readSale(client: Client, instance: StreamInstance, ref: Wo
   const auction = { address: instance.addresses.englishAuction, abi: englishAuctionAbi } as const;
   const listed = listingOf(client, instance, token);
   const answered = Promise.all([
-    // Both revert with UnknownSale for a token whose sale never started.
-    orOnRevert(
-      Promise.all([
-        readContract(client, { ...auction, functionName: "auction", args: [id] }),
-        readContract(client, { ...auction, functionName: "auctionClock", args: [id] }),
-      ]),
-      null
-    ),
-    orOnRevert(readContract(client, { ...auction, functionName: "minimumBid", args: [id] }), null),
-    orOnRevert(readContract(client, { ...auction, functionName: "pendingDelivery", args: [id] }), zeroAddress),
-    orOnRevert(readContract(client, { ...auction, functionName: "refusableAt", args: [id] }), 0n),
+    // Both revert with UnknownSale for a token whose sale never started. Only that error says
+    // so, and each read is judged on its own: any other failure of either is thrown.
+    orOnRevert(readContract(client, { ...auction, functionName: "auction", args: [id] }), null, "UnknownSale"),
+    orOnRevert(readContract(client, { ...auction, functionName: "auctionClock", args: [id] }), null, "UnknownSale"),
+    orOnRevert(readContract(client, { ...auction, functionName: "minimumBid", args: [id] }), null, "UnknownSale"),
+    // Never reverts: the zero address for a sale with no delivery pending, and for one the auction does not know.
+    readContract(client, { ...auction, functionName: "pendingDelivery", args: [id] }),
+    // UnknownSale, and SaleNotRefusable for a sale of the curated contract, whose buyer cannot refuse.
+    orOnRevert(readContract(client, { ...auction, functionName: "refusableAt", args: [id] }), 0n, ["UnknownSale", "SaleNotRefusable"]),
     readContract(client, { ...auction, functionName: "config" }),
     readContract(client, { ...auction, functionName: "paused" }),
     readContract(client, { ...auction, functionName: "RESTART_DELAY" }),
@@ -153,10 +151,10 @@ export async function readSale(client: Client, instance: StreamInstance, ref: Wo
   // The registry's answer is judged first: a contract it never listed is refused, whatever
   // the auction answers for it.
   const listing = await listed;
-  const [known, minimumBid, pendingDelivery, refusableAt, config, contractPaused, restartDelay, served] = await answered;
+  const [state, clock, minimumBid, pendingDelivery, refusableAt, config, contractPaused, restartDelay, served] = await answered;
   const orNull = (address: Address) => (isAddressEqual(address, zeroAddress) ? null : address);
   const settings = { duration: config.duration, extensionWindow: config.extensionWindow, incrementShare: config.incrementShare };
-  if (!known) {
+  if (!state || !clock) {
     return {
       saleId: id,
       token,
@@ -181,7 +179,6 @@ export async function readSale(client: Client, instance: StreamInstance, ref: Wo
       contractPaused,
     };
   }
-  const [state, clock] = known;
   return {
     saleId: id,
     token,

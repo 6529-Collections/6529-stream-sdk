@@ -115,8 +115,8 @@ export async function readEditionSale(client: Client, instance: StreamInstance, 
   const id = saleIdOf(venue.editions, ref.tokenId);
   const auction = { address: venue.auction, abi: uniformEditionAuctionAbi } as const;
   const [sale, contractPaused] = await Promise.all([
-    // The lens reverts with UnknownAuction for a sale nobody opened.
-    orOnRevert(readContract(client, { ...auction, functionName: "auction", args: [id] }), null),
+    // The lens reverts with UnknownAuction for a sale nobody opened. Only that error says so.
+    orOnRevert(readContract(client, { ...auction, functionName: "auction", args: [id] }), null, "UnknownAuction"),
     readContract(client, { ...auction, functionName: "paused" }),
   ]);
   if (!sale || sale.status === EDITION_STATUS.NONE) {
@@ -147,7 +147,8 @@ export async function readEditionSale(client: Client, instance: StreamInstance, 
   }
   const [endTimes, clearing, ladder, totals, abandonable] = await Promise.all([
     readContract(client, { ...auction, functionName: "endTimes", args: [id] }),
-    orOnRevert(readContract(client, { ...auction, functionName: "clearing", args: [id] }), null),
+    // The sale is open, so `clearing` answers: all zero with no bids, and for a void sale.
+    readContract(client, { ...auction, functionName: "clearing", args: [id] }),
     readContract(client, { ...auction, functionName: "ladder", args: [id] }),
     readContract(client, { ...auction, functionName: "stepTotals", args: [id] }),
     readContract(client, { ...auction, functionName: "abandonable", args: [id] }),
@@ -173,7 +174,7 @@ export async function readEditionSale(client: Client, instance: StreamInstance, 
     backstop: endTimes.backstop,
     biddingOpen: endTimes.biddingOpen,
     clearing:
-      clearing && clearing.count > 0n
+      clearing.count > 0n
         ? {
             count: clearing.count,
             step: Number(clearing.step),
@@ -216,7 +217,8 @@ export async function readEditionBid(
 ): Promise<EditionBid | null> {
   await assertInstanceChain(client, instance);
   const auction = { address: venue.auction, abi: uniformEditionAuctionAbi } as const;
-  const bid = await orOnRevert(readContract(client, { ...auction, functionName: "bidOf", args: [editionSaleId, bidId] }), null);
+  // The lens reverts with UnknownBid for a bid that was claimed or never placed. Only that error says so.
+  const bid = await orOnRevert(readContract(client, { ...auction, functionName: "bidOf", args: [editionSaleId, bidId] }), null, "UnknownBid");
   if (!bid || isAddressEqual(bid.bidder, zeroAddress)) return null;
   const outcome = await readContract(client, { ...auction, functionName: "bidOutcome", args: [editionSaleId, bidId] });
   return {

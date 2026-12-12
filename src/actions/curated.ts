@@ -345,9 +345,11 @@ export async function openRecord(
   let completed: Sent | null = null;
   let onChainComplete = (await read()).onChainComplete;
   if (!onChainComplete) {
+    // The record is open, so the one refusal left is NotOnChainComplete: a media file has chunks to store.
     const possible = await orOnRevert(
       simulateContract(clients.public, { ...facts, functionName: "markOnChainComplete", args: [token, args.tokenId], account: accountOf(clients) }),
-      null
+      null,
+      "NotOnChainComplete"
     );
     if (possible) {
       completed = await send(clients, instance, { ...facts, functionName: "markOnChainComplete", args: [token, args.tokenId] });
@@ -380,7 +382,8 @@ export async function openCuratedEditionSale(
   await assertReady(clients, instance);
   const auction = { address: instance.addresses.editionAuction, abi: uniformEditionAuctionAbi } as const;
   const editionSaleId = saleIdOf(instance.addresses.streamEditions, args.tokenId);
-  const existing = await orOnRevert(readContract(clients.public, { ...auction, functionName: "auction", args: [editionSaleId] }), null);
+  // The auction reverts with UnknownAuction for a sale nobody opened. Only that error says so.
+  const existing = await orOnRevert(readContract(clients.public, { ...auction, functionName: "auction", args: [editionSaleId] }), null, "UnknownAuction");
   if (existing && existing.status !== 0) return { saleId: editionSaleId, sent: null };
   const sent = await send(clients, instance, {
     ...auction,
