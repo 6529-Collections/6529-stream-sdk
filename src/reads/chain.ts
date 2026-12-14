@@ -54,26 +54,30 @@ export function allowClockDifferenceForTests(allowed: boolean): void {
 
 /**
  * Whether `error` is a revert of the contract itself (not a network failure), optionally one
- * named `errorName`.
+ * named `errorName`: one name, or a list of names of which any one counts.
  *
  * A raw call that the node reports as "execution reverted" (viem's `ExecutionRevertedError`,
  * which carries no decoded name) counts when no name is asked for.
  */
-export function isContractRevert(error: unknown, errorName?: string): boolean {
+export function isContractRevert(error: unknown, errorName?: string | readonly string[]): boolean {
   if (!(error instanceof BaseError)) return false;
+  const names = errorName === undefined ? null : typeof errorName === "string" ? [errorName] : errorName;
   const revert = error.walk((cause) => cause instanceof ContractFunctionRevertedError);
-  if (revert instanceof ContractFunctionRevertedError) return errorName === undefined || revert.data?.errorName === errorName;
-  return errorName === undefined && error.walk((cause) => cause instanceof ExecutionRevertedError) !== null;
+  if (revert instanceof ContractFunctionRevertedError) return names === null || (revert.data !== undefined && names.includes(revert.data.errorName));
+  return names === null && error.walk((cause) => cause instanceof ExecutionRevertedError) !== null;
 }
 
 /**
  * Runs a read and answers `fallback` when the contract reverts. Any other failure is thrown.
  *
- * With `errorName`, only a revert with that error of the contract answers `fallback`. A revert
- * with another name, or one the node gives no data for, is thrown: it does not say what the
- * named error says.
+ * With `errorName` (one name, or a list of names), only a revert with one of those errors of the
+ * contract answers `fallback`. A revert with another name, or one the node gives no data for, is
+ * thrown: it does not say what the named error says.
+ *
+ * Pass the name wherever the contract names the error. A node can answer a failure of its own
+ * in the shape of a revert with no data, and without a name that failure answers `fallback` too.
  */
-export async function orOnRevert<T, F>(read: Promise<T>, fallback: F, errorName?: string): Promise<T | F> {
+export async function orOnRevert<T, F>(read: Promise<T>, fallback: F, errorName?: string | readonly string[]): Promise<T | F> {
   try {
     return await read;
   } catch (error) {

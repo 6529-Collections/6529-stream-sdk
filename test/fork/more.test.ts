@@ -626,6 +626,10 @@ describe("a curated sale started with a first bid", () => {
     const firstBid = (await readSaleTerms(publicClient, instance)).firstBidMinimum;
     const started = await startCuratedSale(bidder, instance, { packageRoot: tree.root, item: built.item, proof: [], media: built.media, move, firstBid });
     const ref = { tokenId: started.tokenId };
+    // A rerun finds the work minted, sends nothing and says what that start left for later calls.
+    const rerun = async () => (await startCuratedSale(other, instance, { packageRoot: tree.root, item: built.item, proof: [], media: built.media, move })).alreadyStarted;
+    const left = await rerun();
+    expect(left).toMatchObject({ sellerVault: vaultAddress(instance, built.item.payees), sellerVaultCreated: false, royaltyVaultCreated: false, recordOpened: false });
     await openRecord(other, instance, { tokenId: started.tokenId, item: built.item, media: built.media });
     await fork.travelPast((await readSale(publicClient, instance, ref)).endTime);
     await settleSale(other, instance, ref);
@@ -677,6 +681,7 @@ describe("a curated sale started with a first bid", () => {
     expect((await readSplit(publicClient, instance, built.item.payees)).payees[0]?.releasable).toBe(waiting);
     // With both vaults created, a release is one transaction again.
     expect(await releaseFromVault(artist, instance, { payees: built.item.payees, index: 0 })).toMatchObject({ amount: waiting, vaultCreated: null });
+    expect(await rerun()).toEqual({ sellerVault: waitingSplit.wallet, sellerVaultCreated: true, royaltyVault: royalty.receiver, royaltyVaultCreated: true, recordOpened: true });
   });
 });
 

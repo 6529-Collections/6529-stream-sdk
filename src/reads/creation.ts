@@ -61,6 +61,8 @@ export async function readGate(client: Client, instance: StreamInstance, account
     simulation.then(
       () => true,
       (error: unknown) => {
+        // Unnamed on purpose: the question is whether the real call would pass, and a call that
+        // reverts would not, whatever the error.
         if (isContractRevert(error)) return false;
         throw error;
       }
@@ -354,6 +356,7 @@ export async function previewCuratedItem(
     });
     return { itemHash: hash, artistId: facts.artistId, seller: facts.seller, royaltyReceiver: facts.royaltyReceiver, royaltyRate: facts.royaltyRate, checkedOnChain: true };
   } catch (error) {
+    // Unnamed on purpose: whatever the registry reverts with, it refuses the item. The name is reported.
     if (!isContractRevert(error)) throw error;
     const name = revertName(error);
     throw new FlowError("INVALID_INPUT", `The package registry refuses this item${name ? ` (${name})` : ""}. Nobody should sign for it as it is.`, { cause: error });
@@ -411,13 +414,15 @@ export async function readListingPlan(client: Client, instance: StreamInstance, 
  *
  * Contract:
  * [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol),
- * which reverts for an unknown file.
+ * which reverts with `ContentFileUnknown` for an unknown file. Any other failure of the read is
+ * thrown.
  */
 export async function isFileRegistered(client: Client, instance: StreamInstance, fileId: Hex): Promise<boolean> {
   await assertInstanceChain(client, instance);
   const info = await orOnRevert(
     readContract(client, { address: instance.addresses.contentStore, abi: contentStoreAbi, functionName: "fileInfo", args: [fileId] }),
-    null
+    null,
+    "ContentFileUnknown"
   );
   return info !== null;
 }

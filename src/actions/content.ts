@@ -65,6 +65,7 @@ export async function storeFile(
         try {
           await simulateContract(clients.public, { ...register, account });
         } catch (error) {
+          // Unnamed on purpose: whatever the store reverts with, it refuses the manifest. The name is reported.
           if (!isContractRevert(error)) throw error;
           const name = revertName(error);
           throw new FlowError("INVALID_INPUT", `The content store refuses the manifest of file ${file.fileId}${name ? ` (${name})` : ""}. No chunk was written.`, { cause: error });

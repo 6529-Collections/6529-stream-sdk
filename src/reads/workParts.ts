@@ -5,12 +5,14 @@
  * read that fact and call them; `readWorkPage` reads it once and passes it to each, so that
  * every part of a page rests on the same answer.
  */
-import { TransactionNotFoundError, getAbiItem, isAddressEqual, type Address, type Client, type Hex } from "viem";
+import { TransactionNotFoundError, getAbiItem, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { getTransaction } from "viem/actions";
 
+import { LISTING_STATUS } from "../constants.js";
 import { decodeStartCalldata } from "../encoding.js";
 import { HistoryUnavailableError, StreamSdkError } from "../errors.js";
 import { contentStoreAbi } from "../generated/abis/ContentStore.js";
+import { independentStreamRegistryAbi } from "../generated/abis/IndependentStreamRegistry.js";
 import { stream6529Abi } from "../generated/abis/Stream6529.js";
 import { streamWorkFacts6529Abi } from "../generated/abis/StreamWorkFacts6529.js";
 import { workDeliveryAbi } from "../generated/abis/WorkDelivery.js";
@@ -19,7 +21,36 @@ import type { StreamInstance } from "../instance.js";
 import type { MediaFile, PackageItem } from "../types.js";
 import { orOnRevert, scanEvents, type LogScanOptions } from "./chain.js";
 import { readAt } from "./pinned.js";
-import type { WorkFile, WorkItem, WorkMint } from "./work.js";
+import type { Listing, WorkFile, WorkItem, WorkMint } from "./work.js";
+
+/**
+ * How the instance's Independent Stream registry lists `token`, or null for the instance's
+ * curated `Stream6529`, which the registry is not asked about. `blockNumber` pins the read.
+ *
+ * Every read of a work or of its sale asks this first. Any contract can answer `workOf` and
+ * emit `WorkMinted`: the listing is what makes a contract's token an Independent Stream work.
+ *
+ * @throws StreamSdkError `NOT_LISTED` for a contract the registry never listed.
+ */
+export async function listingOf(client: Client, instance: StreamInstance, token: Address, blockNumber?: bigint): Promise<Listing | null> {
+  if (isAddressEqual(token, instance.addresses.stream)) return null;
+  // `entry` answers the status with the account's delisting counted in, and zeros for a contract never listed.
+  const entry = await readAt(client, blockNumber, { address: instance.addresses.independentRegistry, abi: independentStreamRegistryAbi, functionName: "entry", args: [token] });
+  if (entry.status === LISTING_STATUS.NONE) {
+    throw new StreamSdkError(
+      "NOT_LISTED",
+      `${token} is not the Stream6529 of this instance, and its Independent Stream registry never listed it. A token of it is not a work of this instance.`
+    );
+  }
+  return {
+    status: entry.status === LISTING_STATUS.ACTIVE ? "active" : "delisted",
+    artistId: entry.artistId,
+    form: entry.form,
+    partner: isAddressEqual(entry.partner, zeroAddress) ? null : entry.partner,
+    feeShare: entry.feeShare,
+    templateVersion: entry.templateVersion,
+  };
+}
 
 const WORK_MINTED = /*#__PURE__*/ getAbiItem({ abi: stream6529Abi, name: "WorkMinted" });
 const RECORD_OPENED = /*#__PURE__*/ getAbiItem({ abi: streamWorkFacts6529Abi, name: "RecordOpened" });

@@ -69,7 +69,8 @@ export async function readAccountOf(
   const asRoot = await readContract(client, { ...accounts, functionName: "artistIdOf", args: [wallet] });
   // A former root still reads its old account: only a wallet the account accepts now counts.
   for (const [artistId, via] of [...(asRoot === 0n ? [] : [[asRoot, "root"] as const]), ...(options.candidates ?? []).map((id) => [id, "consolidation"] as const)]) {
-    const acts = await orOnRevert(readContract(client, { ...accounts, functionName: "isWallet", args: [artistId, wallet] }), false);
+    // `isWallet` answers false for an account it does not know. A revert is a failed read, not a "no".
+    const acts = await readContract(client, { ...accounts, functionName: "isWallet", args: [artistId, wallet] });
     if (acts) return { artistId, via: artistId === asRoot ? "root" : via };
   }
   return null;
@@ -99,8 +100,8 @@ export interface Account {
 export async function readAccount(client: Client, instance: StreamInstance, artistId: bigint): Promise<Account | null> {
   await assertInstanceChain(client, instance);
   const base = { address: instance.addresses.accounts, abi: accountsAbi } as const;
-  // `Accounts.artist` reverts with UnknownArtist for an ID it does not know.
-  const known = await orOnRevert(readContract(client, { ...base, functionName: "artist", args: [artistId] }), null);
+  // `Accounts.artist` reverts with UnknownArtist for an ID it does not know. Only that error says so.
+  const known = await orOnRevert(readContract(client, { ...base, functionName: "artist", args: [artistId] }), null, "UnknownArtist");
   if (!known) return null;
   const [identity, frozenUntil] = known;
   const [activeAuthority, payoutAddress, changeNonce] = await Promise.all([

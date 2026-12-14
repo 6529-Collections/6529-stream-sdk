@@ -150,7 +150,8 @@ one time and fails the next.
   `readEditionSale`, `readSplit`, `readWorkFiles`, the account reads and the file fetches.
 - These scan events and need the history: `readWorkPage`, `readWorkItem`, `readWorkMint`,
   `readSaleHistory`, `readEditionBids`, `readEdition` (for the original cap), `readWorks`,
-  `readStatements`, `readVault`, `readRoyaltyVault` and `readNetwork` (for scheduled calls).
+  `readStatements`, `readVault`, `readRoyaltyVault`, `readEarlierRoyaltyVaults` and
+  `readNetwork` (for scheduled calls).
 
 Every read that scans events takes two options that help with a pruning provider
 (`LogScanOptions`):
@@ -391,6 +392,7 @@ The library keeps these rules, and your own signing code must keep them too:
 | `parseRecord` | The known keys of a descriptive record, typed |
 | `readEdition` | The edition of a master: copies minted, the sealed maximum, the creator's original cap (from the creation event), a holder's balance |
 | `readSplit`, `readVault`, `readRoyaltyVault`, `readRoyalty` | The seller vault and what each payee can release, any vault by address, the royalty vault, and a royalty for a price |
+| `readEarlierRoyaltyVaults` | The royalty vaults a work had before the network lowered its share of the royalties, and what each still holds |
 | `readEscrow`, `readNetworkVaults` | What the revenue escrow holds for an account, and the network's fee vault and museum vault |
 | `readSale`, `readSaleHistory` | The 1/1 auction's state, top bid, end time and minimum bid, and its bids and settlement |
 | `readEditionSale`, `readEditionBid`, `readEditionBids` | The edition auction's status, ladder, units per step, end times and result, and its bids and outcomes |
@@ -415,7 +417,11 @@ the page. The file comes back with its ID and role, null attributes and the erro
 `check.cause`. The vault comes back null, with the error in `royaltyVaultError`.
 
 The same functions read an artist's own (Independent Stream) contract: pass its address as
-`token`.
+`token`. `readWork`, `readWorkPage`, `readWorkMint`, `readWorkItem` and `readSale` first ask the
+instance's Independent Stream registry how it lists that contract. They throw `NOT_LISTED` for a
+contract the registry never listed: any contract can answer the calls a work is read with. A
+contract that was delisted still reads, and `listing` on the work and on the sale says so.
+`served` on the sale says whether the auction still takes bids for the contract.
 
 Sale proceeds and royalties wait in two different vaults. The price of the first sale goes to
 the work's seller vault, where each payee takes its share (`releaseFromVault`). Royalties from
@@ -423,10 +429,25 @@ later sales go to a second vault, the royalty vault, which splits them between t
 the seller vault. `readRoyaltyVault` shows it, and `collectRoyalties`, which anyone can send,
 moves the seller vault's part on. The payees then take their shares as before.
 
+A share does not wait in a vault without limit. Anyone can mark what a payee can release
+(`SplitLedger.mark`). If the payee has not released up to that level once the unclaimed period
+has passed (180 days at launch), anyone can send the rest of the marked amount to the network.
+`readSplit` shows a mark that runs on a payee's ETH share, and the time it is due, as `mark`.
+The revenue escrow has the same period (`readEscrow`).
+
+When the network lowers its share of a work's royalties, the work gets a new royalty vault.
+What the vault before it holds stays there. `readEarlierRoyaltyVaults` lists those vaults, and
+`collectRoyalties` with `vault` set to one of them moves the seller vault's part on.
+
 A sale started with a first bid (`startCuratedSale` with `firstBid`) creates neither vault.
 Proceeds and royalties are paid to the two addresses all the same and wait there. The ledger
 releases nothing from an address before its vault is created, and `created` on the answers of
 `readSplit` and `readRoyaltyVault` says whether it is.
+
+A work can be in that state without `firstBid` too. A start request is public once its
+transaction is pending, and anyone can send it to the auction itself. `startCuratedSale` then
+finds the work minted and sends nothing. Its result says in `alreadyStarted` whether the two
+vaults exist and whether the record is open.
 
 `releaseFromVault`, `releaseFromVaultTo`, `releaseSigned` and `collectRoyalties` create the vault
 first, in a transaction of its own, and return that transaction as `vaultCreated`. `createVault`
@@ -515,6 +536,16 @@ reason, after every party has signed. `itemProblems` names the broken rule, and
 `previewCuratedItem` runs the same rules and then asks the registry. `buildItem` runs
 `itemProblems`, and `acceptPackage` (given the items) and `signMove` run `previewCuratedItem`,
 before anything is signed.
+
+An artist's own contract has rules of its own: the sale is in ETH, an item has up to 64 payees,
+and the first party is the artist the contract is listed for. `itemProblems` checks the first
+two with `independent: true`. It checks the first party only when it is also given `artistId`,
+the artist ID of the contract's listing. `approveIndependentItem` and `signIndependentConsent`
+read that listing and run the check with its artist ID before anything is signed or sent.
+
+`vaultAddress` and `vaultAddressOf` refuse a payee list the ledger would create no vault for,
+with the ledger's own error name as `contractError`. The ledger never creates a vault at the
+address of such a list.
 
 The check for a work that is minted already compares the item hash. A token contract mints a
 content hash once. The same image minted elsewhere can belong to another work, because another

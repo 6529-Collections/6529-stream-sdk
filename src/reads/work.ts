@@ -7,6 +7,7 @@ import { StreamSdkError } from "../errors.js";
 import { accountsAbi } from "../generated/abis/Accounts.js";
 import { splitLedgerAbi } from "../generated/abis/SplitLedger.js";
 import { stream6529Abi } from "../generated/abis/Stream6529.js";
+import { streamDirectory6529Abi } from "../generated/abis/StreamDirectory6529.js";
 import { streamWorkFacts6529Abi } from "../generated/abis/StreamWorkFacts6529.js";
 import { licenseKey } from "../hashing/items.js";
 import { vaultAddress } from "../hashing/vault.js";
@@ -14,7 +15,7 @@ import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import type { ArtistIdentity, MediaFile, PackageItem, Payee } from "../types.js";
 import { chainTime, orOnRevert, type LogScanOptions } from "./chain.js";
 import { readAt } from "./pinned.js";
-import { describeFile, itemOf, mintOf } from "./workParts.js";
+import { describeFile, itemOf, listingOf, mintOf } from "./workParts.js";
 
 /** Which work: a token ID of the curated `Stream6529`, or of an artist's own contract when `token` is given. */
 export interface WorkRef {
@@ -37,12 +38,41 @@ const OUTCOME_NAMES: Record<number, FirstSaleOutcome> = {
   [OUTCOME.RESCUED]: "rescued",
 };
 
+/**
+ * How the Independent Stream registry lists an artist's own token contract. Only a contract
+ * the registry has listed has one: a read of any other contract throws `NOT_LISTED`.
+ */
+export interface Listing {
+  /**
+   * `"active"`, or `"delisted"` once the network delisted the contract or the artist account
+   * it is listed for. A delisted contract takes no new works, and the auction takes no bids
+   * for its works (`readSale(...).served`). The works minted before stay as they are.
+   */
+  readonly status: "active" | "delisted";
+  /** The artist account the contract is listed for. */
+  readonly artistId: bigint;
+  /** `INDEPENDENT_FORM`: 0 a 1/1 token contract, 1 an editions contract. */
+  readonly form: number;
+  /** The other half of a pair (a 1/1 contract's editions contract, an editions contract's 1/1 contract), or null. */
+  readonly partner: Address | null;
+  /** The network's share of first sales and royalties now, out of 100,000. The network can only lower it. */
+  readonly feeShare: number;
+  /** The version of the deployer that recorded the contract. */
+  readonly templateVersion: number;
+}
+
 /** A work's facts and its record, as the token and the facts contract state them now. */
 export interface Work {
   readonly token: Address;
   readonly tokenId: bigint;
   /** True for the curated `Stream6529`; false for an artist's own Independent Stream contract. */
   readonly curated: boolean;
+  /**
+   * How the Independent Stream registry lists the token contract; null for the curated
+   * `Stream6529`. A work of a contract that was delisted still reads, and `listing.status`
+   * says so.
+   */
+  readonly listing: Listing | null;
   /** The hash of the item the work was minted from: its identity. */
   readonly itemHash: Hex;
   readonly artistId: bigint;
@@ -108,11 +138,19 @@ function tokenOf(instance: StreamInstance, ref: WorkRef): Address {
  * `collectionOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol),
  * [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol),
  * [`Accounts.artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
- * An artist's own contract answers the same functions.
+ * An artist's own contract answers the same functions, and
+ * [`IndependentStreamRegistry.entry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol)
+ * says how it is listed.
+ *
+ * A `token` other than the instance's `Stream6529` is read as an Independent Stream work only
+ * when the instance's registry has listed the contract. Any contract can answer these
+ * functions, so one the registry never listed is refused. A contract that was listed and then
+ * delisted still reads, with `listing.status` `"delisted"`.
  *
  * With `options.blockNumber` every read is made at that block, so the facts describe one state
  * of the chain. Without it each read is answered at the latest block of its own request.
  *
+ * @throws StreamSdkError `NOT_LISTED` if `token` is a contract the Independent Stream registry never listed.
  * @throws StreamSdkError `NO_SUCH_WORK` if the token was never minted (`workOf` then answers zeros).
  * @throws the read's own error when `ownerOf` fails in any other way than the token's
  * `ERC721NonexistentToken`: only that error says the work was burned.
@@ -122,10 +160,11 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
   const token = tokenOf(instance, ref);
   const onToken = { address: token, abi: stream6529Abi } as const;
   const at = options.blockNumber;
+  const listed = listingOf(client, instance, token, at);
   const holder = readAt(client, at, { ...onToken, functionName: "ownerOf", args: [ref.tokenId] });
   // Its failure is judged below, once `workOf` has said whether the token was ever minted.
   holder.catch(() => undefined);
-  const [work, facts] = await Promise.all([
+  const answered = Promise.all([
     readAt(client, at, { ...onToken, functionName: "workOf", args: [ref.tokenId] }).catch((error: unknown) => {
       // No code at the address, or a contract that does not answer workOf: not a Stream token.
       if (error instanceof BaseError && error.walk((cause) => cause instanceof ContractFunctionZeroDataError)) {
@@ -140,6 +179,11 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
       args: [token, ref.tokenId],
     }),
   ]);
+  answered.catch(() => undefined);
+  // The registry's answer is judged first: a contract it never listed is refused, whatever
+  // that contract answers itself.
+  const listing = await listed;
+  const [work, facts] = await answered;
   if (work.itemHash === ZERO_HASH) {
     throw new StreamSdkError("NO_SUCH_WORK", `Token ${ref.tokenId} of ${token} was never minted.`);
   }
@@ -148,16 +192,18 @@ export async function readWork(client: Client, instance: StreamInstance, ref: Wo
   const owner = await orOnRevert(holder, null, "ERC721NonexistentToken");
   const [collection, artist] = await Promise.all([
     readAt(client, at, { ...onToken, functionName: "collectionOf", args: [BigInt(work.collectionId)] }),
-    // `Accounts.artist` reverts for an ID it does not know.
+    // `Accounts.artist` reverts with UnknownArtist for an ID it does not know.
     orOnRevert(
       readAt(client, at, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "artist", args: [work.artistId] }),
-      null
+      null,
+      "UnknownArtist"
     ),
   ]);
   return {
     token,
     tokenId: ref.tokenId,
     curated: isAddressEqual(token, instance.addresses.stream),
+    listing,
     itemHash: work.itemHash,
     artistId: work.artistId,
     artist: artist ? artist[0] : null,
@@ -223,6 +269,8 @@ export interface WorkMint {
  *
  * Contract: the `WorkMinted` event of
  * [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol).
+ *
+ * @throws StreamSdkError `NOT_LISTED` if `token` is a contract the Independent Stream registry never listed.
  */
 export async function readWorkMint(
   client: Client,
@@ -231,7 +279,9 @@ export async function readWorkMint(
   options: LogScanOptions = {}
 ): Promise<WorkMint | null> {
   await assertInstanceChain(client, instance);
-  return mintOf(client, instance, tokenOf(instance, ref), ref.tokenId, {}, options);
+  const token = tokenOf(instance, ref);
+  await listingOf(client, instance, token);
+  return mintOf(client, instance, token, ref.tokenId, {}, options);
 }
 
 /** The item a work was minted from, proven against the hash the token stores. */
@@ -266,6 +316,8 @@ export interface WorkItem {
  * Contract: the `RecordOpened` event of
  * [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol);
  * `EnglishAuction.start`, `startWithBid` and `SaleStarter.start` calldata.
+ *
+ * @throws StreamSdkError `NOT_LISTED` if `token` is a contract the Independent Stream registry never listed.
  */
 export async function readWorkItem(
   client: Client,
@@ -275,6 +327,7 @@ export async function readWorkItem(
 ): Promise<WorkItem | null> {
   await assertInstanceChain(client, instance);
   const token = tokenOf(instance, ref);
+  await listingOf(client, instance, token);
   // `workOf` keeps answering for a burned token; `itemHashOf` reverts for one.
   const { itemHash: expected } = await readContract(client, { address: token, abi: stream6529Abi, functionName: "workOf", args: [ref.tokenId] });
   if (expected === ZERO_HASH) return null;
@@ -348,6 +401,32 @@ export async function readRoyalty(client: Client, instance: StreamInstance, ref:
   return { receiver, amount };
 }
 
+/**
+ * A mark that runs on a payee's share of a vault. Anyone can mark what a payee can release
+ * (`SplitLedger.mark`). If the payee has not released up to `target` by `dueAt`, anyone can
+ * then send the rest of the marked amount to the network (`forfeit`).
+ */
+export interface ShareMark {
+  /**
+   * The released total the payee has to reach, in wei: what it had released when the mark was
+   * set, plus what it could release then. Money that arrived later is not part of it.
+   */
+  readonly target: bigint;
+  /** Unix seconds when the mark was set. Nobody can replace a mark that runs, so its clock cannot be restarted. */
+  readonly markedAt: bigint;
+  /**
+   * Unix seconds from which the rest can be sent to the network: `markedAt` plus the unclaimed
+   * period the network has set now (180 days at launch). The ledger reads the period when a
+   * forfeit is sent, so a change of the period moves this time.
+   */
+  readonly dueAt: bigint;
+  /**
+   * What the payee still has to release to reach `target`, in wei. From `dueAt` on, a forfeit
+   * sends this much to the network, and at most what the payee can release at that moment.
+   */
+  readonly remaining: bigint;
+}
+
 /** One payee of a split wallet, with what it can take out now. */
 export interface SplitPayee {
   readonly index: number;
@@ -386,7 +465,8 @@ export interface SplitPayee {
    * Why an `"artist"` payee that has an account is paid nobody right now, or null:
    * - `"frozen"`: the network froze the account; its payout reads zero until the freeze ends.
    * - `"changing"`: a change that moves the payout address is pending.
-   * The vault holds the payee's share meanwhile; nothing is lost.
+   * The vault holds the payee's share meanwhile. A mark on the share keeps running while the
+   * payout is paused (`mark`).
    */
   readonly paused: "frozen" | "changing" | null;
   /**
@@ -405,6 +485,11 @@ export interface SplitPayee {
   readonly releasable: bigint;
   /** ETH this payee has released so far. */
   readonly released: bigint;
+  /**
+   * The mark that runs on this payee's ETH share, or null. Null also for a mark the payee has
+   * released up to: nothing of it can go to the network.
+   */
+  readonly mark: ShareMark | null;
 }
 
 /**
@@ -452,10 +537,19 @@ export interface Split {
  * holds as releasable before that, and releases nothing from it until the vault is created
  * (`createVault`).
  *
- * Contract: [`SplitLedger.walletFor`, `isWallet`, `releasable`,
- * `released`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol),
+ * A share is not held without limit. Anyone can mark what a payee can release now
+ * (`SplitLedger.mark`). If the payee has not released up to the marked level once the
+ * unclaimed period has passed (180 days at launch), anyone can send the rest of the marked
+ * amount to the network (`forfeit`). `mark` on each payee is the mark that runs on its ETH
+ * share, with the time it is due. A release before that time keeps the share.
+ *
+ * Contract: [`SplitLedger.walletFor`, `isWallet`, `releasable`, `released`, `markOf`,
+ * `resolver`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol),
  * with salt zero, as the terms module derives a work's seller vault; [`Accounts.payoutAddress`,
- * `artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
+ * `artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol);
+ * for a mark that runs,
+ * [`StreamDirectory6529.unclaimedPeriod`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamDirectory6529.sol)
+ * on the ledger's resolver.
  */
 export async function readSplit(client: Client, instance: StreamInstance, payees: readonly Payee[]): Promise<Split> {
   await assertInstanceChain(client, instance);
@@ -469,19 +563,30 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
   if (!isAddressEqual(answered, wallet)) {
     throw new StreamSdkError("MISMATCH", `The ledger answers vault ${answered} for this payee list, but its address computed here is ${wallet}.`);
   }
+  // The unclaimed period, asked as the ledger asks it at a forfeit: of its own resolver, now.
+  // Read once, and only when a mark runs.
+  let period: Promise<bigint> | undefined;
+  const unclaimedPeriod = () =>
+    (period ??= readContract(client, { ...ledger, functionName: "resolver" })
+      .then((resolver) => readContract(client, { address: resolver, abi: streamDirectory6529Abi, functionName: "unclaimedPeriod" }))
+      .then(BigInt));
   const rows = await Promise.all(
     payees.map(async (payee, index): Promise<SplitPayee> => {
       const byArtist = payee.artistId !== 0n;
       const accounts = { address: instance.addresses.accounts, abi: accountsAbi } as const;
-      const [releasable, released, answered, known] = await Promise.all([
+      const [releasable, released, [target, markedAt], answered, known] = await Promise.all([
         readContract(client, { ...ledger, functionName: "releasable", args: [payees, ZERO_HASH, zeroAddress, BigInt(index)] }),
         readContract(client, { ...ledger, functionName: "released", args: [wallet, zeroAddress, BigInt(index)] }),
-        // `payoutAddress` reverts for an account that does not exist yet.
-        byArtist ? orOnRevert(readContract(client, { ...accounts, functionName: "payoutAddress", args: [payee.artistId] }), null) : payee.account,
-        byArtist ? orOnRevert(readContract(client, { ...accounts, functionName: "artist", args: [payee.artistId] }), null) : null,
+        readContract(client, { ...ledger, functionName: "markOf", args: [wallet, zeroAddress, BigInt(index)] }),
+        // For an account that does not exist yet, `payoutAddress` answers the zero address and
+        // `artist` reverts with UnknownArtist. That error is read as "no such account" from
+        // either; any other failure is thrown.
+        byArtist ? orOnRevert(readContract(client, { ...accounts, functionName: "payoutAddress", args: [payee.artistId] }), null, "UnknownArtist") : payee.account,
+        byArtist ? orOnRevert(readContract(client, { ...accounts, functionName: "artist", args: [payee.artistId] }), null, "UnknownArtist") : null,
       ]);
-      // The accounts module answers the zero address while the account is frozen, or while a
-      // change that moves the payout is pending: the share is held, and nobody is paid.
+      // The accounts module answers the zero address while the account is frozen, while a
+      // change that moves the payout is pending, and for an account that does not exist: the
+      // share is held, and nobody is paid.
       const held = byArtist && answered !== null && isAddressEqual(answered, zeroAddress);
       const payout = held ? null : answered;
       let paused: SplitPayee["paused"] = null;
@@ -491,6 +596,9 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
         paused = BigInt(frozenUntil) > (await chainTime(client)) ? "frozen" : "changing";
         heldFor = identity.payout;
       }
+      // A mark runs until the payee has released up to its level. The ledger keeps a mark that
+      // was reached, and nothing of it can be forfeited.
+      const mark: ShareMark | null = target !== 0n && released < target ? { target, markedAt, dueAt: markedAt + (await unclaimedPeriod()), remaining: target - released } : null;
       return {
         index,
         artistId: payee.artistId,
@@ -506,6 +614,7 @@ export async function readSplit(client: Client, instance: StreamInstance, payees
         releasableBy: byArtist ? "payoutAddress" : "anyone",
         releasable,
         released,
+        mark,
       };
     })
   );

@@ -102,6 +102,9 @@ function parseDataUri(uri: string): Record<string, unknown> | null {
  */
 export async function readTokenMetadata(client: Client, instance: StreamInstance, ref: WorkRef): Promise<TokenMetadata | null> {
   await assertInstanceChain(client, instance);
+  // Unnamed on purpose. The token reverts for a token that does not exist, and passes on whatever
+  // its renderer reverts with. A renderer is a replaceable contract with errors of its own, and
+  // each of them means there is no metadata to show.
   const uri = await orOnRevert(
     readContract(client, { address: ref.token ?? instance.addresses.stream, abi: stream6529Abi, functionName: "tokenURI", args: [ref.tokenId] }),
     null
@@ -120,6 +123,8 @@ export async function readTokenMetadata(client: Client, instance: StreamInstance
  */
 export async function readContractMetadata(client: Client, instance: StreamInstance, token?: Address): Promise<TokenMetadata | null> {
   await assertInstanceChain(client, instance);
+  // Unnamed on purpose. The contracts of this release answer a stored string and do not revert.
+  // A contract that reverts here has no `contractURI`, so it has no metadata of its own.
   const uri = await orOnRevert(readContract(client, { address: token ?? instance.addresses.stream, abi: stream6529Abi, functionName: "contractURI" }), null);
   if (uri === null) return null;
   return { uri, json: parseDataUri(uri), recordStatus: null };
@@ -188,6 +193,7 @@ export async function readEdition(
   const [edition, created, uri, balance] = await Promise.all([
     readContract(client, { ...on, functionName: "editionOf", args: [args.editionId] }),
     scanEvents(client, instance, { address: on.address, event: EDITION_CREATED, args: { editionId: args.editionId } }, options),
+    // Unnamed on purpose, as for `tokenURI`: the renderer's own errors pass through `uri`.
     orOnRevert(readContract(client, { ...on, functionName: "uri", args: [args.editionId] }), null),
     args.holder ? readContract(client, { ...on, functionName: "balanceOf", args: [args.holder, args.editionId] }) : null,
   ]);
@@ -312,6 +318,9 @@ export interface Statements {
  * Statements are append-only attributions: who said what about a work, with a hash of the
  * document.
  *
+ * The log reverts when it cannot read the item of a token it has to ask. That revert is
+ * thrown: it is never read as "no dispute outcome".
+ *
  * Contract: [`StatementLog.chainOf`,
  * `latestDisputeOutcome`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/StatementLog.sol)
  * and its `StatementAppended` event.
@@ -326,7 +335,9 @@ export async function readStatements(
   const log = { address: instance.addresses.statementLog, abi: statementLogAbi } as const;
   const [[count, head], outcome, appended] = await Promise.all([
     readContract(client, { ...log, functionName: "chainOf", args: [subject.token, subject.id] }),
-    orOnRevert(readContract(client, { ...log, functionName: "latestDisputeOutcome", args: [subject.token, subject.id] }), null),
+    // The log answers zero for a subject with no outcome. It reverts only when it cannot read the
+    // token's item, so that the failure never passes for "no outcome": it is thrown here too.
+    readContract(client, { ...log, functionName: "latestDisputeOutcome", args: [subject.token, subject.id] }),
     scanEvents(client, instance, { address: log.address, event: STATEMENT_APPENDED, args: { subjectKey: statementSubjectKey(subject.token, subject.id) } }, options),
   ]);
   const entries = appended

@@ -67,6 +67,7 @@ import {
   storeFile,
   type StreamClients,
   type StreamInstance,
+  vaultAddress,
 } from "../../src/index.js";
 import { allowClockDifferenceForTests, testProfile } from "../../src/testing.js";
 
@@ -198,8 +199,13 @@ describe("the curated flow through the open gate", () => {
     });
     const started = await startCuratedSale(artist, instance, { packageRoot: tree.root, item: master.item, proof, media: master.media });
     expect(started.sent).not.toBeNull();
+    expect(started.alreadyStarted).toBeNull();
     const again = await startCuratedSale(artist, instance, { packageRoot: tree.root, item: master.item, proof, media: master.media });
-    expect(again).toEqual({ tokenId: started.tokenId, saleId: started.saleId, sent: null });
+    expect(again).toMatchObject({ tokenId: started.tokenId, saleId: started.saleId, sent: null });
+    // The start went through the starter, which created the work's vaults and opened its record.
+    expect(again.alreadyStarted).toMatchObject({ sellerVault: vaultAddress(instance, master.item.payees), sellerVaultCreated: true, recordOpened: true });
+    expect(again.alreadyStarted?.royaltyVault).not.toBeNull();
+    expect(again.alreadyStarted?.royaltyVaultCreated).toBe(true);
     const ref = { tokenId: started.tokenId };
 
     // The same image as another item is refused, not adopted.
@@ -223,11 +229,13 @@ describe("the curated flow through the open gate", () => {
     expect(work.license?.spdxId).toBe("CC0-1.0");
     expect(work.record).toMatchObject({ opened: true, onChainComplete: true });
     expect(work.firstSale).toBe("none");
+    expect(work.listing).toBeNull();
     const page = await readWorkPage(publicClient, instance, ref, { fetchFiles: "all" });
     expect(page.checks).toEqual({ itemMatchesToken: true, contentMatchesPrimaryFile: true, filesMatchItem: true, splitMatchesMint: true, filesVerified: true });
     expect(page.item).toEqual(master.item);
     expect(page.record.json).toMatchObject({ name: "One" });
     expect(page.sale.state).toBe("active");
+    expect(page.sale).toMatchObject({ listing: null, served: true });
     expect(page.editionSale?.status).toBe("open");
     const found = await readWorkItem(publicClient, instance, ref);
     expect(found?.source).toBe("record");
@@ -305,6 +313,9 @@ describe("the Independent flow", () => {
 
     // The artist's own pair of contracts, listed.
     const { token } = await deployIndependentContract(artist, instance, { name: "SDK Fork Studio", symbol: "SDKF" });
+    // A contract the registry has not listed is no work of the instance, whatever it answers.
+    await expect(readWork(publicClient, instance, { token, tokenId: 1n })).rejects.toMatchObject({ code: "NOT_LISTED" });
+    await expect(readSale(publicClient, instance, { token, tokenId: 1n })).rejects.toMatchObject({ code: "NOT_LISTED" });
     const { feeShare } = await readListingPlan(publicClient, instance, token);
     await expect(listIndependentContract(artist, instance, { expectedFeeShare: feeShare, token })).rejects.toMatchObject({ code: "INVALID_INPUT" });
     expect(await listIndependentContract(artist, instance, { expectedFeeShare: feeShare, token, profile })).not.toBeNull();
@@ -340,9 +351,11 @@ describe("the Independent flow", () => {
     const opening = parseEther("0.05");
     const started = await startIndependentSale(bidder, instance, { token, ...work, firstBid: opening });
     expect(started.sent).not.toBeNull();
-    expect((await startIndependentSale(bidder, instance, { token, ...work })).sent).toBeNull();
+    expect(await startIndependentSale(bidder, instance, { token, ...work })).toMatchObject({ sent: null, alreadyStarted: null });
     const ref = { token, tokenId: started.tokenId };
-    expect(await readSale(publicClient, instance, ref)).toMatchObject({ state: "active", bid: opening, bidder: bidder.address });
+    const live = await readSale(publicClient, instance, ref);
+    expect(live).toMatchObject({ state: "active", bid: opening, bidder: bidder.address, served: true, listing: { status: "active", artistId, feeShare } });
+    expect(live.minimumBid).not.toBeNull();
     const edition = await openIndependentEditionSale(bidder, instance, { editions, tokenId: started.tokenId, item: work.item });
     expect(edition.sent).not.toBeNull();
     expect(await readEditionSale(publicClient, instance, ref)).toMatchObject({
@@ -357,7 +370,7 @@ describe("the Independent flow", () => {
     await travelPast((await readSale(publicClient, instance, ref)).endTime);
     await settleSale(artist, instance, ref);
     const sold = await readWork(publicClient, instance, ref);
-    expect(sold).toMatchObject({ curated: false, owner: bidder.address, firstSale: "sold", artistId });
+    expect(sold).toMatchObject({ curated: false, owner: bidder.address, firstSale: "sold", artistId, listing: { status: "active", artistId, partner: editions } });
     expect(sold.royalty.rate).toBe(5_000);
     expect((await readWorkItem(publicClient, instance, ref))?.item).toEqual(work.item);
 

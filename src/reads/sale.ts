@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
-import { getAbiItem, isAddressEqual, zeroAddress, type Address, type Client, type Hex } from "viem";
+import { getAbiItem, isAddressEqual, stringToHex, zeroAddress, type Address, type Client, type Hex } from "viem";
 import { readContract } from "viem/actions";
 
 import { AUCTION_STATE, CURRENCY_ETH } from "../constants.js";
 import { assetAllowlistAbi } from "../generated/abis/AssetAllowlist.js";
 import { englishAuctionAbi } from "../generated/abis/EnglishAuction.js";
+import { independentStreamRegistryAbi } from "../generated/abis/IndependentStreamRegistry.js";
+import { streamDirectory6529Abi } from "../generated/abis/StreamDirectory6529.js";
 import { uniformEditionAuctionAbi } from "../generated/abis/UniformEditionAuction.js";
 import { saleId as saleIdOf } from "../hashing/ids.js";
 import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import { orOnRevert, scanEvents, type LogScanOptions } from "./chain.js";
-import type { WorkRef } from "./work.js";
+import type { Listing, WorkRef } from "./work.js";
+import { listingOf } from "./workParts.js";
 
 /** The state of a 1/1's sale. */
 export type SaleState = "none" | "active" | "paused" | "ended" | "settled" | "cancelled" | "unknown";
@@ -29,9 +32,27 @@ export interface Sale {
   readonly token: Address;
   readonly tokenId: bigint;
   /**
-   * `"active"` while bids are taken, `"ended"` once the end time passed and nobody settled yet,
+   * How the Independent Stream registry lists the token contract; null for the curated
+   * `Stream6529`.
+   */
+  readonly listing: Listing | null;
+  /**
+   * Whether the auction still serves the token contract. Always true for the curated
+   * `Stream6529`. For an artist's own contract it is what the Independent Stream module the
+   * directory names now answers (`isActive`). It is false once the contract or its artist
+   * account is delisted, once the contract's template version is revoked, and while the
+   * directory names no such module.
+   *
+   * While it is false the auction refuses every bid and every restart of the contract's works
+   * (`TargetNotAllowed`), and `settle` credits the standing bid back to its bidder and ends
+   * the sale unsold.
+   */
+  readonly served: boolean;
+  /**
+   * `"active"` while the sale runs, `"ended"` once the end time passed and nobody settled yet,
    * `"settled"` after `settle`. The contract derives it from the block time, so it is current
-   * as of the block read.
+   * as of the block read. An active sale takes bids only while `served` is true: `minimumBid`
+   * is null when it takes none.
    */
   readonly state: SaleState;
   /** The raw `AuctionState` number. */
@@ -49,7 +70,10 @@ export interface Sale {
   readonly pausedAt: bigint;
   /** Unix seconds of the latest restart of an unsold Independent Stream work, or 0. */
   readonly restartedAt: bigint;
-  /** The least a new bid must pay, in wei; null when the sale takes no bids. */
+  /**
+   * The least a new bid must pay, in wei. Null when the sale takes no bids: it is not active,
+   * or the auction no longer serves the token contract (`served`).
+   */
   readonly minimumBid: bigint | null;
   /** The split wallet that receives the artist portion. */
   readonly seller: Address;
@@ -67,42 +91,76 @@ export interface Sale {
   readonly contractPaused: boolean;
 }
 
+/** `Slots.INDEPENDENT_STREAM`: the directory's slot of the Independent Stream module (the ASCII name, right-padded). */
+const SLOT_INDEPENDENT_STREAM = /*#__PURE__*/ stringToHex("INDEPENDENT_STREAM", { size: 32 });
+
+/**
+ * Whether the English auction serves `token` now, asked as the auction asks it
+ * (`EnglishAuction._served`): the Independent Stream module the directory names now must
+ * answer `isActive` for the contract. The instance's own `Stream6529` is always served.
+ */
+async function isServed(client: Client, instance: StreamInstance, token: Address): Promise<boolean> {
+  if (isAddressEqual(token, instance.addresses.stream)) return true;
+  const module = await readContract(client, { address: instance.addresses.streamDirectory, abi: streamDirectory6529Abi, functionName: "moduleOf", args: [SLOT_INDEPENDENT_STREAM] });
+  // An empty slot serves no contract.
+  if (isAddressEqual(module, zeroAddress)) return false;
+  return readContract(client, { address: module, abi: independentStreamRegistryAbi, functionName: "isActive", args: [token] });
+}
+
 /**
  * The state of a work's first sale: the top bid, the end time, what a new bid must pay and
  * what can be done next.
  *
+ * A `token` other than the instance's `Stream6529` must be a contract the instance's
+ * Independent Stream registry has listed. The result carries its `listing`, and `served` says
+ * whether the auction still takes bids for it. A sale the auction no longer serves keeps its
+ * `state`, and its `minimumBid` is null.
+ *
  * Contract: [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`,
  * `refusableAt`, `config`,
  * `paused`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
+ * For an artist's own contract also [`IndependentStreamRegistry.entry`,
+ * `isActive`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol)
+ * and
+ * [`StreamDirectory6529.moduleOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamDirectory6529.sol).
+ *
+ * @throws StreamSdkError `NOT_LISTED` if `token` is a contract the Independent Stream registry never listed.
  */
 export async function readSale(client: Client, instance: StreamInstance, ref: WorkRef): Promise<Sale> {
   await assertInstanceChain(client, instance);
   const token = ref.token ?? instance.addresses.stream;
   const id = saleIdOf(token, ref.tokenId);
   const auction = { address: instance.addresses.englishAuction, abi: englishAuctionAbi } as const;
-  const [known, minimumBid, pendingDelivery, refusableAt, config, contractPaused, restartDelay] = await Promise.all([
-    // Both revert with UnknownSale for a token whose sale never started.
-    orOnRevert(
-      Promise.all([
-        readContract(client, { ...auction, functionName: "auction", args: [id] }),
-        readContract(client, { ...auction, functionName: "auctionClock", args: [id] }),
-      ]),
-      null
-    ),
-    orOnRevert(readContract(client, { ...auction, functionName: "minimumBid", args: [id] }), null),
-    orOnRevert(readContract(client, { ...auction, functionName: "pendingDelivery", args: [id] }), zeroAddress),
-    orOnRevert(readContract(client, { ...auction, functionName: "refusableAt", args: [id] }), 0n),
+  const listed = listingOf(client, instance, token);
+  const answered = Promise.all([
+    // Both revert with UnknownSale for a token whose sale never started. Only that error says
+    // so, and each read is judged on its own: any other failure of either is thrown.
+    orOnRevert(readContract(client, { ...auction, functionName: "auction", args: [id] }), null, "UnknownSale"),
+    orOnRevert(readContract(client, { ...auction, functionName: "auctionClock", args: [id] }), null, "UnknownSale"),
+    orOnRevert(readContract(client, { ...auction, functionName: "minimumBid", args: [id] }), null, "UnknownSale"),
+    // Never reverts: the zero address for a sale with no delivery pending, and for one the auction does not know.
+    readContract(client, { ...auction, functionName: "pendingDelivery", args: [id] }),
+    // UnknownSale, and SaleNotRefusable for a sale of the curated contract, whose buyer cannot refuse.
+    orOnRevert(readContract(client, { ...auction, functionName: "refusableAt", args: [id] }), 0n, ["UnknownSale", "SaleNotRefusable"]),
     readContract(client, { ...auction, functionName: "config" }),
     readContract(client, { ...auction, functionName: "paused" }),
     readContract(client, { ...auction, functionName: "RESTART_DELAY" }),
+    isServed(client, instance, token),
   ]);
+  answered.catch(() => undefined);
+  // The registry's answer is judged first: a contract it never listed is refused, whatever
+  // the auction answers for it.
+  const listing = await listed;
+  const [state, clock, minimumBid, pendingDelivery, refusableAt, config, contractPaused, restartDelay, served] = await answered;
   const orNull = (address: Address) => (isAddressEqual(address, zeroAddress) ? null : address);
   const settings = { duration: config.duration, extensionWindow: config.extensionWindow, incrementShare: config.incrementShare };
-  if (!known) {
+  if (!state || !clock) {
     return {
       saleId: id,
       token,
       tokenId: ref.tokenId,
+      listing,
+      served,
       state: "none",
       stateCode: AUCTION_STATE.NONE,
       bid: 0n,
@@ -121,11 +179,12 @@ export async function readSale(client: Client, instance: StreamInstance, ref: Wo
       contractPaused,
     };
   }
-  const [state, clock] = known;
   return {
     saleId: id,
     token,
     tokenId: ref.tokenId,
+    listing,
+    served,
     state: STATE_NAMES[state.state] ?? "unknown",
     stateCode: state.state,
     bid: isAddressEqual(state.bidder, zeroAddress) ? 0n : state.bid,
@@ -134,7 +193,8 @@ export async function readSale(client: Client, instance: StreamInstance, ref: Wo
     endTime: state.endTime,
     pausedAt: state.pausedAt,
     restartedAt: clock[3],
-    minimumBid: state.state === AUCTION_STATE.ACTIVE ? minimumBid : null,
+    // The auction refuses a bid on a sale of a contract it no longer serves.
+    minimumBid: state.state === AUCTION_STATE.ACTIVE && served ? minimumBid : null,
     seller: state.seller,
     feeShare: Number(state.feeShare),
     pendingDelivery: orNull(pendingDelivery),

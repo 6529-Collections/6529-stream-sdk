@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
-import { decodeAbiParameters, encodeFunctionData, zeroAddress, type Address, type Hex } from "viem";
+import { decodeAbiParameters, encodeFunctionData, getAddress, toHex, zeroAddress, type Address, type Hex } from "viem";
 import { describe, expect, it } from "vitest";
 
 import {
+  CURRENCY_DEFAULT,
   FILE_ROLE,
   FlowError,
   ITEM_KIND,
@@ -10,7 +11,9 @@ import {
   SALE_KIND,
   UnsupportedChainError,
   WrongChainError,
+  ZERO_HASH,
   accountsAbiForTests,
+  approveIndependentItem,
   artistIdAddress,
   assertInstanceChain,
   buildItem,
@@ -30,11 +33,15 @@ import {
   readArtistId,
   readMintedToken,
   royaltyPayees,
+  signIndependentConsent,
   streamAbiForTests,
+  type StreamClients,
 } from "./helpers/exports.js";
 import { instance, vectors } from "./helpers/instance.js";
 import { MockBareRevert, MockRevert, mockChain } from "./helpers/mockChain.js";
+import { chainOnlyWallet } from "./helpers/wallet.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
+import { independentStreamRegistryAbi } from "../src/generated/abis/IndependentStreamRegistry.js";
 import { saleStarterAbi } from "../src/generated/abis/SaleStarter.js";
 
 const protocol = instance.protocol;
@@ -381,6 +388,145 @@ describe("itemProblems names the broken rule", () => {
   it("lets an Independent item pay an address that is not a party", () => {
     const outsider = { ...base, parties: [leadParty] };
     expect(rules(outsider, true)).toEqual([]);
+  });
+
+  // An item for an artist's own contract with one party, the artist, who is paid by artist ID.
+  const own = { ...base, parties: [leadParty] };
+
+  it("holds an Independent item to ETH named as the zero address", () => {
+    // IndependentStreamRegistry._checkItem takes CURRENCY_ETH alone; PackageRegistry._checkItem takes both values.
+    expect(rules({ ...own, sale: { ...own.sale, currency: CURRENCY_DEFAULT } }, true)).toEqual(["SALE_TERMS"]);
+    expect(rules({ ...base, sale: { ...base.sale, currency: CURRENCY_DEFAULT } })).toEqual([]);
+  });
+
+  it("lets an Independent item have 64 payees, and no more", () => {
+    const fixed = (count: number) =>
+      Array.from({ length: count }, (_, index) => ({ artistId: 0n, account: getAddress(toHex(index + 1, { size: 20 })), share: index === 0 ? 100_000 - (count - 1) : 1 }));
+    expect(rules({ ...own, payees: fixed(64) }, true)).toEqual([]);
+    expect(rules({ ...own, payees: fixed(65) }, true)).toEqual(["PAYEE_COUNT"]);
+    expect(rules({ ...own, payees: [] }, true)).toEqual(["PAYEE_COUNT", "SHARES_TOTAL"]);
+  });
+
+  it("holds a payee an Independent item names by artist ID to the parties' addresses", () => {
+    // The registry compares the ID with each party's address as a number, and reads no account for it.
+    const stranger = { artistId: newArtistId(other), account: zeroAddress, share: 100_000 };
+    expect(rules({ ...own, payees: [stranger] }, true)).toEqual(["PAYEE_NOT_A_PARTY"]);
+    expect(rules({ ...own, parties: [leadParty, otherParty], payees: [stranger] }, true)).toEqual([]);
+    // The package registry reads each party's account from the chain, so the curated check says nothing here.
+    expect(rules({ ...base, payees: [{ artistId: 99n, account: zeroAddress, share: 100_000 }] })).toEqual([]);
+  });
+
+  it("holds the first party of an Independent item to the contract's artist ID, when that is given", () => {
+    expect(itemProblems(own, { independent: true, artistId: newArtistId(artist) })).toEqual([]);
+    const wrong = itemProblems(own, { independent: true, artistId: newArtistId(other) });
+    expect(wrong.map((problem) => problem.rule)).toEqual(["LEAD_NOT_CONTRACT_ARTIST"]);
+    expect(wrong[0]?.message).toContain(artist);
+    // Without the ID nothing can be said about the first party, and the curated contract has no such rule.
+    expect(itemProblems(own, { independent: true })).toEqual([]);
+    expect(itemProblems(base, { artistId: newArtistId(other) })).toEqual([]);
+  });
+
+  it("names a zero content hash and an unknown kind for both contracts", () => {
+    expect(rules({ ...base, contentHash: ZERO_HASH })).toEqual(["CONTENT_HASH"]);
+    expect(rules({ ...own, contentHash: ZERO_HASH }, true)).toEqual(["CONTENT_HASH"]);
+    // The package registry also holds a kind it does not know to the edition terms of a master.
+    expect(rules({ ...base, kind: 2 })).toEqual(["KIND", "EDITION_TERMS"]);
+    expect(rules({ ...own, kind: 2 }, true)).toEqual(["KIND"]);
+  });
+
+  it("names the edition terms the package registry refuses", () => {
+    const { edition } = base;
+    for (const filled of [{ maxCount: 5 }, { currency: other }, { saleKind: SALE_KIND.UNIFORM_AUCTION }, { params: "0x00" as Hex }]) {
+      expect(rules({ ...base, edition: { ...edition, ...filled } })).toEqual(["EDITION_TERMS"]);
+      // The Independent Stream registry has no rule on edition terms.
+      expect(rules({ ...own, edition: { ...edition, ...filled } }, true)).toEqual([]);
+    }
+    const master = { ...base, kind: ITEM_KIND.EDITION_MASTER, edition: { ...edition, saleKind: SALE_KIND.UNIFORM_AUCTION, maxCount: 10 } };
+    expect(rules(master)).toEqual([]);
+    expect(rules({ ...master, edition: { ...master.edition, saleKind: ZERO_HASH } })).toEqual(["EDITION_TERMS"]);
+    expect(rules({ ...master, edition: { ...master.edition, params: `0x${"00".repeat(64)}` } })).toEqual([]);
+    expect(rules({ ...master, edition: { ...master.edition, params: `0x${"00".repeat(65)}` } })).toEqual(["EDITION_TERMS"]);
+  });
+
+  it("finds nothing wrong with the items the Solidity tests minted", () => {
+    const independent = decodeStartCalldata(encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [vectors.independent.token as Address, vectors.independent.start.request as Hex] }));
+    if (!independent) throw new Error("the vectors hold the start request of an Independent item");
+    expect(itemProblems(independent.item, { independent: true, artistId: newArtistId(artist) })).toEqual([]);
+    for (const start of vectors.curated.starts as { request: Hex }[]) {
+      const curated = decodeStartCalldata(encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [vectors.curated.stream as Address, start.request] }));
+      expect(curated && itemProblems(curated.item)).toEqual([]);
+    }
+  });
+});
+
+describe("the Independent item actions check the item before anything is signed or sent", () => {
+  const token = vectors.independent.token as Address;
+  const started = decodeStartCalldata(encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [token, vectors.independent.start.request as Hex] }));
+  if (!started) throw new Error("the vectors hold the start request of an Independent item");
+  const { item } = started;
+  /** A registry that lists `token` for `artistId` and has approved every item at 5%. */
+  const clients = (artistId: bigint, status = 1) => {
+    const asked: string[] = [];
+    const sent: string[] = [];
+    const use: StreamClients = {
+      public: mockChain({
+        chainId: instance.chainId,
+        contracts: {
+          [instance.addresses.independentRegistry]: {
+            abi: independentStreamRegistryAbi,
+            functions: {
+              listingOf: () => ({ artistId, status, form: 0, feeShare: 10_000, deployer: zeroAddress, partner: zeroAddress }),
+              itemOf: () => ({ approved: true, used: false, royaltyRate: 5_000 }),
+              approveItem: () => undefined,
+            },
+          },
+        },
+      }),
+      wallet: chainOnlyWallet(instance.chainId, asked),
+      sendTransaction: (request) => {
+        sent.push(request.functionName);
+        return Promise.reject(new Error("the sender was asked"));
+      },
+    };
+    return { use, asked, sent };
+  };
+  const refused = { code: "INVALID_INPUT", message: expect.stringMatching(/LEAD_NOT_CONTRACT_ARTIST/) };
+
+  it("approveIndependentItem refuses an item whose first party is not the contract's artist", async () => {
+    // A contract listed for another artist ID: the registry would refuse the start, with no reason, after every signature.
+    const { use, asked, sent } = clients(newArtistId(other));
+    await expect(approveIndependentItem(use, instance, { token, item, royaltyRate: 4_000 })).rejects.toMatchObject(refused);
+    expect([asked, sent]).toEqual([[], []]);
+  });
+
+  it("signIndependentConsent refuses the same item", async () => {
+    const { use, asked } = clients(newArtistId(other));
+    await expect(signIndependentConsent(use, instance, { token, item, royaltyRate: 5_000 })).rejects.toMatchObject(refused);
+    expect(asked).toEqual([]);
+  });
+
+  it("both refuse an item the Independent Stream registry refuses for its terms", async () => {
+    const { use, asked, sent } = clients(newArtistId(artist));
+    const inDefaultCurrency = { ...item, sale: { ...item.sale, currency: CURRENCY_DEFAULT } };
+    const rule = { code: "INVALID_INPUT", message: expect.stringMatching(/SALE_TERMS/) };
+    await expect(approveIndependentItem(use, instance, { token, item: inDefaultCurrency, royaltyRate: 5_000 })).rejects.toMatchObject(rule);
+    await expect(signIndependentConsent(use, instance, { token, item: inDefaultCurrency, royaltyRate: 5_000 })).rejects.toMatchObject(rule);
+    expect([asked, sent]).toEqual([[], []]);
+  });
+
+  it("an item of the contract's artist passes the check, and the action goes on", async () => {
+    const { use, sent } = clients(newArtistId(artist));
+    // Approved already at this rate: nothing is sent.
+    expect(await approveIndependentItem(use, instance, { token, item, royaltyRate: 5_000 })).toBeNull();
+    // At another rate the approval is sent: this sender refuses, which shows the check let it through.
+    await expect(approveIndependentItem(use, instance, { token, item, royaltyRate: 4_000 })).rejects.toThrow();
+    expect(sent).toEqual(["approveItem"]);
+  });
+
+  it("a contract the registry has not listed is left to the registry: the first party is not judged", async () => {
+    const { use, sent } = clients(0n, 0);
+    await expect(approveIndependentItem(use, instance, { token, item, royaltyRate: 4_000 })).rejects.toThrow();
+    expect(sent).toEqual(["approveItem"]);
   });
 });
 

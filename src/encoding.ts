@@ -8,7 +8,10 @@ import { MEDIA_FILES_ABI, PACKAGE_ITEM_ABI, type MediaFile, type PackageItem } f
 /**
  * The byte encodings the contracts take as opaque `bytes`: start requests, edition `open`
  * data and deployment configurations. The tests compare each against bytes the Solidity code
- * produced and the real contracts accepted.
+ * produced and the real contracts accepted (`test/vectors/<instance>.json`), with one
+ * exception. The vectors hold no configuration of an editions contract. The tests compare
+ * `encodeIndependentEditionsConfig` with the constructor of that contract's ABI instead, and
+ * the fork suite deploys an editions contract with its bytes.
  */
 
 const STREAM_MINT_REQUEST = [

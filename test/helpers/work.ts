@@ -4,13 +4,15 @@ import { bytesToHex, getAddress, zeroAddress, type Address, type Hex, type Publi
 import { accountsAbi } from "../../src/generated/abis/Accounts.js";
 import { contentStoreAbi } from "../../src/generated/abis/ContentStore.js";
 import { englishAuctionAbi } from "../../src/generated/abis/EnglishAuction.js";
+import { independentStreamRegistryAbi } from "../../src/generated/abis/IndependentStreamRegistry.js";
 import { splitLedgerAbi } from "../../src/generated/abis/SplitLedger.js";
 import { stream6529Abi } from "../../src/generated/abis/Stream6529.js";
+import { streamDirectory6529Abi } from "../../src/generated/abis/StreamDirectory6529.js";
 import { streamWorkFacts6529Abi } from "../../src/generated/abis/StreamWorkFacts6529.js";
 import { workDeliveryAbi } from "../../src/generated/abis/WorkDelivery.js";
 import { buildItem, cc0License, itemHash, newArtistId, prepareFile, vaultAddress, ZERO_HASH, type EventLogs, type LogSource, type PreparedFile } from "./exports.js";
 import { instance } from "./instance.js";
-import { MockBareRevert, mockChain, type MockCall } from "./mockChain.js";
+import { MockBareRevert, MockRevert, mockChain, type MockCall } from "./mockChain.js";
 import { testAccount } from "./wallet.js";
 
 const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
@@ -48,21 +50,26 @@ export interface MockWork {
  * work page reads answers for it, and a test replaces single answers to state what an RPC
  * would say, a lie included.
  *
+ * `token` puts the work on an artist's own contract at that address. The Independent Stream
+ * registry then lists the contract as active for the artist, and the directory names that
+ * registry as its Independent Stream module.
+ *
  * `answers` replaces functions by contract (`token`, `facts`, `store`, `delivery`, `accounts`,
- * `auction`, `ledger`). `logs` replaces the logs of an event by its name; a function there is
- * called on each query and may throw. `refuse` makes the chain fail a call, as a node would.
- * `rpc` answers further RPC methods, by name.
+ * `auction`, `ledger`, `registry`, `directory`). `logs` replaces the logs of an event by its
+ * name; a function there is called on each query and may throw. `refuse` makes the chain fail a
+ * call, as a node would. `rpc` answers further RPC methods, by name.
  */
 export function mockWork(
   options: {
-    readonly answers?: Partial<Record<"token" | "facts" | "store" | "delivery" | "accounts" | "auction" | "ledger", Answers>>;
+    readonly token?: Address;
+    readonly answers?: Partial<Record<"token" | "facts" | "store" | "delivery" | "accounts" | "auction" | "ledger" | "registry" | "directory", Answers>>;
     readonly logs?: Record<string, readonly unknown[] | (() => readonly unknown[])>;
     readonly refuse?: (call: MockCall) => Error | undefined;
     readonly rpc?: Record<string, (params: any) => unknown>;
   } = {}
 ): MockWork {
   const a = instance.addresses;
-  const token = a.stream;
+  const token = options.token ?? a.stream;
   const tokenId = 1n;
   const head = 100n;
   const artist = testAccount.address;
@@ -75,7 +82,8 @@ export function mockWork(
   ]);
   const stored = (fileId: Hex): PreparedFile => {
     const file = files.get(fileId);
-    if (!file) throw new MockBareRevert();
+    // The store's own error for a file nobody registered.
+    if (!file) throw new MockRevert("ContentFileUnknown", [fileId]);
     return file;
   };
   const licenseText = hash("44");
@@ -117,7 +125,11 @@ export function mockWork(
     licenseId: item.license.spdxId,
     media: [{ fileId: art.fileId, role: 0 }],
   };
-  const unknownSale = () => {
+  // The auction's own error for a token whose sale it does not know.
+  const unknownSale = (id: bigint) => {
+    throw new MockRevert("UnknownSale", [id]);
+  };
+  const noAnswer = () => {
     throw new MockBareRevert();
   };
   const logs: Record<string, readonly unknown[] | (() => readonly unknown[])> = {
@@ -181,7 +193,7 @@ export function mockWork(
           collectionOf: () => ({ exists: true, minted: 1, metadataHash: ZERO_HASH, name: "Test works" }),
           tokenOfContent: () => tokenId,
           // No renderer answers: the page then has no marketplace metadata.
-          tokenURI: unknownSale,
+          tokenURI: noAnswer,
           ...options.answers?.token,
         },
       },
@@ -208,11 +220,12 @@ export function mockWork(
       [a.englishAuction]: {
         abi: englishAuctionAbi,
         functions: {
-          // The sale's own reads revert for a token whose sale the auction does not know.
+          // The sale's own reads revert with UnknownSale for a token whose sale the auction does
+          // not know. `pendingDelivery` answers the zero address for it.
           auction: unknownSale,
           auctionClock: unknownSale,
           minimumBid: unknownSale,
-          pendingDelivery: unknownSale,
+          pendingDelivery: () => zeroAddress,
           refusableAt: unknownSale,
           config: () => ({ duration: 86_400, extensionWindow: 600, incrementShare: 5_000, refusalGas: 100_000 }),
           paused: () => false,
@@ -226,10 +239,21 @@ export function mockWork(
           walletFor: (payees: typeof item.payees) => vaultAddress(instance, payees),
           releasable: () => 0n,
           released: () => 0n,
+          markOf: () => [0n, 0n],
           isWallet: () => false,
           ...options.answers?.ledger,
         },
       },
+      [a.independentRegistry]: {
+        abi: independentStreamRegistryAbi,
+        functions: {
+          // An active listing of an ERC-721 contract with no editions contract, as `entry` answers it.
+          entry: () => ({ form: 0, partner: zeroAddress, artistId, templateVersion: 1, codeHash: hash("c0"), feeShare: 10_000, status: 1 }),
+          isActive: () => true,
+          ...options.answers?.registry,
+        },
+      },
+      [a.streamDirectory]: { abi: streamDirectory6529Abi, functions: { moduleOf: () => a.independentRegistry, ...options.answers?.directory } },
     },
   });
   return { client, token, tokenId, art, record, item, itemHash: hashOfItem, work, calls, logSource, head };

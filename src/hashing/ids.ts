@@ -51,6 +51,9 @@ export interface ListingTerms {
  * list a contract. Compute it here and show its inputs to the artist; do not sign a value an
  * RPC supplied.
  *
+ * It is not the `subject` field of that message. The `subject` of a listing consent is the
+ * Independent Stream registry (`consentTypedData`).
+ *
  * Rule: `keccak256(abi.encode(LISTING_DOMAIN, token, form, partner, feeShare, deadline))`.
  *
  * Contract:
