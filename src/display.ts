@@ -30,7 +30,7 @@ export interface DisplayAdvice {
  * page's cookies and wallet connection.
  *
  * Contract: the MIME type is the one declared in the file's manifest
- * ([`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol)),
+ * ([`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol)),
  * limited by the store to lowercase letters, digits and `+-._/`.
  */
 export function displayAdvice(mimeType: string): DisplayAdvice {

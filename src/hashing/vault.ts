@@ -69,9 +69,9 @@ function assertPayeeList(ledger: Address, payees: readonly Payee[]): void {
  * The ledger refuses to create a vault for any other list, so it releases nothing from the
  * address such a list would have. No address is computed for one.
  *
- * Contract: [`SplitLedger.walletFor`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
+ * Contract: [`SplitLedger.walletFor`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol)
  * (`_walletSalt`, `walletInitCodeHash`), and
- * [`Splits.validate`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/Splits.sol).
+ * [`Splits.validate`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/Splits.sol).
  *
  * @throws FlowError `INVALID_INPUT` for a list that breaks one of the rules. Its message names
  * the rule, and its `contractError` is the ledger's error for it (`PayeeCountOutOfRange`,

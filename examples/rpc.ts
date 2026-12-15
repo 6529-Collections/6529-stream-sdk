@@ -3,10 +3,11 @@
  * The RPC the examples and the live tests use.
  *
  * Most reads of a work scan events back to the instance's start block, so the provider must
- * keep that history. Some public endpoints have nodes that prune it and answer error 4444
- * ("pruned history unavailable") for part of the requests. The default is therefore a list,
- * tried in order: an endpoint that served the full history when this was written, then a
- * second one in case the first is down.
+ * keep that history and answer a log request of 40,000 blocks. The default is a list of two
+ * keyless endpoints, tried in order. Neither is enough for an instance older than a few days.
+ * On 15 December 2026 the first refused a log request over 1,400 blocks, and the second has
+ * nodes that prune old logs and answer error 4444 ("pruned history unavailable") for part of
+ * the requests.
  *
  * SEPOLIA_RPC_URL names your own instead: one URL, or several separated by commas.
  */

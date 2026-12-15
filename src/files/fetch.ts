@@ -86,7 +86,7 @@ const IPFS_URI = /^ipfs:\/\/(baf(?:krei|ybei)[a-z2-7]{52})$/;
  * RPC).
  *
  * Contract: [`ContentStore.fileInfo`,
- * `chunkHash`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
+ * `chunkHash`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol).
  */
 export async function readManifest(client: Client, instance: StreamInstance, fileId: Hex): Promise<ChainManifest> {
   await assertInstanceChain(client, instance);
@@ -194,9 +194,9 @@ function reason(error: unknown): string {
  * media of a packed or base64 file from a gateway is checked against the SHA-256 alone.
  *
  * Contract: [`ContentStore.readChunk`,
- * `isComplete`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol);
+ * `isComplete`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol);
  * locators from
- * [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/stream/WorkDelivery.sol).
+ * [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/stream/WorkDelivery.sol).
  */
 export async function fetchFile(client: Client, instance: StreamInstance, fileId: Hex, options: FetchFileOptions = {}): Promise<VerifiedFile> {
   const manifest = await readManifest(client, instance, fileId);
@@ -273,7 +273,7 @@ export async function fetchWorkFile(
  * as untrusted text.
  *
  * Contract: `factsOf(token, tokenId).recordFileId` in
- * [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamWorkFacts6529.sol).
+ * [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol).
  */
 export async function fetchRecord(client: Client, instance: StreamInstance, recordFileId: Hex, options: FetchFileOptions = {}): Promise<unknown> {
   // A record is at most `MAX_RECORD_BYTES`; a caller's larger limit for media does not apply.

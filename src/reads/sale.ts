@@ -118,11 +118,11 @@ async function isServed(client: Client, instance: StreamInstance, token: Address
  *
  * Contract: [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`,
  * `refusableAt`, `config`,
- * `paused`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
+ * `paused`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol).
  * For an artist's own contract also [`IndependentStreamRegistry.entry`,
- * `isActive`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol)
+ * `isActive`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol)
  * and
- * [`StreamDirectory6529.moduleOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamDirectory6529.sol).
+ * [`StreamDirectory6529.moduleOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamDirectory6529.sol).
  *
  * @throws StreamSdkError `NOT_LISTED` if `token` is a contract the Independent Stream registry never listed.
  */
@@ -244,9 +244,9 @@ export interface SaleTerms {
  * (rounded up) and `incrementFloor`.
  *
  * Contract: [`EnglishAuction.allowlist`, `config`,
- * `RESTART_DELAY`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol)
+ * `RESTART_DELAY`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol)
  * (its `_minimumBid`); [`AssetAllowlist.openingBid`, `incrementFloor`,
- * `isActive`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/AssetAllowlist.sol);
+ * `isActive`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/AssetAllowlist.sol);
  * `CLOSE_OFFSET` of the two edition auctions.
  */
 export async function readSaleTerms(client: Client, instance: StreamInstance): Promise<SaleTerms> {
@@ -328,7 +328,7 @@ function isAfter(log: Placed, other: Placed): boolean {
  * be in one block, and that settlement belongs to the earlier run.
  *
  * Contract: the `SaleStarted`, `BidPlaced` and `SaleSettled` events of
- * [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol).
+ * [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol).
  */
 export async function readSaleHistory(
   client: Client,

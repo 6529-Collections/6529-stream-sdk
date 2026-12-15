@@ -10,7 +10,7 @@ import { MEDIA_FILES_ABI, PACKAGE_ITEM_ABI, type MediaFile, type PackageItem } f
  * Rule: `keccak256(abi.encode(PACKAGE_ITEM_DOMAIN, item))`. No chain ID and no contract
  * address enter it, so an item has the same hash on every chain.
  *
- * Contract: [`StreamHashing.itemHash`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/StreamHashing.sol),
+ * Contract: [`StreamHashing.itemHash`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/StreamHashing.sol),
  * read back from a minted work with `Stream6529.itemHashOf(tokenId)`.
  */
 export function itemHash(protocol: StreamProtocol, item: PackageItem): Hex {
@@ -24,7 +24,7 @@ export function itemHash(protocol: StreamProtocol, item: PackageItem): Hex {
  *
  * Rule: `keccak256(abi.encode(MEDIA_DOMAIN, media))`.
  *
- * Contract: [`StreamHashing.mediaHash`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/StreamHashing.sol).
+ * Contract: [`StreamHashing.mediaHash`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/StreamHashing.sol).
  */
 export function mediaHash(protocol: StreamProtocol, media: readonly MediaFile[]): Hex {
   const domain = keccak256(toBytes(protocol.labels.media));
@@ -39,7 +39,7 @@ export function mediaHash(protocol: StreamProtocol, media: readonly MediaFile[])
  * The identifier is always hashed as UTF-8 text. `0xABCD` is hashed as its six characters, as
  * the contract hashes it.
  *
- * Contract: [`StreamHashing.licenseKey`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/StreamHashing.sol).
+ * Contract: [`StreamHashing.licenseKey`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/StreamHashing.sol).
  */
 export function licenseKey(spdxId: string): Hex {
   const bytes = stringToBytes(spdxId);
@@ -55,7 +55,7 @@ export function licenseKey(spdxId: string): Hex {
  * For a media list that came from outside the chain (a file, a request someone sent).
  *
  * Contract: the same comparison as `StreamWorkFacts6529.open` makes with
- * [`StreamHashing.mediaHash`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/StreamHashing.sol);
+ * [`StreamHashing.mediaHash`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/StreamHashing.sol);
  * nothing is read here.
  */
 export function mediaMatchesItem(protocol: StreamProtocol, item: Pick<PackageItem, "mediaHash">, media: readonly MediaFile[]): boolean {

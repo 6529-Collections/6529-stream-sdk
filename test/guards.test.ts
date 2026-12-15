@@ -31,6 +31,7 @@ import {
   parseRecord,
   prepareFile,
   readArtistId,
+  readIndependentApproval,
   readMintedToken,
   royaltyPayees,
   signIndependentConsent,
@@ -51,19 +52,12 @@ const hash = (byte: string): Hex => `0x${byte.repeat(32)}`;
 
 /** What each instance of this release is, typed here by hand from the contracts repository's Sepolia page (deployments/11155111/README.md). */
 const KNOWN: Record<string, { record: string; startBlock: bigint; stream: Address; accessManager: Address; openGate: Address }> = {
-  "sepolia-r10": {
-    record: "deployments/11155111/core-1795871904.json",
-    startBlock: 12_230_273n,
-    stream: "0x697bF4f9B1894d9769Dd5A1c160F22fcFb62A5FC",
-    accessManager: "0xc29A7DE2599c645eb8788531CCd4AfaED9fd0912",
-    openGate: "0xD40A02677136bd5F147775FC2C143d90c42A424F",
-  },
-  "sepolia-r12": {
-    record: "deployments/11155111/core-1796927916.json",
-    startBlock: 12_310_651n,
-    stream: "0xe9B7c6c35cd89020328Ce0e2E1054717d1F5d551",
-    accessManager: "0xCdf5C7FEa9721F2A7214C43Dd1459955A00ef1Fd",
-    openGate: "0x247c07467B9bcEC064b7cC9E0836381DC96DCE02",
+  "sepolia-r13": {
+    record: "deployments/11155111/core-1797299760.json",
+    startBlock: 12_339_773n,
+    stream: "0x44eDf7d0424D3692A31884313B38984A8F06dA8D",
+    accessManager: "0x5ebF31e0756Ab0103e90acC1701Cbd3E2311313c",
+    openGate: "0xDfDEd5612aA00386Ed824EdB4F9f731572E4B77A",
   },
 };
 
@@ -464,8 +458,11 @@ describe("the Independent item actions check the item before anything is signed 
   const started = decodeStartCalldata(encodeFunctionData({ abi: englishAuctionAbi, functionName: "start", args: [token, vectors.independent.start.request as Hex] }));
   if (!started) throw new Error("the vectors hold the start request of an Independent item");
   const { item } = started;
-  /** A registry that lists `token` for `artistId` and has approved every item at 5%. */
-  const clients = (artistId: bigint, status = 1) => {
+  /**
+   * A registry that lists `token` for `artistId` and has approved every item at 5%, from the
+   * wallet `artist`. `approverActs` says whether that wallet is still a wallet of the account.
+   */
+  const clients = (artistId: bigint, status = 1, approverActs = true) => {
     const asked: string[] = [];
     const sent: string[] = [];
     const use: StreamClients = {
@@ -476,9 +473,13 @@ describe("the Independent item actions check the item before anything is signed 
             abi: independentStreamRegistryAbi,
             functions: {
               listingOf: () => ({ artistId, status, form: 0, feeShare: 10_000, deployer: zeroAddress, partner: zeroAddress }),
-              itemOf: () => ({ approved: true, used: false, royaltyRate: 5_000 }),
+              itemOf: () => ({ approved: true, used: false, royaltyRate: 5_000, approver: artist }),
               approveItem: () => undefined,
             },
+          },
+          [instance.addresses.accounts]: {
+            abi: accountsAbiForTests,
+            functions: { isWallet: (id: bigint, wallet: Address) => approverActs && id === artistId && wallet === artist },
           },
         },
       }),
@@ -527,6 +528,24 @@ describe("the Independent item actions check the item before anything is signed 
     const { use, sent } = clients(0n, 0);
     await expect(approveIndependentItem(use, instance, { token, item, royaltyRate: 4_000 })).rejects.toThrow();
     expect(sent).toEqual(["approveItem"]);
+  });
+
+  it("readIndependentApproval names the approver and says whether the approval is in force", async () => {
+    const itemHashOf = itemHash(protocol, item);
+    const acting = clients(newArtistId(artist));
+    expect(await readIndependentApproval(acting.use.public, instance, { token, itemHash: itemHashOf })).toEqual({ approved: true, used: false, royaltyRate: 5_000, approver: artist, inForce: true });
+    // The approver has left the artist's account: the registry still stores the approval and no longer uses it.
+    const left = clients(newArtistId(artist), 1, false);
+    expect(await readIndependentApproval(left.use.public, instance, { token, itemHash: itemHashOf })).toEqual({ approved: true, used: false, royaltyRate: 5_000, approver: artist, inForce: false });
+  });
+
+  it("an approval whose approver has left the account is made again, and no consent is signed for it", async () => {
+    const { use, asked, sent } = clients(newArtistId(artist), 1, false);
+    // The same rate as the stored approval: it is sent all the same, because the stored one is not used.
+    await expect(approveIndependentItem(use, instance, { token, item, royaltyRate: 5_000 })).rejects.toThrow();
+    expect(sent).toEqual(["approveItem"]);
+    await expect(signIndependentConsent(use, instance, { token, item, royaltyRate: 5_000 })).rejects.toMatchObject({ code: "ITEM_NOT_APPROVED" });
+    expect(asked).toEqual([]);
   });
 });
 

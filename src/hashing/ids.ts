@@ -13,8 +13,8 @@ import type { StreamProtocol } from "../instance.js";
  * Rule: `uint256(keccak256(abi.encode(token, tokenId)))`.
  *
  * Contract:
- * [`EnglishAuction.saleIdOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol),
- * [`UniformEditionAuctionLens.saleIdOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/UniformEditionAuctionLens.sol).
+ * [`EnglishAuction.saleIdOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol),
+ * [`UniformEditionAuctionLens.saleIdOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/UniformEditionAuctionLens.sol).
  */
 export function saleId(token: Address, tokenId: bigint): bigint {
   return BigInt(keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [token, tokenId])));
@@ -26,7 +26,7 @@ export function saleId(token: Address, tokenId: bigint): bigint {
  * Rule: `keccak256(abi.encode(token, id))`.
  *
  * Contract:
- * [`StatementLog.subjectKey`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/StatementLog.sol).
+ * [`StatementLog.subjectKey`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/StatementLog.sol).
  */
 export function statementSubjectKey(token: Address, id: bigint): Hex {
   return keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [token, id]));
@@ -57,7 +57,7 @@ export interface ListingTerms {
  * Rule: `keccak256(abi.encode(LISTING_DOMAIN, token, form, partner, feeShare, deadline))`.
  *
  * Contract:
- * [`IndependentStreamRegistry.listingSubject`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol).
+ * [`IndependentStreamRegistry.listingSubject`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol).
  */
 export function listingSubject(protocol: StreamProtocol, terms: ListingTerms): Hex {
   return keccak256(
@@ -78,7 +78,7 @@ export function listingSubject(protocol: StreamProtocol, terms: ListingTerms): H
  * other labels. `protocol` says which.
  *
  * Contract:
- * [`Core.independentConsent`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/core/CoreTypes.sol).
+ * [`Core.independentConsent`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/core/CoreTypes.sol).
  */
 export function independentConsent(protocol: StreamProtocol, itemHash: Hex, royaltyRate: number): Hex {
   const label = protocol.labels.independentConsent;
@@ -95,7 +95,7 @@ export function independentConsent(protocol: StreamProtocol, itemHash: Hex, roya
  * was replaced). Read `Accounts.artistIdOf(wallet)` first; `readArtistId` does both.
  *
  * Contract: [`PackageTypes.sol`,
- * `Party`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/PackageTypes.sol).
+ * `Party`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol).
  */
 export function newArtistId(wallet: Address): bigint {
   return BigInt(wallet);

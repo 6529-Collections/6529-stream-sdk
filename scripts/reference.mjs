@@ -141,7 +141,7 @@ const lines = [
   "event or rule it rests on. \"none: a local helper\" marks a function that rests on none. A",
   "function with conditions, limits or errors has a note under its table. Each row and note is",
   "the doc comment above the function in `src/`. Links into `6529-stream` go to the contracts'",
-  "source at commit `75eb69772d29c743aee15b0f1cc39ea689613da1`, and links to OpenZeppelin's",
+  "source at commit `83b9ac91545f678439ea8d25f875c5c0e4d6936e`, and links to OpenZeppelin's",
   "`AccessManager` go to its `master` branch.",
   "",
 ];

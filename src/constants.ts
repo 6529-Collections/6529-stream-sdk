@@ -17,7 +17,7 @@ import { keccak256, toBytes, zeroAddress, type Address, type Hex } from "viem";
  * `STATEMENT_ROLE`). They were typed from the declarations of the Solidity source. Some are
  * inputs of hashes and encodings that the tests do compare with the vectors.
  *
- * Source: https://github.com/6529-Collections/6529-stream/tree/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types
+ * Source: https://github.com/6529-Collections/6529-stream/tree/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types
  */
 
 /** `bytes32(0)`. */

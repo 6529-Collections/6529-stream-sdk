@@ -81,7 +81,7 @@ export type VaultReleased = Sent & {
  * answers. `readSplit(...).created` says whether a vault exists.
  *
  * Contract: [`SplitLedger.createWallet`,
- * `isWallet`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol),
+ * `isWallet`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol),
  * with salt zero.
  *
  * @returns the vault's address and the transaction, null when the vault existed already.
@@ -107,7 +107,7 @@ export async function createVault(clients: StreamClients, instance: StreamInstan
  * (`createVault`): the ledger releases only from a vault it has created. A release the ledger
  * would refuse for another reason creates nothing.
  *
- * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
+ * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol)
  * with salt zero, as a work's seller vault is derived. `readSplit` shows what is releasable.
  *
  * @returns the transaction, the amount paid in the asset's smallest unit, and `vaultCreated`:
@@ -131,7 +131,7 @@ export async function releaseFromVault(clients: StreamClients, instance: StreamI
  * As `releaseFromVault`, but the payee sends its share to `recipient` instead of its own
  * address. Only the payee itself can: the account's payout address, or the fixed address.
  *
- * Contract: [`SplitLedger.releaseTo`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol).
+ * Contract: [`SplitLedger.releaseTo`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol).
  */
 export async function releaseFromVaultTo(
   clients: StreamClients,
@@ -158,7 +158,7 @@ export async function releaseFromVaultTo(
  * network's with it). Anyone can call it. The work's payees then take their shares with
  * `releaseFromVault`.
  *
- * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
+ * Contract: [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol)
  * on the royalty vault, whose payees are `Splits.royaltyPayees(sellerVault, feeRecipient, feeShare)`.
  *
  * A royalty vault nobody has created yet is created first, as `releaseFromVault` does. The

@@ -20,7 +20,7 @@ import { chainDeadline, orOnRevert } from "../reads/chain.js";
 import { artistRegistrationTypedData, consentTypedData, signingDomains, walletProof } from "../signing/messages.js";
 import { itemProblems } from "../items.js";
 import type { MediaFile, PackageItem } from "../types.js";
-import { readListingPlan, readMintedToken } from "../reads/creation.js";
+import { readIndependentApproval, readListingPlan, readMintedToken } from "../reads/creation.js";
 import { startedTokenId, type StartedSale } from "./curated.js";
 import { assertReady, send, sign, type Sent, type StreamClients } from "./shared.js";
 
@@ -83,7 +83,7 @@ async function deployArtistId(clients: StreamClients, instance: StreamInstance, 
  * 23,025,226.
  *
  * Contract:
- * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamDeployer.sol)
+ * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependent721Config`.
  */
 export async function deployIndependentContract(
@@ -110,7 +110,7 @@ export async function deployIndependentContract(
  * only to sell editions of the artist's works, and must be listed too.
  *
  * Contract:
- * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamDeployer.sol)
+ * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol)
  * with `encodeIndependentEditionsConfig`.
  */
 export async function deployIndependentEditions(
@@ -157,7 +157,7 @@ export async function deployIndependentEditions(
  * chain's latest block.
  *
  * Contract:
- * [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol);
+ * [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol);
  * messages `ArtistRegistration` and `Consent` in the accounts domain.
  *
  * @returns the transaction, or null when the contract was listed already (also when it was
@@ -231,11 +231,13 @@ export async function listIndependentContract(
  * The artist approves one item for one mint into their own 1/1 contract, with the royalty rate
  * its work gets (out of 100,000). Any wallet of the contract's artist can send it.
  *
- * The approval can be changed until the item is minted. Nothing is sent when the item is
- * approved at this rate already.
+ * The approval can be changed until the item is minted. Nothing is sent when an approval at
+ * this rate is in force already. The registry uses an approval only while the wallet that made
+ * it is a wallet of the artist's account (`readIndependentApproval`). When that wallet has
+ * left the account, the approval is sent again from the connected wallet.
  *
  * Contract: [`IndependentStreamRegistry.approveItem`, `itemOf`,
- * `listingOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol).
+ * `listingOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol).
  *
  * @throws FlowError `INVALID_INPUT` when the item breaks a rule `itemProblems` checks for an
  * artist's own contract. The first party is checked against the artist ID the contract is
@@ -251,9 +253,10 @@ export async function approveIndependentItem(
   await assertItem(clients, instance, args.token, args.item);
   const registry = { address: instance.addresses.independentRegistry, abi: independentStreamRegistryAbi } as const;
   const hash = itemHash(instance.protocol, args.item);
-  const current = await readContract(clients.public, { ...registry, functionName: "itemOf", args: [args.token, hash] });
+  const current = await readIndependentApproval(clients.public, instance, { token: args.token, itemHash: hash });
   if (current.used) throw new FlowError("ITEM_NOT_APPROVED", "This item was minted already: an item mints once.");
-  if (current.approved && current.royaltyRate === args.royaltyRate) return null;
+  // An approval whose approver has left the artist's account is not used: it is made again.
+  if (current.inForce && current.royaltyRate === args.royaltyRate) return null;
   return send(clients, instance, { ...registry, functionName: "approveItem", args: [args.token, hash, args.royaltyRate] });
 }
 
@@ -265,11 +268,13 @@ export async function approveIndependentItem(
  *
  * Contract: message `Consent` with subject `token` and what `independentConsent(itemHash,
  * royaltyRate)`, checked by
- * [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol)
+ * [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol)
  * when the item is minted.
  *
  * @throws FlowError `INVALID_INPUT` when the item breaks a rule `itemProblems` checks for an
  * artist's own contract, as for `approveIndependentItem`.
+ * @throws FlowError `ITEM_NOT_APPROVED` when no approval of the item at this rate is in force
+ * (`readIndependentApproval`).
  */
 export async function signIndependentConsent(
   clients: StreamClients,
@@ -279,14 +284,12 @@ export async function signIndependentConsent(
   const account = await assertReady(clients, instance);
   await assertItem(clients, instance, args.token, args.item);
   // The collaborator consents to what the artist approved: the same item at the same rate.
-  const approval = await readContract(clients.public, {
-    address: instance.addresses.independentRegistry,
-    abi: independentStreamRegistryAbi,
-    functionName: "itemOf",
-    args: [args.token, itemHash(instance.protocol, args.item)],
-  });
-  if (!approval.approved || approval.used || approval.royaltyRate !== args.royaltyRate) {
-    throw new FlowError("ITEM_NOT_APPROVED", "The artist has not approved this item at this royalty rate (or it was minted already).");
+  const approval = await readIndependentApproval(clients.public, instance, { token: args.token, itemHash: itemHash(instance.protocol, args.item) });
+  if (!approval.inForce || approval.royaltyRate !== args.royaltyRate) {
+    throw new FlowError(
+      "ITEM_NOT_APPROVED",
+      "The artist has no approval in force for this item at this royalty rate: it was not approved at this rate, it was minted already, or the wallet that approved it has left the artist's account."
+    );
   }
   const what = independentConsent(instance.protocol, itemHash(instance.protocol, args.item), args.royaltyRate);
   const signature = await sign(clients, consentTypedData(signingDomains(instance).accounts, { subject: args.token, what }));
@@ -306,7 +309,7 @@ export async function signIndependentConsent(
  * item's `contentHash`, and it hashes to the item's `mediaHash`.
  *
  * Contract: [`EnglishAuction.start`,
- * `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol)
+ * `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol)
  * with `encodeIndependentMint`.
  */
 export async function startIndependentSale(
@@ -342,7 +345,7 @@ export async function startIndependentSale(
  * when it is open already.
  *
  * Contract:
- * [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentEditionAuction.sol)
+ * [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentEditionAuction.sol)
  * with `encodeIndependentEditionOpen(item)`.
  */
 export async function openIndependentEditionSale(

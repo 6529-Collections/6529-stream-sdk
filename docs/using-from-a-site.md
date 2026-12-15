@@ -4,7 +4,7 @@ A site builds its work page on a viem client and on `readWorkPage`, the read tha
 a page about one work shows. It builds its create flow and its bidding flow on the actions,
 which [`reference.md`](reference.md) describes along with every other function.
 
-Version 0.3.0 adds the Sepolia r12 instance, `sepoliaR12`, which the examples here read.
+Version 0.4.0 adds the Sepolia r13 instance, `sepoliaR13`, which the examples here read.
 `npm ls @6529-collections/stream-sdk` prints the version you installed. If it prints an older one,
 update with `npm install @6529-collections/stream-sdk@latest`. A new version is on `main` for a
 short time before it is on npm. Until then,
@@ -12,7 +12,7 @@ short time before it is on npm. Until then,
 
 ## Clients
 
-The reads of the chain take a viem client and an instance (`sepoliaR12`). The actions take two
+The reads of the chain take a viem client and an instance (`sepoliaR13`). The actions take two
 clients and an instance.
 
 A read takes any client. Use one with an explicit RPC and `batch: { multicall: true }`, so that
@@ -78,11 +78,11 @@ lacks.
 ### Other deployments
 
 For a deployment of other code that you still want to read, such as an older test instance,
-call `defineInstance(sepoliaR12, { name, chainId, startBlock, network, addresses, protocol })`.
+call `defineInstance(sepoliaR13, { name, chainId, startBlock, network, addresses, protocol })`.
 Give `protocol` the names that deployment's contracts were compiled with, only the parts that
 differ. The ABIs stay this release's, so a call that deployment lacks fails. `defineInstance`
 has unit tests and has not been run against a second deployment. For another deployment of the
-same code, call `instanceFromRecord(sepoliaR12, record, { name, network })`.
+same code, call `instanceFromRecord(sepoliaR13, record, { name, network })`.
 
 ## Sale terms and request decoders
 
@@ -100,7 +100,7 @@ gives the limits. The library does not verify `metadata`, and it takes the owner
 state from your RPC.
 
 ```ts
-const page = await readWorkPage(client, sepoliaR12, { tokenId }, { fetchFiles: "primary" });
+const page = await readWorkPage(client, sepoliaR13, { tokenId }, { fetchFiles: "primary" });
 ```
 
 | Field | What it holds | Notes for display |
@@ -128,9 +128,10 @@ For an artist's own contract, `work.listing` holds how the registry lists the co
 delisted it.
 
 [`CHANGELOG.md`](../CHANGELOG.md) lists what changed in this shape. Version 0.2.0 added the
-`paused` and `heldFor` fields of a payee, and made `paidTo` null while a payout is paused. The
-changes after 0.3.0 add `blockNumber` and `royaltyVaultError`, and let the attributes of a file
-be null. They also add `work.listing`, `sale.listing`, `sale.served` and a payee's `mark`.
+`paused` and `heldFor` fields of a payee, and made `paidTo` null while a payout is paused.
+Version 0.4.0 adds `blockNumber` and `royaltyVaultError`, and lets the attributes of a file be
+null. It also adds `work.listing`, `sale.listing`, `sale.served`, a payee's `mark` and an
+edition's `royaltyRateLocked`.
 
 ### Editions
 
@@ -138,6 +139,10 @@ Use `editionSale.biddingOpen` to decide whether bidding is open, and never the c
 separate numbers: copies minted, the sealed maximum (null until sealed) and the creator's
 original cap. The sealed maximum is a ceiling on the copies, and `minted` is the count, so do
 not write "sealed at N minted".
+
+`edition.royaltyRateLocked` is true once the edition's royalty rate can never change again. The
+lock is the edition's own. A lock on the master work's rate (`work.royalty.locked`) does not
+set it.
 
 ### Sources
 

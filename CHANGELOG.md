@@ -3,10 +3,57 @@
 All notable changes to this library. It is pre-audit and for test networks only; until a 1.0
 release, any version may change the API.
 
-## Unreleased
+## 0.4.0 (15 December 2026)
 
-Corrections to version 0.3.0. No address, ABI or protocol string changed. The entries that
-start with "Result type" name what a site that uses 0.3.0 will notice in types and results.
+For Sepolia r13, the instance deployed on 15 December 2026 from the contracts at `83b9ac91`.
+The entries under "Sepolia r13" are the move. The entries under "Corrections to version 0.3.0"
+change no address, ABI or protocol string. The entries that start with "Result type" name what
+a site that uses 0.3.0 will notice in types and results.
+
+### Sepolia r13
+
+- **Breaking:** Sepolia r13 (`sepoliaR13`) is the library's only instance and `latestInstance`.
+  `sepoliaR12` and `sepoliaR10` are removed, and `instances` lists r13 alone. To read r12 or
+  r10, stay on 0.3.0. The library carries one set of ABIs, and r13's code changed what two
+  functions it calls answer (`editionOf` and `itemOf`, below). r12 and r10 answer in the
+  earlier shapes.
+- A site that used `latestInstance` now reads r13: other addresses, a start block of
+  12,339,773 and none of r12's works. r13 has r12's protocol strings (signing domains, hash
+  labels, module slots), and r12's governance table at its own addresses: the same network
+  account, roles, holders, governed functions and settings.
+- The ABIs are r13's. Next to r12's:
+  - `editionOf` of `StreamEditions6529` and `IndependentStreamEditions6529` answers one more
+    field, `royaltyRateLocked`. Both contracts gain the function `lockRoyaltyRate` and the
+    event `RoyaltyRateLocked`. `StreamTerms` gains `lockEditionRoyaltyRate`.
+  - `itemOf` of `IndependentStreamRegistry` answers one more field, `approver`. Its
+    `ItemApproval` event gains the indexed `wallet`, so the event has another topic.
+  - `IndependentStream6529` gains `pendingModuleAnnouncer`, and `StreamDirectory6529` gains
+    `MIN_UNCLAIMED_PERIOD`.
+  - Five errors are new: `CollectionNameTooLong` on `Stream6529` and `IndependentStream6529`,
+    `AnnouncerNotArtist` on `IndependentStream6529`, `UnclaimedPeriodTooShort` on
+    `StreamDirectory6529`, and `NoEdition` and `RoyaltyRateNotLocked` on `StreamTerms`.
+    `describeError` and `revertName` name each.
+- The library has no action for the new functions.
+- Result type: `Edition` gains the required `royaltyRateLocked`: true once the edition's
+  royalty rate can never change again. `readEdition` and `readWorkPage` fill it. The lock is
+  the edition's own, and a lock on its master work's rate (`Work.royalty.locked`) does not set
+  it. A site that builds an `Edition` of its own must add the field.
+- `readIndependentApproval` reads an artist's approval of an item for their own contract:
+  `approved`, `used`, `royaltyRate`, the `approver` and `inForce`. On r13 the registry uses an
+  approval only while the wallet that made it is a wallet of the artist's account. `inForce`
+  is false for an approval the registry no longer uses, although `approved` is still true.
+- `approveIndependentItem` sends the approval again when the stored approval at the same rate
+  is no longer in force. Before, it sent nothing for any stored approval at that rate.
+  `signIndependentConsent` throws `ITEM_NOT_APPROVED` for an approval that is not in force.
+- The examples, the README's first example and the fork suite read r13. The sample work is
+  token 1, "Harbor Lights", a 1/1 whose art is on chain. The unit tests and the live tests run
+  against r13's Solidity vectors and deployment record.
+- The source links in the doc comments and in `docs/reference.md` point at `83b9ac91`.
+- The README's first example reads its RPC from `SEPOLIA_RPC_URL`, with a keyless endpoint as
+  the default. The README and `examples/rpc.ts` say what two keyless endpoints refused on
+  15 December 2026: a log request over 1,400 blocks, and logs older than a few days.
+
+### Corrections to version 0.3.0
 
 - `licenseKey` hashes the identifier as text also when it reads as a hex number. For an
   identifier such as `0xABCD` it answered another key than the contracts compute. Every other

@@ -7,7 +7,7 @@ import { FlowError } from "../errors.js";
  * The Merkle leaf of an item hash: `keccak256(itemHash)`. Hashing twice makes a leaf's
  * preimage 32 bytes, so an inner node (64 bytes) can never pass as a leaf.
  *
- * Contract: [`StreamHashing.leaf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/StreamHashing.sol).
+ * Contract: [`StreamHashing.leaf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/StreamHashing.sol).
  */
 export function itemLeaf(itemHash: Hex): Hex {
   return keccak256(itemHash);
@@ -36,7 +36,7 @@ export interface PackageTree {
  * `keccak256(itemHash)` sorted ascending, and each parent the sorted-pair hash of its two
  * children. The order of the item hashes given does not change the root.
  *
- * Contract: verified by [`StreamHashing.isItem`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/StreamHashing.sol)
+ * Contract: verified by [`StreamHashing.isItem`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/StreamHashing.sol)
  * (OpenZeppelin `MerkleProof.verify`), which `PackageRegistry.isApprovedItem` calls.
  */
 export function packageTree(itemHashes: readonly Hex[]): PackageTree {
@@ -84,7 +84,7 @@ function nodeAt(tree: readonly Hex[], index: number): Hex {
  * `previewCuratedItem` applies that bound too, and the registry's `isApprovedItem` makes both
  * checks for a root it holds as approved.
  *
- * Contract: [`StreamHashing.isItem`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/StreamHashing.sol).
+ * Contract: [`StreamHashing.isItem`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/StreamHashing.sol).
  */
 export function isPackageItem(proof: readonly Hex[], packageRoot: Hex, itemHash: Hex): boolean {
   let node = itemLeaf(itemHash);

@@ -27,7 +27,7 @@ export interface Manifest {
  * Rule: `keccak256(abi.encode(chunkHashes, length, encoding, mimeType, sha256Hash))`.
  *
  * Contract:
- * [`ContentStore.manifestId`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
+ * [`ContentStore.manifestId`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol).
  */
 export function manifestId(manifest: Manifest): Hex {
   return keccak256(
@@ -65,7 +65,7 @@ export interface PreparedFile extends Manifest {
  * rule.
  *
  * Contract: the arguments of
- * [`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
+ * [`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol).
  *
  * @throws FlowError `INVALID_INPUT` for a file the store cannot register.
  */
