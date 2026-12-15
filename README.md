@@ -59,8 +59,8 @@ import { sepolia } from "viem/chains";
 import { readWorkPage, sepoliaR13 } from "@6529-collections/stream-sdk";
 
 // Name an RPC you trust (see "What verified means") that serves the chain's old logs (see
-// "The RPC provider you need"), and let viem batch the reads. SEPOLIA_RPC_URL names yours.
-// The keyless endpoint below prunes old logs on some of its nodes: it is for a first try.
+// "The RPC provider you need"), and let viem batch the reads. SEPOLIA_RPC_URL names yours:
+// one URL. The keyless endpoint below prunes old logs on some of its nodes.
 const client = createPublicClient({
   chain: sepolia,
   transport: http(process.env.SEPOLIA_RPC_URL ?? "https://ethereum-sepolia-rpc.publicnode.com"),
@@ -92,6 +92,10 @@ image/svg+xml verified 4425 bytes, show as svg
 Token 1 of r13 is "Harbor Lights", a 1/1 whose art is an SVG stored on chain. Every check in
 `checks` is true, and the art's 4,425 bytes come from the chain and match the hash the token
 stores.
+
+Without `SEPOLIA_RPC_URL` the script asks a keyless public endpoint. Once that endpoint no
+longer serves r13's logs, the script stops with a `HistoryUnavailableError`, and it needs a
+provider of your own.
 
 `first sale: none` says that no sale of the work has settled. Its sale takes bids until 02:16:48
 UTC on 16 December 2026, or later if a bid in the last 15 minutes moves the end. When the script

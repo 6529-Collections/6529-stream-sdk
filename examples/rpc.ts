@@ -9,6 +9,10 @@
  * nodes that prune old logs and answer error 4444 ("pruned history unavailable") for part of
  * the requests.
  *
+ * The order matters. A list of transports throws the last one's error, and the library repeats
+ * a log request that failed with error 4444. With the pruning endpoint last, a request that one
+ * of its nodes refuses is repeated. The first endpoint still serves the reads of current state.
+ *
  * SEPOLIA_RPC_URL names your own instead: one URL, or several separated by commas.
  */
 import { fallback, http, type Transport } from "viem";

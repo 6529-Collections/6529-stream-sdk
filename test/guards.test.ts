@@ -460,9 +460,10 @@ describe("the Independent item actions check the item before anything is signed 
   const { item } = started;
   /**
    * A registry that lists `token` for `artistId` and has approved every item at 5%, from the
-   * wallet `artist`. `approverActs` says whether that wallet is still a wallet of the account.
+   * wallet `artist`. `approverActs` says whether that wallet is still a wallet of the account,
+   * and `used` whether every item is minted already.
    */
-  const clients = (artistId: bigint, status = 1, approverActs = true) => {
+  const clients = (artistId: bigint, status = 1, approverActs = true, used = false) => {
     const asked: string[] = [];
     const sent: string[] = [];
     const use: StreamClients = {
@@ -473,7 +474,7 @@ describe("the Independent item actions check the item before anything is signed 
             abi: independentStreamRegistryAbi,
             functions: {
               listingOf: () => ({ artistId, status, form: 0, feeShare: 10_000, deployer: zeroAddress, partner: zeroAddress }),
-              itemOf: () => ({ approved: true, used: false, royaltyRate: 5_000, approver: artist }),
+              itemOf: () => ({ approved: true, used, royaltyRate: 5_000, approver: artist }),
               approveItem: () => undefined,
             },
           },
@@ -537,6 +538,17 @@ describe("the Independent item actions check the item before anything is signed 
     // The approver has left the artist's account: the registry still stores the approval and no longer uses it.
     const left = clients(newArtistId(artist), 1, false);
     expect(await readIndependentApproval(left.use.public, instance, { token, itemHash: itemHashOf })).toEqual({ approved: true, used: false, royaltyRate: 5_000, approver: artist, inForce: false });
+  });
+
+  it("the approval of a minted item is used up: it is not made again, and no consent is signed for it", async () => {
+    // The approver is still a wallet of the account, and the item is minted: only `used` refuses.
+    const { use, asked, sent } = clients(newArtistId(artist), 1, true, true);
+    expect(await readIndependentApproval(use.public, instance, { token, itemHash: itemHash(protocol, item) })).toEqual({ approved: true, used: true, royaltyRate: 5_000, approver: artist, inForce: false });
+    const minted = { code: "ITEM_NOT_APPROVED" };
+    await expect(approveIndependentItem(use, instance, { token, item, royaltyRate: 5_000 })).rejects.toMatchObject(minted);
+    await expect(approveIndependentItem(use, instance, { token, item, royaltyRate: 4_000 })).rejects.toMatchObject(minted);
+    await expect(signIndependentConsent(use, instance, { token, item, royaltyRate: 5_000 })).rejects.toMatchObject(minted);
+    expect([asked, sent]).toEqual([[], []]);
   });
 
   it("an approval whose approver has left the account is made again, and no consent is signed for it", async () => {
