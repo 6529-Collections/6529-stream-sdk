@@ -3,7 +3,7 @@
 All notable changes to this library. It is pre-audit and for test networks only; until a 1.0
 release, any version may change the API.
 
-## 0.4.0 (15 December 2026)
+## 0.4.0 (16 December 2026)
 
 For Sepolia r13, the instance deployed on 15 December 2026 from the contracts at `83b9ac91`.
 The entries under "Sepolia r13" are the move. The entries under "Corrections to version 0.3.0"
