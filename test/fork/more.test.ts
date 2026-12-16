@@ -71,7 +71,7 @@ import {
   releaseSigned,
   renouncePowers,
   sendRescuedToMuseum,
-  sepoliaR12,
+  sepoliaR13,
   setRecord,
   settleEditionSale,
   settleOrRefund,
@@ -95,13 +95,13 @@ import { allowClockDifferenceForTests, testProfile, send } from "../../src/testi
 import { art, forkOfSepolia, record } from "./anvil.js";
 
 /**
- * The rest of what a wallet can do, run on a local fork of Sepolia r12: a work by two parties
+ * The rest of what a wallet can do, run on a local fork of Sepolia r13: a work by two parties
  * with a split, a paused sale and a withdrawn bid, a refused delivery, record edits,
  * consents to a royalty change and a relicense (the network's call is made by impersonating
  * the network on the fork), finalizing, renouncing, account changes, and the Independent
  * consent and refund paths.
  */
-const instance: StreamInstance = sepoliaR12;
+const instance: StreamInstance = sepoliaR13;
 const protocol = instance.protocol;
 const fork = forkOfSepolia(8_598);
 const { publicClient } = fork;

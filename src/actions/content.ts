@@ -33,7 +33,7 @@ import { tracked, type Progress } from "./steps.js";
  * interface registers a large manifest in pieces with `registerManifestList`, which this
  * library does not call.
  *
- * Contract: [`ContentStore.writeChunk`, `registerManifest`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol).
+ * Contract: [`ContentStore.writeChunk`, `registerManifest`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol).
  *
  * @returns the file ID (computed locally by `prepareFile`) and the transactions sent.
  * @throws FlowError `INVALID_INPUT` when the file breaks one of those rules, or the store's

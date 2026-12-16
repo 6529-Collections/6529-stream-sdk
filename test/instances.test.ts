@@ -2,7 +2,7 @@
 import { getAddress } from "viem";
 import { describe, expect, it } from "vitest";
 
-import { instanceFromRecord, instances, latestInstance, sepoliaR10, sepoliaR12, type DeploymentRecord } from "../src/index.js";
+import { instanceFromRecord, instances, latestInstance, sepoliaR13, type DeploymentRecord } from "../src/index.js";
 import { instance, record } from "./helpers/instance.js";
 
 const given = {
@@ -17,9 +17,9 @@ const given = {
 describe("instances", () => {
   it("are listed by name, and the newest is named", () => {
     expect(instances[instance.name]).toBe(instance);
-    expect(instances).toEqual({ "sepolia-r10": sepoliaR10, "sepolia-r12": sepoliaR12 });
+    expect(instances).toEqual({ "sepolia-r13": sepoliaR13 });
     expect(Object.values(instances).at(-1)).toBe(latestInstance);
-    expect(latestInstance).toBe(sepoliaR12);
+    expect(latestInstance).toBe(sepoliaR13);
   });
 
   // On the newest instance this would compare the instance with itself, so it is skipped there.
@@ -70,9 +70,11 @@ describe("instances", () => {
     expect(() => instanceFromRecord(instance, { ...record, contracts: rest }, given)).toThrow(/Stream6529/);
   });
 
-  it("the record of one instance is refused as a record of the other's code", () => {
-    // r10 and r12 were built from different commits, so neither record makes an instance from the other.
-    const otherInstance = instance === sepoliaR12 ? sepoliaR10 : sepoliaR12;
-    expect(() => instanceFromRecord(otherInstance, record, given)).toThrow(/generate an instance/);
+  it("the record of an earlier instance is refused as a record of this instance's code", () => {
+    // r12 was built from another commit, so its record makes no instance from r13's code. Only
+    // the source commit of the record is read before the refusal.
+    const r12SourceCommit = "75eb69772d29c743aee15b0f1cc39ea689613da1";
+    expect(record.sourceCommit).not.toBe(r12SourceCommit);
+    expect(() => instanceFromRecord(instance, { ...record, sourceCommit: r12SourceCommit }, given)).toThrow(/generate an instance/);
   });
 });

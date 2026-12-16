@@ -23,16 +23,10 @@ import { fileURLToPath } from "node:url";
 
 export const INSTANCES = [
   {
-    name: "sepolia-r10",
-    record: "deployments/11155111/core-1795871904.json",
-    flows: "deployments/11155111/flows/r10.json",
-    recordCommit: "08089e00222586057d4a16b9aaa3e197f0e8fd87",
-  },
-  {
-    name: "sepolia-r12",
-    record: "deployments/11155111/core-1796927916.json",
-    flows: "deployments/11155111/flows/r12.json",
-    recordCommit: "8aea15321d080b431456e74aa4d682dfa1f4ec17",
+    name: "sepolia-r13",
+    record: "deployments/11155111/core-1797299760.json",
+    flows: "deployments/11155111/flows/r13.json",
+    recordCommit: "3fe85abc60f6c0b018bfa3bc3804d8770d2b15ed",
   },
 ];
 

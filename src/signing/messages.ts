@@ -22,7 +22,7 @@ import type { ArtistIdentity, PartyAcceptance } from "../types.js";
  * any wallet of an account sign for the account. Pass the form the contract reads: for an
  * ordinary wallet the other form is refused.
  *
- * Source of the type strings: [`Typehashes.sol`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/Typehashes.sol),
+ * Source of the type strings: [`Typehashes.sol`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/Typehashes.sol),
  * and beside their code for `WorkRules`, `SplitLedger` and `StatementLog`.
  */
 
@@ -71,7 +71,7 @@ export function signingDomains(instance: StreamInstance) {
  * `PackageApproval`, `ArtistRegistration`, `ReplacementAcceptance`, `ReleaseAuthorization` and
  * the statement `Authorization`. Do not pass a proof there.
  *
- * Contract: [`Accounts.requireSigned`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
+ * Contract: [`Accounts.requireSigned`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol).
  */
 export function walletProof(wallet: Address, signature: Hex): Hex {
   return concat([wallet, signature]).toLowerCase() as Hex;
@@ -85,7 +85,7 @@ export function walletProof(wallet: Address, signature: Hex): Hex {
  *
  * Type: `PackageAcceptance(bytes32 packageRoot,address account,bytes32 profileId,bytes32 profileDocHash,uint64 deadline)`
  *
- * Contract: checked by [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol);
+ * Contract: checked by [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol);
  * the digest is `PackageRegistry.acceptanceDigest`.
  *
  * Signature form: the proof form, `walletProof(wallet, signature)`. A wallet that has no
@@ -130,7 +130,7 @@ export interface MoveToStream {
  *
  * Type: `MoveToStream(bytes32 packageRoot,bytes32 itemHash,uint256 nonce,uint64 deadline)`
  *
- * Contract: checked by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol)
+ * Contract: checked by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol)
  * when a sale starts; the digest is `PackageRegistry.moveDigest`.
  *
  * Signature form: the proof form, `walletProof(wallet, signature)`. It is the `signature` of
@@ -169,7 +169,7 @@ export interface PackageApproval {
  *
  * Type: `PackageApproval(bytes32 packageRoot,bytes32 evidenceHash,uint256 signerEpoch)`
  *
- * Contract: checked by [`Eip712CurationVerifier`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/Eip712CurationVerifier.sol)
+ * Contract: checked by [`Eip712CurationVerifier`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/Eip712CurationVerifier.sol)
  * for `PackageRegistry.registerPackage`; the digest is `approvalDigest`.
  *
  * Signature form: the raw signature, inside the attestation the registry takes:
@@ -198,7 +198,7 @@ export function packageApprovalTypedData(curationVerifier: SigningDomain, approv
  *
  * Type: `ArtistRegistration(address account,bytes32 profileId,bytes32 profileDocHash,uint64 deadline)`
  *
- * Contract: checked by [`Accounts.registerIndependent`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol),
+ * Contract: checked by [`Accounts.registerIndependent`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol),
  * called from `IndependentStreamRegistry.register`; the digest is `Accounts.registrationDigest`.
  *
  * Signature form: the raw signature of `account`.
@@ -240,10 +240,10 @@ export function artistRegistrationTypedData(accounts: SigningDomain, registratio
  * - An item (`signIndependentConsent`): `subject` is the artist's token contract, and `what`
  *   is `independentConsent`.
  *
- * Contract: the digest is [`Accounts.consentDigest`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
+ * Contract: the digest is [`Accounts.consentDigest`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol).
  * A listing consent is checked by `Accounts.requireConsent`, which takes the calling contract,
  * the registry, as `subject`. An item consent is checked by
- * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol),
+ * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol),
  * which names the token as `subject` and calls `Accounts.requireSigned`.
  *
  * Signature form: the proof form, `walletProof(wallet, signature)`, for both.
@@ -267,7 +267,7 @@ export function consentTypedData(accounts: SigningDomain, consent: { readonly su
  *
  * Type: `IdentityChange(uint256 artistId,address root,address payout,bytes32 profileId,bytes32 profileDocHash,uint256 nonce,uint64 deadline)`
  *
- * Contract: checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol)
+ * Contract: checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol)
  * when the change is staged; the digest is `Accounts.changeDigest`. `nonce` is
  * `Accounts.changeNonce(artistId)`.
  *
@@ -308,7 +308,7 @@ export function identityChangeTypedData(
  *
  * Type: `ReplacementAcceptance(uint256 artistId,address root,address payout,bytes32 profileId,bytes32 profileDocHash,bytes32 evidenceHash,uint64 deadline)`
  *
- * Contract: checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol);
+ * Contract: checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol);
  * the digest is `Accounts.replacementDigest`.
  *
  * Signature form: the raw signature of the new root.
@@ -361,7 +361,7 @@ export interface WorkChange {
  *
  * Type: `Relicense(address token,uint256 tokenId,bytes32 licenseKey,bytes32 textFileId,bytes32 stateHash,uint64 deadline)`
  *
- * Contract: checked by [`WorkRules.relicense`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol),
+ * Contract: checked by [`WorkRules.relicense`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol),
  * one signature per party, and the network makes the call.
  *
  * Signature form: the proof form, `walletProof(wallet, signature)`, one for each party in the
@@ -397,7 +397,7 @@ export function relicenseTypedData(workRules: SigningDomain, change: WorkChange 
  *
  * Type: `RoyaltyRateChange(address token,uint256 tokenId,uint24 rate,bytes32 stateHash,uint64 deadline)`
  *
- * Contract: checked by [`WorkRules.setRoyaltyRate`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol),
+ * Contract: checked by [`WorkRules.setRoyaltyRate`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol),
  * one signature per party, and the network makes the call.
  *
  * Signature form: the proof form, `walletProof(wallet, signature)`, one for each party in the
@@ -425,7 +425,7 @@ export function royaltyRateChangeTypedData(workRules: SigningDomain, change: Wor
  *
  * Type: `RenouncePowers(address token,uint256 tokenId,uint16 powers,bytes32 stateHash,uint64 deadline)`
  *
- * Contract: checked by [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/WorkRules.sol).
+ * Contract: checked by [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol).
  *
  * Signature form: the proof form, `walletProof(wallet, signature)`.
  */
@@ -472,7 +472,7 @@ export interface ReleaseAuthorization {
  *
  * Type: `ReleaseAuthorization(address wallet,address asset,uint256 payee,address account,address recipient,uint256 amount,uint256 nonce,uint256 deadline)`
  *
- * Contract: checked by [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol);
+ * Contract: checked by [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol);
  * the digest is `SplitLedger.releaseDigest`.
  *
  * Signature form: the raw signature of `account`.
@@ -529,7 +529,7 @@ export interface Statement {
  * with `Statement(address token,uint256 id,bytes32 kind,bytes32 schema,HashRef content,string uri,bytes32 fileId,bytes32 supersedes)`
  * and `HashRef(uint16 algorithm,bytes32 digest)`.
  *
- * Contract: checked by [`StatementLog.appendSigned`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/StatementLog.sol);
+ * Contract: checked by [`StatementLog.appendSigned`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/StatementLog.sol);
  * the digest is `StatementLog.authorizationDigest`.
  *
  * Signature form: the raw signature of `signer`.

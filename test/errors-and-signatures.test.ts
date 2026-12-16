@@ -26,10 +26,13 @@ import {
   signingDomains,
   streamAbiForTests,
 } from "./helpers/exports.js";
-import { instance } from "./helpers/instance.js";
+import { instance, vectors } from "./helpers/instance.js";
 import { MockBareRevert, MockRevert, mockChain } from "./helpers/mockChain.js";
 import * as abis from "../src/generated/abis/index.js";
+import { independentStream6529Abi } from "../src/generated/abis/IndependentStream6529.js";
 import { packageRegistryAbi } from "../src/generated/abis/PackageRegistry.js";
+import { stream6529Abi } from "../src/generated/abis/Stream6529.js";
+import { streamDirectory6529Abi } from "../src/generated/abis/StreamDirectory6529.js";
 import { streamTermsAbi } from "../src/generated/abis/StreamTerms.js";
 import { workRulesAbi } from "../src/generated/abis/WorkRules.js";
 
@@ -104,8 +107,8 @@ describe("contract error names", () => {
   });
 
   it("the ABIs name the two errors the code of sepolia-r12 added, so a revert with one is described by name", async () => {
-    // The library carries the ABIs of its newest instance. Earlier code has neither error:
-    // with its ABIs the mock chain could not encode them, and viem could not decode them.
+    // Code before sepolia-r12 has neither error: with its ABIs the mock chain could not encode
+    // them, and viem could not decode them.
     const token = instance.addresses.stream;
     const rules = instance.addresses.workRules;
     const terms = instance.addresses.streamTerms;
@@ -139,6 +142,70 @@ describe("contract error names", () => {
       (caught: unknown) => caught
     );
     expect(describeError(setRate)).toEqual({ code: null, contractError: "IndependentStreamModuleMissing", contractArgs: [token], userRejected: false });
+  });
+
+  it("the ABIs name the five errors the code of sepolia-r13 added, so a revert with one is described by name", async () => {
+    // The library carries the ABIs of its newest instance. Earlier code has none of the five.
+    const token = instance.addresses.stream;
+    const directory = instance.addresses.streamDirectory;
+    const terms = instance.addresses.streamTerms;
+    const own = vectors.independent.token as Address;
+    let termsError: "NoEdition" | "RoyaltyRateNotLocked" = "NoEdition";
+    const client = mockChain({
+      chainId: instance.chainId,
+      contracts: {
+        [directory]: {
+          abi: streamDirectory6529Abi,
+          functions: {
+            setUnclaimedPeriod: () => {
+              throw new MockRevert("UnclaimedPeriodTooShort", [86_400, 2_592_000]);
+            },
+          },
+        },
+        [terms]: {
+          abi: streamTermsAbi,
+          functions: {
+            lockEditionRoyaltyRate: () => {
+              throw new MockRevert(termsError, [token, 7n]);
+            },
+          },
+        },
+        [token]: {
+          abi: stream6529Abi,
+          functions: {
+            createCollection: () => {
+              throw new MockRevert("CollectionNameTooLong", [129n]);
+            },
+          },
+        },
+        [own]: {
+          abi: independentStream6529Abi,
+          functions: {
+            activateModule: () => {
+              throw new MockRevert("AnnouncerNotArtist", [signer.address]);
+            },
+          },
+        },
+      },
+    });
+    const caught = (call: Promise<unknown>): Promise<unknown> => call.catch((error: unknown) => error);
+    const named = (contractError: string, contractArgs: readonly unknown[]) => ({ code: null, contractError, contractArgs, userRejected: false });
+    const account = signer.address;
+    expect(describeError(await caught(simulateContract(client, { address: directory, abi: streamDirectory6529Abi, functionName: "setUnclaimedPeriod", args: [86_400], account })))).toEqual(
+      named("UnclaimedPeriodTooShort", [86_400, 2_592_000])
+    );
+    const lock = () => caught(simulateContract(client, { address: terms, abi: streamTermsAbi, functionName: "lockEditionRoyaltyRate", args: [token, 7n], account }));
+    expect(describeError(await lock())).toEqual(named("NoEdition", [token, 7n]));
+    termsError = "RoyaltyRateNotLocked";
+    const notLocked = await lock();
+    expect(describeError(notLocked)).toEqual(named("RoyaltyRateNotLocked", [token, 7n]));
+    expect(isContractRevert(notLocked, "RoyaltyRateNotLocked")).toBe(true);
+    expect(describeError(await caught(simulateContract(client, { address: token, abi: stream6529Abi, functionName: "createCollection", args: ["x".repeat(129), hash("aa")], account })))).toEqual(
+      named("CollectionNameTooLong", [129n])
+    );
+    expect(describeError(await caught(simulateContract(client, { address: own, abi: independentStream6529Abi, functionName: "activateModule", args: [hash("bb")], account })))).toEqual(
+      named("AnnouncerNotArtist", [account])
+    );
   });
 });
 

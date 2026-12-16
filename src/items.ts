@@ -124,12 +124,12 @@ const MAX_EDITION_PARAMS_BYTES = 64;
  *   contract.
  *
  * Contract: `_checkItem`, `_checkTerms` and `_checkParties` of
- * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol),
- * [`EditionRules.isValid`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/editions/EditionRules.sol),
+ * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol),
+ * [`EditionRules.isValid`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/editions/EditionRules.sol),
  * `_checkItem` and `_checkParties` of
- * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol),
+ * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol),
  * and the payee rules of
- * [`Splits`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/Splits.sol).
+ * [`Splits`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/Splits.sol).
  */
 export function itemProblems(item: PackageItem, options: { readonly independent?: boolean; readonly artistId?: bigint } = {}): ItemProblem[] {
   const problems: ItemProblem[] = [];
@@ -209,7 +209,7 @@ export function itemProblems(item: PackageItem, options: { readonly independent?
  * address. The order carries no meaning, and the same payee twice is refused.
  *
  * Contract:
- * [`Splits`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/Splits.sol)
+ * [`Splits`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/Splits.sol)
  * (`PayeesNotCanonical`), and `PackageRegistry`'s check of an item's payees.
  */
 export function canonicalPayees(payees: readonly Payee[]): Payee[] {
@@ -247,7 +247,7 @@ export function canonicalPayees(payees: readonly Payee[]): Payee[] {
  * the artist's wallet.
  *
  * Contract: the `PackageItem` struct of
- * [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/PackageTypes.sol).
+ * [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol).
  */
 export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem {
   const media: MediaFile[] = [

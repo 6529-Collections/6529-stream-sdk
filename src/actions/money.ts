@@ -21,7 +21,7 @@ import { assertReady, send, sign, type Sent, type StreamClients } from "./shared
  * money can only go to the wallet it was credited to.
  *
  * Contract:
- * [`RevenueEscrow.flush`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/RevenueEscrow.sol).
+ * [`RevenueEscrow.flush`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/RevenueEscrow.sol).
  *
  * @returns the transaction and the amount paid.
  */
@@ -48,7 +48,7 @@ export async function flushEscrow(
  * enough (`readEscrow(...).expirableNow` says how much has).
  *
  * Contract:
- * [`RevenueEscrow.expire`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/RevenueEscrow.sol).
+ * [`RevenueEscrow.expire`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/RevenueEscrow.sol).
  */
 export async function expireEscrow(clients: StreamClients, instance: StreamInstance, args: { readonly wallet: Address; readonly asset?: Address }): Promise<Sent> {
   return send(clients, instance, {
@@ -64,7 +64,7 @@ export async function expireEscrow(clients: StreamClients, instance: StreamInsta
  * send nowhere else. `amount` is in wei (or the asset's smallest unit).
  *
  * Contract:
- * [`GovernedVault.forward`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/GovernedVault.sol).
+ * [`GovernedVault.forward`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/GovernedVault.sol).
  */
 export async function forwardVault(
   clients: StreamClients,
@@ -127,7 +127,7 @@ function claimErrorName(reason: Hex): string | null {
  * emits `ClaimFailed` for one that was skipped.
  *
  * Contract:
- * [`ClaimRouter.claim`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/ClaimRouter.sol).
+ * [`ClaimRouter.claim`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/ClaimRouter.sol).
  *
  * @returns the transaction; `amounts`, what each item paid its payee, in the order of `claims`
  * and 0 for a skipped item; and `failed`, the skipped items with the ledger's reason.
@@ -204,7 +204,7 @@ export interface SignedRelease {
  * hashes it.
  *
  * Contract: message `ReleaseAuthorization` (`releaseAuthorizationTypedData`), checked by
- * [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol).
+ * [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol).
  */
 export async function signReleaseAuthorization(
   clients: StreamClients,
@@ -251,7 +251,7 @@ export async function signReleaseAuthorization(
  * (`createVault`), as `releaseFromVault` does.
  *
  * Contract:
- * [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol).
+ * [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol).
  *
  * @returns the transaction, and `vaultCreated`: the transaction that created the vault first,
  * or null.
@@ -276,7 +276,7 @@ export async function releaseSigned(clients: StreamClients, instance: StreamInst
  * unless a wallet of the account contests it (`cancelIdentityChange`).
  *
  * Contract: message `ReplacementAcceptance` (`replacementAcceptanceTypedData`), checked by
- * [`Accounts.stageReplacement`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
+ * [`Accounts.stageReplacement`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol).
  *
  * @returns the deadline signed and the new root's signature, as `stageReplacement` takes them.
  */

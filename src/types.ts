@@ -23,7 +23,7 @@ export const MEDIA_FILES_ABI = openInputs()[3];
 
 /**
  * One item of an approved package: everything that is approved and that every party signs.
- * Source: [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/interfaces/types/PackageTypes.sol).
+ * Source: [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol).
  */
 export type PackageItem = AbiParameterToPrimitiveType<typeof PACKAGE_ITEM_ABI>;
 /** One media file of a work: its content-store file ID, the SHA-256 of the decoded file, its role. */

@@ -10,6 +10,7 @@ import { contentStoreAbi } from "../generated/abis/ContentStore.js";
 import { economicsResolverAbi } from "../generated/abis/EconomicsResolver.js";
 import { independentStreamDeployerAbi } from "../generated/abis/IndependentStreamDeployer.js";
 import { independentStreamEditions6529Abi } from "../generated/abis/IndependentStreamEditions6529.js";
+import { independentStreamRegistryAbi } from "../generated/abis/IndependentStreamRegistry.js";
 import { packageRegistryAbi } from "../generated/abis/PackageRegistry.js";
 import { sepoliaOpenGateAbi } from "../generated/abis/SepoliaOpenGate.js";
 import { stream6529Abi } from "../generated/abis/Stream6529.js";
@@ -23,8 +24,9 @@ import { isContractRevert, orOnRevert, revertName } from "./chain.js";
 
 /**
  * What a creation flow reads before it acts: whether the test gate is open, the state of a
- * package, whether an item is minted already, what a listing records. They are reads; the
- * actions call them, and a page can call them to show the same facts.
+ * package, whether an item is minted already, what a listing records, whether an artist's
+ * approval of an item is in force. They are reads; the actions call them, and a page can call
+ * them to show the same facts.
  */
 
 /** The test gate of an instance, or an error saying it has none. */
@@ -42,8 +44,8 @@ export function gateOf(instance: StreamInstance): Address {
  * Both answers come from simulating the real calls, so they hold for the block read.
  *
  * Contract: [`SepoliaOpenGate.createCollection`,
- * `attestationOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/script/sepolia/SepoliaOpenGate.sol),
- * [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol).
+ * `attestationOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/script/sepolia/SepoliaOpenGate.sol),
+ * [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol).
  * A test convenience: with the gate open nothing is curated.
  */
 export async function readGate(client: Client, instance: StreamInstance, account: Address): Promise<{ collections: boolean; packages: boolean }> {
@@ -95,7 +97,7 @@ export async function readGate(client: Client, instance: StreamInstance, account
  * when its signer's approvals were stopped).
  *
  * Contract:
- * [`PackageRegistry.packageOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol).
+ * [`PackageRegistry.packageOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol).
  */
 export async function readPackageStatus(client: Client, instance: StreamInstance, packageRoot: Hex): Promise<"none" | "approved" | "revoked"> {
   await assertInstanceChain(client, instance);
@@ -115,7 +117,7 @@ export async function readPackageStatus(client: Client, instance: StreamInstance
  * null, and the caller decides the new account's fields.
  *
  * Contract: [`Accounts.artistIdOf`,
- * `artist`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/identity/Accounts.sol).
+ * `artist`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol).
  */
 export async function readStoredProfile(
   client: Client,
@@ -138,7 +140,7 @@ export async function readStoredProfile(
  * ones share storage words, which costs the least gas.
  *
  * Contract:
- * [`PackageRegistry.isMoveNonceUsed`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol).
+ * [`PackageRegistry.isMoveNonceUsed`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol).
  *
  * @throws FlowError `NO_MOVE_NONCE` when the first `limit` (default 1,024) are all used.
  */
@@ -179,7 +181,7 @@ const NONEXISTENT_TOKEN = "ERC721NonexistentToken";
  * (`readContentState` reads that decision beforehand).
  *
  * Contract: [`Stream6529.tokenOfContent`,
- * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol).
+ * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol).
  *
  * @throws FlowError `CONTENT_ALREADY_MINTED` when the content is minted as another item.
  * @throws the read's own error when `itemHashOf` fails in any other way than the token's
@@ -243,11 +245,11 @@ export interface ContentState {
  * artist before anything is signed.
  *
  * Contract: [`Stream6529.tokenOfContent`,
- * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol)
+ * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol)
  * (`mint`, `burn`); `releasedTo` and `isBarred` of
- * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol)
+ * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol)
  * for the curated token and of
- * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamRegistry.sol)
+ * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol)
  * for an artist's own contract (their `_checkContent`).
  *
  * @throws the read's own error when `itemHashOf` fails in any other way than the token's
@@ -321,7 +323,7 @@ export interface ItemPreview {
  * even when its arithmetic is right.
  *
  * Contract:
- * [`PackageRegistry.preview`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/curation/PackageRegistry.sol).
+ * [`PackageRegistry.preview`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol).
  *
  * @throws FlowError `INVALID_INPUT`, naming the broken rule or the registry's error.
  */
@@ -381,9 +383,9 @@ export interface ListingPlan {
  * share the listing fixes. Show `feeShare` to the artist: the consent they sign names it.
  *
  * Contract:
- * [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamDeployer.sol),
- * [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/independent/IndependentStreamEditions6529.sol),
- * [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/EconomicsResolver.sol).
+ * [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol),
+ * [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamEditions6529.sol),
+ * [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/EconomicsResolver.sol).
  */
 export async function readListingPlan(client: Client, instance: StreamInstance, token: Address): Promise<ListingPlan> {
   await assertInstanceChain(client, instance);
@@ -409,11 +411,67 @@ export async function readListingPlan(client: Client, instance: StreamInstance, 
   return { token, form: INDEPENDENT_FORM.ERC1155, deployer: instance.addresses.independentEditionsDeployer, partner, feeShare: economics.feeShare };
 }
 
+/** An artist's approval of one item for their own 1/1 contract, as the registry holds it. */
+export interface IndependentApproval {
+  /** A wallet of the artist's account approved the item, and the approval was not withdrawn. */
+  readonly approved: boolean;
+  /** The item was minted: an item mints once. */
+  readonly used: boolean;
+  /** The royalty rate a work of the item gets, out of 100,000; 0 while the item is not approved. */
+  readonly royaltyRate: number;
+  /** The wallet that approved the item; null while the item is not approved. */
+  readonly approver: Address | null;
+  /**
+   * True while a start can use the approval: the item is approved, not minted, and the
+   * approver is still a wallet of the artist's account. False for an approval the registry no
+   * longer uses, although `approved` is still true.
+   */
+  readonly inForce: boolean;
+}
+
+/**
+ * The approval of one item for an artist's own 1/1 contract: whether it is approved, at which
+ * royalty rate, by which wallet, and whether a start can still use it.
+ *
+ * The registry uses an approval only while the wallet that made it is a wallet of the
+ * artist's account. The approval stops counting when another wallet replaces the account's
+ * root, or when the approver is no longer consolidated with the root. `approved` stays true
+ * then, and `inForce` turns false. Any wallet of the account can approve the item again.
+ *
+ * A start checks more than this read does: that the item is not barred (`readContentState`),
+ * the item's own rules, the consents of the other parties, and that the artist's account can
+ * act.
+ *
+ * Contract: [`IndependentStreamRegistry.itemOf`,
+ * `listingOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol)
+ * and
+ * [`Accounts.isWallet`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol).
+ */
+export async function readIndependentApproval(
+  client: Client,
+  instance: StreamInstance,
+  args: { readonly token: Address; readonly itemHash: Hex }
+): Promise<IndependentApproval> {
+  await assertInstanceChain(client, instance);
+  const registry = { address: instance.addresses.independentRegistry, abi: independentStreamRegistryAbi } as const;
+  const [stored, listing] = await Promise.all([
+    readContract(client, { ...registry, functionName: "itemOf", args: [args.token, args.itemHash] }),
+    readContract(client, { ...registry, functionName: "listingOf", args: [args.token] }),
+  ]);
+  // `isWallet` answers false for a wallet that does not act for the account. A revert is a
+  // failed read, and is thrown.
+  const inForce =
+    stored.approved && !stored.used
+      ? await readContract(client, { address: instance.addresses.accounts, abi: accountsAbi, functionName: "isWallet", args: [listing.artistId, stored.approver] })
+      : false;
+  return { approved: stored.approved, used: stored.used, royaltyRate: stored.royaltyRate, approver: stored.approved ? stored.approver : null, inForce };
+}
+
 /**
  * Whether a file is registered in the content store.
  *
  * Contract:
- * [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/ContentStore.sol),
+ * [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol),
  * which reverts with `ContentFileUnknown` for an unknown file. Any other failure of the read is
  * thrown.
  */

@@ -27,6 +27,7 @@ import {
 } from "./helpers/exports.js";
 import { instance, vectors } from "./helpers/instance.js";
 import { MockRevert, mockChain } from "./helpers/mockChain.js";
+import { accountsAbi } from "../src/generated/abis/Accounts.js";
 import { englishAuctionAbi } from "../src/generated/abis/EnglishAuction.js";
 import { independentStreamRegistryAbi } from "../src/generated/abis/IndependentStreamRegistry.js";
 
@@ -92,10 +93,12 @@ describe("a site's own sender and signer", () => {
         [instance.addresses.independentRegistry]: {
           abi: independentStreamRegistryAbi,
           functions: {
-            itemOf: () => ({ approved: true, used: false, royaltyRate: 5000 }),
+            itemOf: () => ({ approved: true, used: false, royaltyRate: 5000, approver: vectors.independent.artist as Address }),
             listingOf: () => ({ artistId: BigInt(vectors.independent.artist as Address), status: 1, form: 0, feeShare: 10_000, deployer: zeroAddress, partner: zeroAddress }),
           },
         },
+        // The approver is still a wallet of the artist's account, so the approval is in force.
+        [instance.addresses.accounts]: { abi: accountsAbi, functions: { isWallet: () => true } },
       },
       // An older viem waits for a receipt by polling blocks and asks for the transaction first.
       pollingInterval: 20,

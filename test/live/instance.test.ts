@@ -14,6 +14,7 @@ import { sepoliaOpenGateAbi } from "../../src/generated/abis/SepoliaOpenGate.js"
 import { splitLedgerAbi } from "../../src/generated/abis/SplitLedger.js";
 import { statementLogAbi } from "../../src/generated/abis/StatementLog.js";
 import { stream6529Abi } from "../../src/generated/abis/Stream6529.js";
+import { streamEditions6529Abi } from "../../src/generated/abis/StreamEditions6529.js";
 import { uniformEditionAuctionAbi } from "../../src/generated/abis/UniformEditionAuction.js";
 import { workRulesAbi } from "../../src/generated/abis/WorkRules.js";
 import {
@@ -35,6 +36,8 @@ import {
   moveToStreamTypedData,
   packageAcceptanceTypedData,
   packageApprovalTypedData,
+  readEdition,
+  readIndependentApproval,
   readNetwork,
   readRoleGrants,
   readSale,
@@ -69,7 +72,7 @@ import { instance } from "../helpers/instance.js";
  *   npm run test:live
  */
 /** The work the checks read on each instance when none is named. The newest instance's is the examples' sample. */
-const SAMPLE_TOKEN: Record<string, bigint> = { "sepolia-r10": 2n, "sepolia-r12": SAMPLE_TOKEN_ID };
+const SAMPLE_TOKEN: Record<string, bigint> = { "sepolia-r13": SAMPLE_TOKEN_ID };
 const sampleTokenId = SAMPLE_TOKEN[instance.name];
 if (sampleTokenId === undefined) throw new Error(`test/live/instance.test.ts names no sample work for ${instance.name}`);
 const protocol = instance.protocol;
@@ -237,8 +240,8 @@ describe(`digests against the view functions of ${instance.name}`, () => {
  * The work the checks below read: the instance's sample work, or the token `STREAM_LIVE_TOKEN`
  * names. A token id names another work on each instance, so set it together with
  * `--project <instance name>`. The checks are derived from the work's own state, so they hold
- * for a work whose file cannot be fetched too (token 1 of r10: registered, never stored, no
- * locator). What the documents say about each sample work itself is checked first.
+ * for a work whose file cannot be fetched too. What the documents say about the sample work
+ * itself is checked first.
  */
 describe(`a real work on ${instance.name}`, () => {
   const tokenId = process.env["STREAM_LIVE_TOKEN"] ? BigInt(process.env["STREAM_LIVE_TOKEN"]) : sampleTokenId;
@@ -246,8 +249,8 @@ describe(`a real work on ${instance.name}`, () => {
   const allChecks = { itemMatchesToken: true, contentMatchesPrimaryFile: true, filesMatchItem: true, splitMatchesMint: true, filesVerified: true };
   const svgOnChain = { mimeType: "image/svg+xml", onChain: true, check: { status: "verified", source: "onchain" }, display: { kind: "svg" } };
 
-  // r12's sample is the work the README's first example and examples/sample.ts name.
-  it.runIf(instance.name === "sepolia-r12")("the sample work of r12 is what the README and examples/sample.ts say it is", async () => {
+  // r13's sample is the work the README's first example and examples/sample.ts name.
+  it.runIf(instance.name === "sepolia-r13")("the sample work of r13 is what the README and examples/sample.ts say it is", async () => {
     const page = await readWorkPage(client, instance, { tokenId: sampleTokenId }, { fetchFiles: "all" });
     expect(page.record.parsed).toMatchObject({ name: "Harbor Lights", artists: ["Mara Lindqvist"] });
     expect(page.work).toMatchObject({ kind: ITEM_KIND.ORIGINAL, curated: true, collection: { id: 1n, name: "Sepolia Test Works" } });
@@ -262,8 +265,8 @@ describe(`a real work on ${instance.name}`, () => {
     expect(page.sale.config.duration).toBe(86_400);
     expect(page.sale.bid).toBeGreaterThanOrEqual(parseEther("0.0525"));
     expect(page.saleHistory?.bids.length).toBeGreaterThanOrEqual(2);
-    expect(page.saleHistory?.bids.at(-1)).toMatchObject({ amount: parseEther("0.05"), blockNumber: 12_310_818n });
-    // The sale ends on 11 December 2026 (later if a late bid extends it), and anyone can then
+    expect(page.saleHistory?.bids.at(-1)).toMatchObject({ amount: parseEther("0.05"), blockNumber: 12_339_940n });
+    // The sale ends on 16 December 2026 (later if a late bid extends it), and anyone can then
     // settle it. Until that settlement the token records no first sale; after it, a sale to the top bidder.
     if (page.sale.state === "settled") {
       // The buyer is the top bidder. The buyer can move the token later, so the owner is not compared.
@@ -275,27 +278,6 @@ describe(`a real work on ${instance.name}`, () => {
       expect(page.work).toMatchObject({ firstSale: "none", owner: a.englishAuction });
       expect(page.saleHistory?.settlement).toBeNull();
     }
-  });
-
-  // r10's sample is an edition master whose two sales are over: the reads of a settled work.
-  it.runIf(instance.name === "sepolia-r10")("the sample work of r10 is the settled edition master it was when r10 was the newest instance", async () => {
-    const page = await readWorkPage(client, instance, { tokenId: sampleTokenId }, { fetchFiles: "all" });
-    expect(page.record.parsed?.name).toBe("Tidal Lines");
-    expect(page.work).toMatchObject({ kind: ITEM_KIND.EDITION_MASTER, firstSale: "sold" });
-    // It verifies in full: every check, and the art's bytes from the chain.
-    expect(page.checks).toEqual(allChecks);
-    expect(page.files).toHaveLength(1);
-    expect(page.files[0]).toMatchObject(svgOnChain);
-    expect(page.files[0]?.bytes?.length).toBe(10229);
-    // The 1/1 sold for 0.05 ETH; the edition sale is over: 1 minted, sealed maximum 1, cap 5.
-    expect(page.sale.state).toBe("settled");
-    expect(page.saleHistory?.settlement).toMatchObject({ buyer: page.sale.bidder, price: parseEther("0.05"), sellerProceeds: parseEther("0.0375") });
-    expect(page.editionSale).toMatchObject({ status: "settled", maxCount: 5, biddingOpen: false, clearing: { count: 1n } });
-    expect(page.edition).toMatchObject({ minted: 1, sealedMaximum: 1, cap: 5, supplySealed: true });
-    // The artist has taken at least the 1/1 proceeds out of the seller vault.
-    expect(page.split?.payees).toHaveLength(1);
-    expect(page.split?.payees[0]).toMatchObject({ kind: "artist", share: 100000, paidTo: page.work.artist?.payout });
-    expect(page.split?.payees[0]?.released ?? 0n).toBeGreaterThanOrEqual(parseEther("0.0375"));
   });
 
   it("its item is found and hashes to what the token stores", async () => {
@@ -459,5 +441,43 @@ describe(`a real work on ${instance.name}`, () => {
       // Nothing holds the bytes: not the content store, and no locator was ever recorded.
       await expect(fetchWorkFile(client, instance, ref)).rejects.toMatchObject({ code: "FILE_NOT_VERIFIED" });
     }
+  });
+});
+
+// What the flows of r13 left on the chain (deployments/11155111/flows/r13.json in the contracts
+// repository): an edition on the curated editions contract, and a work minted on an artist's
+// own 1/1 contract from an item the artist's wallet approved.
+describe.runIf(instance.name === "sepolia-r13")("what the code of sepolia-r13 added, read from sepolia-r13", () => {
+  const independentToken: Address = "0xA664EaCb6D367E07A39Dd3e4aE9DD23f5551038d";
+  const artistWallet: Address = "0x111Cb972e6734feA580D403555a2a0ed4Cd3Ae1B";
+
+  it("readEdition carries the edition's royalty-rate lock, as editionOf answers it", async () => {
+    const editionId = 2n;
+    const [edition, stored] = await Promise.all([
+      readEdition(client, instance, { editionId }),
+      client.readContract({ address: a.streamEditions, abi: streamEditions6529Abi, functionName: "editionOf", args: [editionId] }),
+    ]);
+    expect(edition).toMatchObject({ exists: true, minter: a.editionAuction, royaltyRate: stored.royaltyRate, royaltyRateLocked: stored.royaltyRateLocked });
+    // An edition nobody created has no lock.
+    expect(await readEdition(client, instance, { editionId: 10n ** 12n })).toMatchObject({ exists: false, royaltyRateLocked: false });
+  });
+
+  it("readIndependentApproval names the wallet that approved a minted item, and its approval is used up", async () => {
+    const work = await readWork(client, instance, { token: independentToken, tokenId: 1n });
+    // A minted item can be neither approved again nor revoked, so this answer does not change.
+    expect(await readIndependentApproval(client, instance, { token: independentToken, itemHash: work.itemHash })).toEqual({
+      approved: true,
+      used: true,
+      royaltyRate: 5_000,
+      approver: artistWallet,
+      inForce: false,
+    });
+    expect(await readIndependentApproval(client, instance, { token: independentToken, itemHash: h("no such item") })).toEqual({
+      approved: false,
+      used: false,
+      royaltyRate: 0,
+      approver: null,
+      inForce: false,
+    });
   });
 });

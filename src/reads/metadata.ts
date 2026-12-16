@@ -32,7 +32,7 @@ export interface WorkRecord {
  * Every string is the artist's own text: escape it for display.
  *
  * Contract: the keys
- * [`Renderer`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/Renderer.sol)
+ * [`Renderer`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/Renderer.sol)
  * reads from a record for `tokenURI`.
  */
 export function parseRecord(json: unknown): WorkRecord {
@@ -96,9 +96,9 @@ function parseDataUri(uri: string): Record<string, unknown> | null {
  * token does not exist or its renderer does not answer.
  *
  * Contract:
- * [`Stream6529.tokenURI`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol),
+ * [`Stream6529.tokenURI`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol),
  * answered by
- * [`Renderer.tokenURI`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/content/Renderer.sol).
+ * [`Renderer.tokenURI`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/Renderer.sol).
  */
 export async function readTokenMetadata(client: Client, instance: StreamInstance, ref: WorkRef): Promise<TokenMetadata | null> {
   await assertInstanceChain(client, instance);
@@ -119,7 +119,7 @@ export async function readTokenMetadata(client: Client, instance: StreamInstance
  * Works for the 1/1 contracts and the editions contracts.
  *
  * Contract:
- * [`Stream6529.contractURI`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol).
+ * [`Stream6529.contractURI`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol).
  */
 export async function readContractMetadata(client: Client, instance: StreamInstance, token?: Address): Promise<TokenMetadata | null> {
   await assertInstanceChain(client, instance);
@@ -168,6 +168,11 @@ export interface Edition {
   readonly royaltyReceiver: Address;
   /** Out of 100,000. */
   readonly royaltyRate: number;
+  /**
+   * True once the edition's royalty rate can never change again. The lock is the edition's
+   * own: a lock on its master work's rate (`Work.royalty.locked`) does not set it.
+   */
+  readonly royaltyRateLocked: boolean;
   /** The edition's metadata URI, or null. */
   readonly uri: string | null;
   /** Copies `holder` owns, when a holder was given. */
@@ -176,11 +181,14 @@ export interface Edition {
 
 /**
  * The edition of a master work on an editions contract: how many copies exist, whether more
- * can be minted, its royalty, its metadata URI, and a holder's balance. `editions` is the
- * ERC-1155 contract (`readEditionVenue(...).editions`; default: the instance's curated one).
+ * can be minted, its royalty and whether the rate is locked, its metadata URI, and a holder's
+ * balance.
+ *
+ * `editions` is the ERC-1155 contract (`readEditionVenue(...).editions`; default: the
+ * instance's curated one).
  *
  * Contract: the `EditionCreated` event and [`StreamEditions6529.editionOf`, `uri`,
- * `balanceOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamEditions6529.sol).
+ * `balanceOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamEditions6529.sol).
  */
 export async function readEdition(
   client: Client,
@@ -209,6 +217,7 @@ export async function readEdition(
     supplySealed: edition.supplySealed,
     royaltyReceiver: edition.royaltyReceiver,
     royaltyRate: edition.royaltyRate,
+    royaltyRateLocked: edition.royaltyRateLocked,
     uri,
     balance,
   };
@@ -244,7 +253,7 @@ export interface WorkListing {
  * with its own indexer can use this read to check it.
  *
  * Contract: the `WorkMinted` event of
- * [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol)
+ * [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol)
  * (indexed by token, collection and artist).
  */
 export async function readWorks(
@@ -322,7 +331,7 @@ export interface Statements {
  * thrown: it is never read as "no dispute outcome".
  *
  * Contract: [`StatementLog.chainOf`,
- * `latestDisputeOutcome`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/records/StatementLog.sol)
+ * `latestDisputeOutcome`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/StatementLog.sol)
  * and its `StatementAppended` event.
  */
 export async function readStatements(

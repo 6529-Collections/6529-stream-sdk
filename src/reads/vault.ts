@@ -23,7 +23,7 @@ import { readSplit, type Split, type SplitPayee, type WorkRef } from "./work.js"
  * vault.
  *
  * Contract:
- * [`Splits.royaltyPayees`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/Splits.sol).
+ * [`Splits.royaltyPayees`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/Splits.sol).
  */
 export function royaltyPayees(seller: Address, feeRecipient: Address, feeShare: number): Payee[] {
   const sellerPayee: Payee = { artistId: 0n, account: seller, share: DENOMINATOR - feeShare };
@@ -45,7 +45,7 @@ export function royaltyPayees(seller: Address, feeRecipient: Address, feeShare: 
  * vault, and `createVault` creates a vault from its payee list.
  *
  * Contract: the `WalletCreated` event and `walletFor`, `releasable`, `released` of
- * [`SplitLedger`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol).
+ * [`SplitLedger`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol).
  */
 export async function readVault(client: Client, instance: StreamInstance, wallet: Address, options: LogScanOptions = {}): Promise<Split | null> {
   await assertInstanceChain(client, instance);
@@ -89,12 +89,12 @@ export interface RoyaltyVault {
  * one. When neither list derives the address, `split` is null.
  *
  * Contract:
- * [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol)
+ * [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol)
  * (`royaltyReceiver`), and `readVault`. For a vault nobody has created:
- * [`EnglishAuction.auction`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/sales/EnglishAuction.sol),
- * [`SplitLedger.network`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
+ * [`EnglishAuction.auction`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol),
+ * [`SplitLedger.network`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol)
  * and
- * [`EconomicsResolver.networkFeeRecipient`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/EconomicsResolver.sol).
+ * [`EconomicsResolver.networkFeeRecipient`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/EconomicsResolver.sol).
  */
 export async function readRoyaltyVault(client: Client, instance: StreamInstance, ref: WorkRef, options: LogScanOptions = {}): Promise<RoyaltyVault> {
   await assertInstanceChain(client, instance);
@@ -158,10 +158,10 @@ export interface EarlierRoyaltyVault {
  * covered.
  *
  * Contract: the `FeeShareLowered` event of
- * [`StreamTerms`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/terms/StreamTerms.sol),
+ * [`StreamTerms`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/terms/StreamTerms.sol),
  * the `WorkMinted` event of
- * [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/core/StreamBase.sol),
- * [`SplitLedger.network`](https://github.com/6529-Collections/6529-stream/blob/75eb69772d29c743aee15b0f1cc39ea689613da1/src/economics/SplitLedger.sol)
+ * [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol),
+ * [`SplitLedger.network`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol)
  * and `readSplit`.
  *
  * @throws StreamSdkError `MISMATCH` when the mint and the lowerings do not derive the vaults'

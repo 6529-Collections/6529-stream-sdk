@@ -58,7 +58,7 @@ Until step 2 is done, the workflow's last step fails and nothing is published.
 
    Two more places name a version: the paragraph under the `npm ls` command in `README.md`, and
    the second paragraph of `docs/using-from-a-site.md`. They name the oldest version that can
-   run the examples, which is 0.3.0 because the examples read `sepoliaR12`. Change them only
+   run the examples, which is 0.4.0 because the examples read `sepoliaR13`. Change them only
    when the examples start to need a newer version.
 2. After the merge, open Actions on GitHub, choose "Publish to npm", choose Run workflow on `main`
    and type the version.
@@ -93,11 +93,14 @@ For a new deployment of the contracts, add one entry to
 node scripts/instances.mjs --contracts ../6529-stream
 ```
 
-The run writes the instance's file, with its constant (`sepoliaR12` for the entry `sepolia-r12`),
+The run writes the instance's file, with its constant (`sepoliaR13` for the entry `sepolia-r13`),
 and `src/generated/instances.ts`, which exports `instances` (every instance by name) and
 `latestInstance`. For the newest instance it also writes the ABIs. The library carries one set of
 ABIs, those of its newest instance. An older instance stays in the list only while every function
-the library calls kept its shape.
+the library calls kept its shape. When one changed, remove the older entries, with their
+generated files, vectors files, fixtures and rows in the tests. Say in `CHANGELOG.md` which
+version still reads them. Version 0.4.0 removed r12 and r10 this way, because r13 changed what
+`editionOf` and `itemOf` answer.
 
 `npm test` and `npm run test:live` run once for each instance in the list, so a new instance
 fails both until it has what the tests read:

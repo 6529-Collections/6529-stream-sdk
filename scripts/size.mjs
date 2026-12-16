@@ -20,9 +20,9 @@ const ENTRY = "./dist/index.js";
 const kB = (bytes) => `${(bytes / 1000).toFixed(1)} kB`;
 
 const CASES = [
-  ["readWorkPage and the instance (a work page)", `import { readWorkPage, sepoliaR12 } from "${ENTRY}"; console.log(readWorkPage, sepoliaR12);`],
-  ["readWork and the instance (a list page)", `import { readWork, sepoliaR12 } from "${ENTRY}"; console.log(readWork, sepoliaR12);`],
-  ["placeBid and the instance (a bid button)", `import { placeBid, sepoliaR12 } from "${ENTRY}"; console.log(placeBid, sepoliaR12);`],
+  ["readWorkPage and the instance (a work page)", `import { readWorkPage, sepoliaR13 } from "${ENTRY}"; console.log(readWorkPage, sepoliaR13);`],
+  ["readWork and the instance (a list page)", `import { readWork, sepoliaR13 } from "${ENTRY}"; console.log(readWork, sepoliaR13);`],
+  ["placeBid and the instance (a bid button)", `import { placeBid, sepoliaR13 } from "${ENTRY}"; console.log(placeBid, sepoliaR13);`],
   ["itemHash alone (hashing only)", `import { itemHash } from "${ENTRY}"; console.log(itemHash);`],
   ["one ABI (stream-sdk/abis/Stream6529)", `import { stream6529Abi } from "./dist/generated/abis/Stream6529.js"; console.log(stream6529Abi);`],
   ["everything (import *)", `import * as sdk from "${ENTRY}"; console.log(sdk);`],

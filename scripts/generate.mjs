@@ -7,9 +7,9 @@
  *
  *   node scripts/generate.mjs \
  *     --contracts ../6529-stream \
- *     --name sepolia-r12 \
- *     --record deployments/11155111/core-1796927916.json \
- *     --flows deployments/11155111/flows/r12.json
+ *     --name sepolia-r13 \
+ *     --record deployments/11155111/core-1797299760.json \
+ *     --flows deployments/11155111/flows/r13.json
  *
  *   --contracts    a 6529-stream checkout (its git history is read, not its working tree)
  *   --ref      the commit to read the record and the flows file from (default: HEAD)
