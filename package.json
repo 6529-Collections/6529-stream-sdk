@@ -65,6 +65,14 @@
   "peerDependencies": {
     "viem": "^2.21.0"
   },
+  "overrides": {
+    "@metamask/utils": {
+      "uuid": "11.1.1"
+    },
+    "viem": {
+      "ws": "8.23.2"
+    }
+  },
   "devDependencies": {
     "@eslint/js": "^10.0.0",
     "@openzeppelin/merkle-tree": "^1.0.8",
