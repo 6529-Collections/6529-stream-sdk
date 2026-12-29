@@ -45,6 +45,17 @@ describe("signed primary terms", () => {
     expect(() => buildCreatorItem(instance.protocol, { ...draft, product: "curated", primaryNetworkShare: 25_000, saleAdapterParams: "0x12" })).toThrow(/no sale adapter params/);
   });
 
+  it("builds Independent minimum and full network choices for edition masters", () => {
+    const minimum = buildCreatorItem(instance.protocol, { ...draft, product: "independent", primaryNetworkShare: 10_000, edition: { maxCount: 5 } });
+    expect(decodePrimaryTerms(minimum.item.sale.params, "independent")).toMatchObject({ kind: "signed", primaryNetworkShare: 10_000 });
+    expect(minimum.item.edition.params).toBe("0x");
+    const full = buildCreatorItem(instance.protocol, { ...draft, product: "independent", primaryNetworkShare: 100_000, edition: { maxCount: 5 } });
+    expect(decodePrimaryTerms(full.item.sale.params, "independent")).toMatchObject({ primaryNetworkShare: 100_000 });
+    expect(full.item.edition.params).toBe("0x");
+    expect(() => buildCreatorItem(instance.protocol, { ...draft, product: "independent", primaryNetworkShare: 9_999 })).toThrow(/10000/);
+    expect(() => buildCreatorItem(instance.protocol, { ...draft, creatorId: BigInt(creator) + 1n, product: "independent", primaryNetworkShare: 10_000 })).toThrow(/first party/);
+  });
+
   it("uses only the paid price and cumulative creator-vault entitlement floors", () => {
     const payees: Payee[] = [
       { artistId: 1n, account: "0x0000000000000000000000000000000000000000", share: 50_000 },

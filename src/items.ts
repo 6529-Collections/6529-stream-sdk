@@ -52,7 +52,9 @@ export interface WorkDraft {
 
 /** A work draft with creator wording and an explicit signed primary network share. */
 export interface CreatorWorkDraft extends Omit<WorkDraft, "artist" | "artistId"> {
+  /** The lead creator's canonical account ID address for Independent Stream; the signing wallet can differ. */
   readonly creator: Address;
+  /** The on-chain account ID. For Independent Stream, `creator` must be `artistIdAddress(creatorId)`. */
   readonly creatorId: bigint;
   readonly product: PrimaryProduct;
   readonly primaryNetworkShare: number;
