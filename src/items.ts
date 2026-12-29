@@ -20,18 +20,19 @@ import { FlowError } from "./errors.js";
 import type { StreamProtocol } from "./instance.js";
 import { mediaHash } from "./hashing/items.js";
 import { assertMediaCount } from "./media.js";
+import { decodePrimaryTerms, encodePrimaryTerms, type PrimaryProduct } from "./primaryTerms.js";
 import type { License, MediaFile, PackageItem, Party, Payee } from "./types.js";
 
-/** What a work by one artist needs before it can be approved and minted. */
+/** What a creator's work needs before it can be approved and minted. */
 export interface WorkDraft {
-  /** The lead artist's wallet: the first party, who accepts the package and signs the move. */
+  /** The lead creator's wallet: the first party, who accepts the package and signs the move. The field name is historical signed data. */
   readonly artist: Address;
   /**
-   * The artist's ID from `readArtistId`. It is not always the wallet's own number, so it is
+   * The creator's ID from `readArtistId`. It is not always the wallet's own number, so it is
    * asked for instead of derived.
    */
   readonly artistId: bigint;
-  /** The collection of the token contract; an artist's own contract has exactly one, ID 1. */
+  /** The collection of the token contract; a creator's own contract has exactly one, ID 1. */
   readonly collectionId: bigint;
   /** The primary media file: its content-store file ID and the SHA-256 of the decoded file. */
   readonly primary: { readonly fileId: Hex; readonly sha256: Hex };
@@ -43,10 +44,19 @@ export interface WorkDraft {
   readonly license: License;
   /** Present for an edition master. `maxCount` 0 means no cap on the number of copies. */
   readonly edition?: { readonly maxCount: number };
-  /** Credited collaborators after the lead artist. Each must accept the package too. */
+  /** Credited collaborators after the lead creator. Each must accept the package too. */
   readonly collaborators?: readonly Address[];
-  /** The payees of the artist portion. Default: everything to the artist's account. */
+  /** The payees of the creator portion. Default: everything to the creator's account. */
   readonly payees?: readonly Payee[];
+}
+
+/** A work draft with creator wording and an explicit signed primary network share. */
+export interface CreatorWorkDraft extends Omit<WorkDraft, "artist" | "artistId"> {
+  readonly creator: Address;
+  readonly creatorId: bigint;
+  readonly product: PrimaryProduct;
+  readonly primaryNetworkShare: number;
+  readonly saleAdapterParams?: Hex;
 }
 
 /** An item and the media list its `mediaHash` commits to. */
@@ -86,7 +96,7 @@ const MAX_EDITION_PARAMS_BYTES = 64;
  * The rules of an item that this library checks without the chain, each with its name.
  *
  * They are rules the registry of the item's contract applies when the sale starts: the package
- * registry for the curated contract, the Independent Stream registry for an artist's own.
+ * registry for the curated contract, the Independent Stream registry for a creator's own.
  *
  * An item that breaks one is approved and accepted all the same. The registry refuses it
  * (`InvalidItem` or `InvalidMintRequest`, with no reason) only when the sale starts, after
@@ -98,7 +108,7 @@ const MAX_EDITION_PARAMS_BYTES = 64;
  * edition terms, and an edition master's terms name a sale kind and hold at most 64 bytes of
  * params.
  *
- * `independent: true` checks an item for an artist's own contract by the rules of the
+ * `independent: true` checks an item for a creator's own contract by the rules of the
  * Independent Stream registry, which differ:
  *
  * - the sale is in ETH, named as `CURRENCY_ETH`: the default-currency value is refused;
@@ -110,7 +120,7 @@ const MAX_EDITION_PARAMS_BYTES = 64;
  * - the edition terms are not checked: that registry has no rule on them.
  *
  * Four more rules are applied to such an item too: party roles, a party listed once, the lead
- * artist's own address as a payee, and the seed. That registry does not ask for them.
+ * creator's own address as a payee, and the seed. That registry does not ask for them.
  *
  * Not checked, because it needs more than the item:
  *
@@ -119,7 +129,7 @@ const MAX_EDITION_PARAMS_BYTES = 64;
  *   instance's CC0 text;
  * - for the curated contract, which account each party's wallet belongs to: two wallets of one
  *   account are one party there, and a payee named by artist ID is the account of a party;
- * - for an artist's own contract, that each payee named by artist ID has a payout address
+ * - for a creator's own contract, that each payee named by artist ID has a payout address
  *   when the sale starts, and that the contract of an edition master has a listed editions
  *   contract.
  *
@@ -139,15 +149,15 @@ export function itemProblems(item: PackageItem, options: { readonly independent?
   const independent = options.independent === true;
 
   if (parties.length === 0 || parties.length > MAX_PARTIES) add("PARTIES", `An item names 1 to ${MAX_PARTIES} parties.`);
-  if (parties[0] && parties[0].role !== PARTY_ROLE.ARTIST) add("LEAD_ARTIST_ROLE", "The first party is the lead artist and has the artist role.");
-  if (parties.some((party) => party.role > PARTY_ROLE.COLLABORATOR)) add("PARTY_ROLE", "A party is an artist (0) or a collaborator (1).");
+  if (parties[0] && parties[0].role !== PARTY_ROLE.ARTIST) add("LEAD_ARTIST_ROLE", "The first party is the lead creator and has role 0.");
+  if (parties.some((party) => party.role > PARTY_ROLE.COLLABORATOR)) add("PARTY_ROLE", "A party is a creator (0) or a collaborator (1).");
   if (new Set(parties.map((party) => party.account.toLowerCase())).size !== parties.length) add("PARTY_TWICE", "Each party is listed once.");
   if (independent && options.artistId !== undefined && lead && BigInt(lead) !== options.artistId) {
-    add("LEAD_NOT_CONTRACT_ARTIST", `The first party of an item for an artist's own contract is the address of the contract's artist ID ${options.artistId} (artistIdAddress), and this item names ${lead}.`);
+    add("LEAD_NOT_CONTRACT_ARTIST", `The first party of an item for a creator's own contract is the address of the contract's creator ID ${options.artistId} (artistIdAddress), and this item names ${lead}.`);
   }
 
   if (payees.length === 0 || payees.length > (independent ? MAX_PAYEES : parties.length)) {
-    add("PAYEE_COUNT", independent ? `An item for an artist's own contract has 1 to ${MAX_PAYEES} payees.` : "An item has at least one payee and no more payees than parties.");
+    add("PAYEE_COUNT", independent ? `An item for a creator's own contract has 1 to ${MAX_PAYEES} payees.` : "An item has at least one payee and no more payees than parties.");
   }
   payees.forEach((payee, index) => {
     const byAddress = payee.artistId === 0n;
@@ -161,14 +171,14 @@ export function itemProblems(item: PackageItem, options: { readonly independent?
       if (!ordered) add("PAYEE_ORDER", `Payee ${index} is out of order: payees are listed by artist ID, then by address, each once (use canonicalPayees).`);
     }
     if (byAddress && lead && isAddressEqual(payee.account, lead)) {
-      add("PAYEE_IS_LEAD_ADDRESS", "The lead artist is paid through its account (by artist ID), not at its address.");
+      add("PAYEE_IS_LEAD_ADDRESS", "The lead creator is paid through its account (by artistId), not at its address.");
     }
     if (byAddress && !independent && !isAddressEqual(payee.account, zeroAddress) && !parties.some((party) => isAddressEqual(party.account, payee.account))) {
       add("PAYEE_NOT_A_PARTY", `Payee ${payee.account} is not a party of the work: nobody is paid without accepting the package.`);
     }
     // The Independent Stream registry knows a party's account by its address alone.
     if (!byAddress && independent && !parties.some((party) => BigInt(party.account) === payee.artistId)) {
-      add("PAYEE_NOT_A_PARTY", `Payee ${index}, artist ${payee.artistId}, is not a party of the work: a payee named by artist ID is the address of one of the parties, read as a number.`);
+      add("PAYEE_NOT_A_PARTY", `Payee ${index}, creator ${payee.artistId}, is not a party of the work: a payee named by artistId is the address of one of the parties, read as a number.`);
     }
   });
   if (payees.reduce((sum, payee) => sum + payee.share, 0) !== DENOMINATOR) add("SHARES_TOTAL", "The payees' shares add up to 100,000.");
@@ -178,12 +188,20 @@ export function itemProblems(item: PackageItem, options: { readonly independent?
     add(
       "SALE_TERMS",
       independent
-        ? "The sale names a sale kind, and ETH as the zero address (CURRENCY_ETH): an artist's own contract does not take the default-currency value."
+        ? "The sale names a sale kind, and ETH as the zero address (CURRENCY_ETH): a creator's own contract does not take the default-currency value."
         : "The sale names a sale kind, and ETH (or the default currency, which is ETH)."
     );
   }
+  try {
+    const primaryTerms = decodePrimaryTerms(item.sale.params, independent ? "independent" : "curated");
+    if (primaryTerms.kind === "signed" && item.sale.saleKind === SALE_KIND.ENGLISH_AUCTION && size(primaryTerms.adapterParams) !== 0) {
+      add("SALE_TERMS", "The current English auction takes no sale adapter params.");
+    }
+  } catch (error) {
+    add("SALE_TERMS", error instanceof Error ? error.message : "Invalid primary sale terms.");
+  }
   if (item.seedPolicy > SEED_POLICY.VRF || (item.seedPolicy === SEED_POLICY.ARTIST) !== (BigInt(item.seed) !== 0n)) {
-    add("SEED", "A seed is given exactly when the seed policy is the artist's own seed.");
+    add("SEED", "A seed is given exactly when the seed policy is the creator's own seed.");
   }
   if (!/^[A-Za-z0-9.+-]+$/.test(item.license.spdxId) || item.license.spdxId.length > MAX_LICENSE_ID_BYTES) {
     add("LICENSE_ID", `A license ID is 1 to ${MAX_LICENSE_ID_BYTES} characters from A-Z, a-z, 0-9, ".", "+" and "-".`);
@@ -227,29 +245,7 @@ export function canonicalPayees(payees: readonly Payee[]): Payee[] {
   return sorted;
 }
 
-/**
- * Builds the `PackageItem` of a work sold by English auction in ETH, unseeded, and the media
- * list it commits to. The item is what gets hashed, approved, signed and minted: show its
- * fields to the artist before any signature.
- *
- * Payees are put in the order the contracts accept, and the item is checked with
- * `itemProblems`: the first broken rule is thrown as a `FlowError` whose message names it. A
- * media list of more than `MAX_MEDIA_FILES` (32) files, the primary one included, is refused
- * the same way: no record can list it.
- *
- * Not checked here, because it needs the chain: for the curated contract, that a payee named by
- * artist ID is the account of one of the parties; for every contract, that the files are
- * registered. The registry refuses the item at the start of the sale otherwise.
- *
- * The item is checked by the rules of the curated contract. For an artist's own contract,
- * check it also with `itemProblems(item, { independent: true, artistId })`: there the first
- * party is the address of the contract's artist ID (`artistIdAddress`), which is not always
- * the artist's wallet.
- *
- * Contract: the `PackageItem` struct of
- * [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol).
- */
-export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem {
+function assembleItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem {
   const media: MediaFile[] = [
     { fileId: draft.primary.fileId, sha256Hash: draft.primary.sha256, role: FILE_ROLE.PRIMARY },
     ...(draft.otherMedia ?? []),
@@ -278,9 +274,58 @@ export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem
       ? { maxCount: draft.edition.maxCount, currency: CURRENCY_ETH, saleKind: SALE_KIND.UNIFORM_AUCTION, params: "0x" }
       : { maxCount: 0, currency: CURRENCY_ETH, saleKind: ZERO_HASH, params: "0x" },
   };
-  const problem = itemProblems(item)[0];
-  if (problem) throw new FlowError("INVALID_INPUT", `${problem.message} (${problem.rule})`);
   return { item, media };
+}
+
+/**
+ * Builds the `PackageItem` of a work sold by English auction in ETH, unseeded, and the media
+ * list it commits to. The item is what gets hashed, approved, signed and minted: show its
+ * fields to the creator before any signature.
+ *
+ * Payees are put in the order the contracts accept, and the item is checked with
+ * `itemProblems`: the first broken rule is thrown as a `FlowError` whose message names it. A
+ * media list of more than `MAX_MEDIA_FILES` (32) files, the primary one included, is refused
+ * the same way: no record can list it.
+ *
+ * Not checked here, because it needs the chain: for the curated contract, that a payee named by
+ * artist ID is the account of one of the parties; for every contract, that the files are
+ * registered. The registry refuses the item at the start of the sale otherwise.
+ *
+ * The item is checked by the rules of the curated contract. For a creator's own contract,
+ * check it also with `itemProblems(item, { independent: true, artistId })`: there the first
+ * party is the address of the contract's artist ID (`artistIdAddress`), which is not always
+ * the creator's wallet.
+ *
+ * Contract: the `PackageItem` struct of
+ * [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol).
+ */
+export function buildItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem {
+  const built = assembleItem(protocol, draft);
+  const problem = itemProblems(built.item)[0];
+  if (problem) throw new FlowError("INVALID_INPUT", `${problem.message} (${problem.rule})`);
+  return built;
+}
+
+/**
+ * Build a signed item whose primary network share applies to its master and edition copies.
+ *
+ * Contract: the `PackageItem` struct of `PackageTypes.sol`.
+ */
+export function buildCreatorItem(protocol: StreamProtocol, draft: CreatorWorkDraft): BuiltItem {
+  if (draft.saleAdapterParams !== undefined && size(draft.saleAdapterParams) !== 0) {
+    throw new FlowError("INVALID_INPUT", "The current English auction takes no sale adapter params.");
+  }
+  const built = assembleItem(protocol, { ...draft, artist: draft.creator, artistId: draft.creatorId });
+  const item = {
+    ...built.item,
+    sale: {
+      ...built.item.sale,
+      params: encodePrimaryTerms(draft.product, draft.primaryNetworkShare, draft.saleAdapterParams),
+    },
+  } satisfies PackageItem;
+  const problem = itemProblems(item, { independent: draft.product === "independent", artistId: draft.creatorId })[0];
+  if (problem) throw new FlowError("INVALID_INPUT", `${problem.message} (${problem.rule})`);
+  return { item, media: built.media };
 }
 
 /** A CC0 license for `buildItem`, given the file ID of the CC0 text the instance stores. */

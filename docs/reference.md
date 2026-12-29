@@ -231,16 +231,21 @@ From a draft to the item that is hashed, approved and signed.
 | --- | --- | --- |
 | [`itemProblems`](../src/items.ts) | The rules of an item that this library checks without the chain, each with its name. | `_checkItem`, `_checkTerms` and `_checkParties` of [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol), [`EditionRules.isValid`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/editions/EditionRules.sol), `_checkItem` and `_checkParties` of [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol), and the payee rules of [`Splits`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/Splits.sol). |
 | [`canonicalPayees`](../src/items.ts) | Payees in the one order the contracts accept: strictly ascending by artist ID, then by address. The order carries no meaning, and the same payee twice is refused. | [`Splits`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/Splits.sol) (`PayeesNotCanonical`), and `PackageRegistry`'s check of an item's payees. |
-| [`buildItem`](../src/items.ts) | Builds the `PackageItem` of a work sold by English auction in ETH, unseeded, and the media list it commits to. The item is what gets hashed, approved, signed and minted: show its fields to the artist before any signature. | the `PackageItem` struct of [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol). |
+| [`buildItem`](../src/items.ts) | Builds the `PackageItem` of a work sold by English auction in ETH, unseeded, and the media list it commits to. The item is what gets hashed, approved, signed and minted: show its fields to the creator before any signature. | the `PackageItem` struct of [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol). |
+| [`buildCreatorItem`](../src/items.ts) | Build a signed item whose primary network share applies to its master and edition copies. | the `PackageItem` struct of `PackageTypes.sol`. |
 | [`cc0License`](../src/items.ts) | A CC0 license for `buildItem`, given the file ID of the CC0 text the instance stores. | none: a local helper |
+| [`minimumPrimaryNetworkShare`](../src/primaryTerms.ts) | The minimum network share of a primary sale, out of 100,000. | the signed primary terms policy; on-chain enforcement depends on a matching deployment. |
+| [`encodePrimaryTerms`](../src/primaryTerms.ts) | Encode the creator's network share in the signed item's sale params, preserving the PackageItem ABI. | the signed primary terms policy; on-chain enforcement depends on a matching deployment. |
+| [`decodePrimaryTerms`](../src/primaryTerms.ts) | Read tagged primary terms; untagged bytes remain legacy adapter params. A tagged payload must be canonical. | the signed primary terms policy; on-chain enforcement depends on a matching deployment. |
+| [`previewPrimaryProceeds`](../src/primaryTerms.ts) | Split an actual paid primary price, in its smallest currency unit. No price is assumed. | primary sale settlement and `Splits` cumulative entitlements; matching deployment required. |
 
-- `itemProblems`: They are rules the registry of the item's contract applies when the sale starts: the package registry for the curated contract, the Independent Stream registry for an artist's own.
+- `itemProblems`: They are rules the registry of the item's contract applies when the sale starts: the package registry for the curated contract, the Independent Stream registry for a creator's own.
 
   An item that breaks one is approved and accepted all the same. The registry refuses it (`InvalidItem` or `InvalidMintRequest`, with no reason) only when the sale starts, after every party has signed. Run this before anyone signs; `previewCuratedItem` also asks the package registry.
 
   For the curated contract the rules are those of the package registry on parties, payees, sale terms, seed, license ID, content hash, kind and edition terms. An original has empty edition terms, and an edition master's terms name a sale kind and hold at most 64 bytes of params.
 
-  `independent: true` checks an item for an artist's own contract by the rules of the Independent Stream registry, which differ:
+  `independent: true` checks an item for a creator's own contract by the rules of the Independent Stream registry, which differ:
 
   - the sale is in ETH, named as `CURRENCY_ETH`: the default-currency value is refused;
   - an item has 1 to 64 payees (`MAX_PAYEES`), and a payee named by address need not be a party;
@@ -250,7 +255,7 @@ From a draft to the item that is hashed, approved and signed.
     of that ID (`artistIdAddress`);
   - the edition terms are not checked: that registry has no rule on them.
 
-  Four more rules are applied to such an item too: party roles, a party listed once, the lead artist's own address as a payee, and the seed. That registry does not ask for them.
+  Four more rules are applied to such an item too: party roles, a party listed once, the lead creator's own address as a payee, and the seed. That registry does not ask for them.
 
   Not checked, because it needs more than the item:
 
@@ -259,7 +264,7 @@ From a draft to the item that is hashed, approved and signed.
     instance's CC0 text;
   - for the curated contract, which account each party's wallet belongs to: two wallets of one
     account are one party there, and a payee named by artist ID is the account of a party;
-  - for an artist's own contract, that each payee named by artist ID has a payout address
+  - for a creator's own contract, that each payee named by artist ID has a payout address
     when the sale starts, and that the contract of an edition master has a listed editions
     contract.
 
@@ -267,7 +272,7 @@ From a draft to the item that is hashed, approved and signed.
 
   Not checked here, because it needs the chain: for the curated contract, that a payee named by artist ID is the account of one of the parties; for every contract, that the files are registered. The registry refuses the item at the start of the sale otherwise.
 
-  The item is checked by the rules of the curated contract. For an artist's own contract, check it also with `itemProblems(item, { independent: true, artistId })`: there the first party is the address of the contract's artist ID (`artistIdAddress`), which is not always the artist's wallet.
+  The item is checked by the rules of the curated contract. For a creator's own contract, check it also with `itemProblems(item, { independent: true, artistId })`: there the first party is the address of the contract's artist ID (`artistIdAddress`), which is not always the creator's wallet.
 
 ## Reads: works
 

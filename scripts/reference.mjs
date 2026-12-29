@@ -28,7 +28,7 @@ const SECTIONS = [
   ["Hashing", "Every hash the contracts compute, computed locally. The unit tests compare each with the Solidity vectors (`test/solidity-vectors.test.ts`).", ["src/hashing/items.ts", "src/hashing/packages.ts", "src/hashing/content.ts", "src/hashing/ids.ts", "src/hashing/workState.ts", "src/hashing/vault.ts"]],
   ["Signed messages", "Every EIP-712 message the contracts check, as typed data. The unit tests compare each with the Solidity vectors (`test/solidity-vectors.test.ts`).", ["src/signing/messages.ts", "src/signing/signatures.ts"]],
   ["Encodings", "The byte encodings the contracts take as opaque `bytes`.", ["src/encoding.ts"]],
-  ["Building an item", "From a draft to the item that is hashed, approved and signed.", ["src/items.ts"]],
+  ["Building an item", "From a draft to the item that is hashed, approved and signed.", ["src/items.ts", "src/primaryTerms.ts"]],
   ["Reads: works", "What the chain says about a work.", ["src/reads/workPage.ts", "src/reads/work.ts", "src/reads/metadata.ts"]],
   ["Reads: vaults", "Where sale proceeds and royalties wait, what the escrow holds, and whether a wallet is consolidated.", ["src/reads/vault.ts", "src/reads/money.ts"]],
   ["Reads: before creating", "What a creation flow checks before it signs or sends.", ["src/reads/creation.ts"]],

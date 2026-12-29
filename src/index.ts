@@ -23,6 +23,7 @@ export * from "./signing/messages.js";
 export * from "./signing/signatures.js";
 export * from "./encoding.js";
 export * from "./items.js";
+export * from "./primaryTerms.js";
 
 // Reads
 export {
