@@ -114,18 +114,18 @@ export function packageAcceptanceTypedData(packageRegistry: SigningDomain, packa
   } as const;
 }
 
-/** The lead artist's authorization to mint one approved item. */
+/** The lead creator's authorization to mint one approved item. */
 export interface MoveToStream {
   readonly packageRoot: Hex;
   readonly itemHash: Hex;
-  /** Any unused number; used once per artist. */
+  /** Any unused number; used once per creator. */
   readonly nonce: bigint;
   /** Unix seconds, on the chain's clock. */
   readonly deadline: bigint;
 }
 
 /**
- * The lead artist moves an approved item to Stream: the signature that lets anyone start the
+ * The lead creator moves an approved item to Stream: the signature that lets anyone start the
  * work's sale, once.
  *
  * Type: `MoveToStream(bytes32 packageRoot,bytes32 itemHash,uint256 nonce,uint64 deadline)`
@@ -237,7 +237,7 @@ export function artistRegistrationTypedData(accounts: SigningDomain, registratio
  * - A listing (`listIndependentContract`): `subject` is the Independent Stream registry,
  *   `instance.addresses.independentRegistry`, and `what` is `listingSubject`. The token
  *   contract is inside `what`.
- * - An item (`signIndependentConsent`): `subject` is the artist's token contract, and `what`
+ * - An item (`signIndependentConsent`): `subject` is the creator's token contract, and `what`
  *   is `independentConsent`.
  *
  * Contract: the digest is [`Accounts.consentDigest`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol).
@@ -421,7 +421,7 @@ export function royaltyRateChangeTypedData(workRules: SigningDomain, change: Wor
 }
 
 /**
- * The lead artist gives up powers over a work for good. `powers` is a mask of `WORK_POWERS`.
+ * The lead creator gives up powers over a work for good. `powers` is a mask of `WORK_POWERS`.
  *
  * Type: `RenouncePowers(address token,uint256 tokenId,uint16 powers,bytes32 stateHash,uint64 deadline)`
  *

@@ -2,12 +2,7 @@
 
 # Function reference
 
-Each exported function of the library is listed with what it does and the contract function,
-event or rule it rests on. "none: a local helper" marks a function that rests on none. A
-function with conditions, limits or errors has a note under its table. Each row and note is
-the doc comment above the function in `src/`. Links into `6529-stream` go to the contracts'
-source at commit `83b9ac91545f678439ea8d25f875c5c0e4d6936e`, and links to OpenZeppelin's
-`AccessManager` go to its `master` branch.
+Each exported function of the library is listed with what it does and the contract function, event or rule it rests on. "none: a local helper" marks a function that rests on none. A function with conditions, limits or errors has a note under its table. Each row and note is the doc comment above the function in `src/`. Links into `6529-stream` go to the contracts' source at commit `83b9ac91545f678439ea8d25f875c5c0e4d6936e`, and links to OpenZeppelin's `AccessManager` go to its `master` branch.
 
 ## Instance and chain guard
 
@@ -51,10 +46,10 @@ Every hash the contracts compute, computed locally. The unit tests compare each 
 | [`chunkData`](../src/hashing/content.ts) | Hex of bytes, for `ContentStore.writeChunk`. | none: a local helper |
 | [`saleId`](../src/hashing/ids.ts) | The ID of a token's sale, by the same rule on the English auction and on both edition auctions. | [`EnglishAuction.saleIdOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol), [`UniformEditionAuctionLens.saleIdOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/UniformEditionAuctionLens.sol). |
 | [`statementSubjectKey`](../src/hashing/ids.ts) | The key of a statement subject: a token (`token`, `id`), or a work ID when `token` is zero. | [`StatementLog.subjectKey`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/StatementLog.sol). |
-| [`listingSubject`](../src/hashing/ids.ts) | The subject of a listing consent: the `what` of the `Consent` message an artist signs to list a contract. Compute it here and show its inputs to the artist; do not sign a value an RPC supplied. | [`IndependentStreamRegistry.listingSubject`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol). |
+| [`listingSubject`](../src/hashing/ids.ts) | The subject of a listing consent: the `what` of the `Consent` message a creator signs to list a contract. Compute it here and show its inputs to the creator; do not sign a value an RPC supplied. | [`IndependentStreamRegistry.listingSubject`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol). |
 | [`independentConsent`](../src/hashing/ids.ts) | What a collaborator of an Independent Stream work consents to: the item and its royalty rate. It is the `what` of the `Consent` message, whose `subject` is the token contract. | [`Core.independentConsent`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/core/CoreTypes.sol). |
-| [`newArtistId`](../src/hashing/ids.ts) | The artist ID a wallet gets when its account is created: the address as a number. | [`PackageTypes.sol`, `Party`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol). |
-| [`artistIdAddress`](../src/hashing/ids.ts) | The address whose number an artist ID is. It is the account's first root, not always its current one. | none: a local helper |
+| [`newArtistId`](../src/hashing/ids.ts) | The creator ID a wallet gets when its account is created: the address as a number. | [`PackageTypes.sol`, `Party`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol). |
+| [`artistIdAddress`](../src/hashing/ids.ts) | The address whose number a creator ID is. It is the account's first root, not always its current one. | none: a local helper |
 | [`workStateHash`](../src/hashing/workState.ts) | A work's state hash. A signature over a change names the state it was made for, so it cannot be used after anything about the work changed. | [`WorkRules.workStateHash`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
 | [`vaultAddress`](../src/hashing/vault.ts) | The address of the vault (split wallet) of a payee list, computed here. A vault's address is fixed by its payees: the ledger creates it with CREATE2 from one init code, with the salt `keccak256(abi.encode(keccak256(abi.encode(payees)), salt))`. | [`SplitLedger.walletFor`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol) (`_walletSalt`, `walletInitCodeHash`), and [`Splits.validate`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/Splits.sol). |
 | [`vaultAddressOf`](../src/hashing/vault.ts) | `vaultAddress` for a ledger and init code hash given directly. The payee list is held to the same rules, with `ledger` as the ledger that is no payee. | none: a local helper |
@@ -98,11 +93,9 @@ Every hash the contracts compute, computed locally. The unit tests compare each 
   The list must be one the ledger creates a vault for:
 
   - 1 to 64 payees (`MAX_PAYEES`);
-  - each named by an artist ID or by an address, exactly one of the two, with an artist ID of
-    at most 160 bits;
+  - each named by a creator ID or by an address, exactly one of the two, with a creator ID of at most 160 bits;
   - each with a share above zero, and the shares add up to 100,000;
-  - in strictly ascending order of artist ID and then address, so no payee twice
-    (`canonicalPayees`);
+  - in strictly ascending order of creator ID and then address, so no payee twice (`canonicalPayees`);
   - the ledger itself is not a payee.
 
   The ledger refuses to create a vault for any other list, so it releases nothing from the address such a list would have. No address is computed for one.
@@ -116,7 +109,7 @@ Every EIP-712 message the contracts check, as typed data. The unit tests compare
 | [`signingDomains`](../src/signing/messages.ts) | The signing domain of each contract of an instance. | none: a local helper |
 | [`walletProof`](../src/signing/messages.ts) | The proof form of a wallet's signature: the wallet's 20 bytes followed by its signature (`abi.encodePacked(wallet, signature)`). | [`Accounts.requireSigned`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). |
 | [`packageAcceptanceTypedData`](../src/signing/messages.ts) | A party accepts a package root. The first acceptance of a wallet creates its account with these profile fields; every later one must repeat the stored fields. | checked by [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol); the digest is `PackageRegistry.acceptanceDigest`. |
-| [`moveToStreamTypedData`](../src/signing/messages.ts) | The lead artist moves an approved item to Stream: the signature that lets anyone start the work's sale, once. | checked by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol) when a sale starts; the digest is `PackageRegistry.moveDigest`. |
+| [`moveToStreamTypedData`](../src/signing/messages.ts) | The lead creator moves an approved item to Stream: the signature that lets anyone start the work's sale, once. | checked by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol) when a sale starts; the digest is `PackageRegistry.moveDigest`. |
 | [`packageApprovalTypedData`](../src/signing/messages.ts) | A curation signer approves a package root. Only an account holding the curation signer role can make a signature the registry accepts. | checked by [`Eip712CurationVerifier`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/Eip712CurationVerifier.sol) for `PackageRegistry.registerPackage`; the digest is `approvalDigest`. |
 | [`artistRegistrationTypedData`](../src/signing/messages.ts) | A wallet agrees to the account the Independent Stream module creates for it when it lists its first contract. | checked by [`Accounts.registerIndependent`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol), called from `IndependentStreamRegistry.register`; the digest is `Accounts.registrationDigest`. |
 | [`consentTypedData`](../src/signing/messages.ts) | An account consents to `what`, for the contract `subject` only. There is no deadline and no nonce in the message: where one is needed it is inside `what` (see `listingSubject`). | the digest is [`Accounts.consentDigest`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). A listing consent is checked by `Accounts.requireConsent`, which takes the calling contract, the registry, as `subject`. An item consent is checked by [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol), which names the token as `subject` and calls `Accounts.requireSigned`. |
@@ -124,7 +117,7 @@ Every EIP-712 message the contracts check, as typed data. The unit tests compare
 | [`replacementAcceptanceTypedData`](../src/signing/messages.ts) | The new root accepts a replacement of an account's root by the network. | checked by [`Accounts`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol); the digest is `Accounts.replacementDigest`. |
 | [`relicenseTypedData`](../src/signing/messages.ts) | Every party agrees to relicense a work. `licenseKey` is `licenseKey(spdxId)` of the new license and `textFileId` the file ID of its text. | checked by [`WorkRules.relicense`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol), one signature per party, and the network makes the call. |
 | [`royaltyRateChangeTypedData`](../src/signing/messages.ts) | Every party agrees to change a work's royalty rate (`rate` out of 100,000). | checked by [`WorkRules.setRoyaltyRate`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol), one signature per party, and the network makes the call. |
-| [`renouncePowersTypedData`](../src/signing/messages.ts) | The lead artist gives up powers over a work for good. `powers` is a mask of `WORK_POWERS`. | checked by [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
+| [`renouncePowersTypedData`](../src/signing/messages.ts) | The lead creator gives up powers over a work for good. `powers` is a mask of `WORK_POWERS`. | checked by [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
 | [`releaseAuthorizationTypedData`](../src/signing/messages.ts) | A payee authorizes a release of its share to a recipient, relayed by anyone. | checked by [`SplitLedger.releaseWithAuthorization`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol); the digest is `SplitLedger.releaseDigest`. |
 | [`statementAuthorizationTypedData`](../src/signing/messages.ts) | A signer authorizes one statement in a role, relayed by anyone. | checked by [`StatementLog.appendSigned`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/StatementLog.sol); the digest is `StatementLog.authorizationDigest`. |
 | [`ecdsaSignatureProblem`](../src/signing/signatures.ts) | Why the contracts would refuse `signature` as the signature of a plain wallet (an EOA), whoever signed it; null when its form is one they accept. | [`SignatureVerifier.isValidECDSA`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/libraries/SignatureVerifier.sol); nothing is read here. |
@@ -156,11 +149,8 @@ Every EIP-712 message the contracts check, as typed data. The unit tests compare
 
   The `subject` depends on what is consented to:
 
-  - A listing (`listIndependentContract`): `subject` is the Independent Stream registry,
-    `instance.addresses.independentRegistry`, and `what` is `listingSubject`. The token
-    contract is inside `what`.
-  - An item (`signIndependentConsent`): `subject` is the artist's token contract, and `what`
-    is `independentConsent`.
+  - A listing (`listIndependentContract`): `subject` is the Independent Stream registry, `instance.addresses.independentRegistry`, and `what` is `listingSubject`. The token contract is inside `what`.
+  - An item (`signIndependentConsent`): `subject` is the creator's token contract, and `what` is `independentConsent`.
 
   Signature form: the proof form, `walletProof(wallet, signature)`, for both.
 
@@ -230,7 +220,7 @@ From a draft to the item that is hashed, approved and signed.
 | Function | What it does | Contract |
 | --- | --- | --- |
 | [`itemProblems`](../src/items.ts) | The rules of an item that this library checks without the chain, each with its name. | `_checkItem`, `_checkTerms` and `_checkParties` of [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol), [`EditionRules.isValid`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/editions/EditionRules.sol), `_checkItem` and `_checkParties` of [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol), and the payee rules of [`Splits`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/Splits.sol). |
-| [`canonicalPayees`](../src/items.ts) | Payees in the one order the contracts accept: strictly ascending by artist ID, then by address. The order carries no meaning, and the same payee twice is refused. | [`Splits`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/Splits.sol) (`PayeesNotCanonical`), and `PackageRegistry`'s check of an item's payees. |
+| [`canonicalPayees`](../src/items.ts) | Payees in the one order the contracts accept: strictly ascending by creator ID, then by address. The order carries no meaning, and the same payee twice is refused. | [`Splits`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/Splits.sol) (`PayeesNotCanonical`), and `PackageRegistry`'s check of an item's payees. |
 | [`buildItem`](../src/items.ts) | Builds the `PackageItem` of a work sold by English auction in ETH, unseeded, and the media list it commits to. The item is what gets hashed, approved, signed and minted: show its fields to the creator before any signature. | the `PackageItem` struct of [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol). |
 | [`buildCreatorItem`](../src/items.ts) | Build a signed item whose primary network share applies to its master and edition copies. | the `PackageItem` struct of `PackageTypes.sol`. |
 | [`cc0License`](../src/items.ts) | A CC0 license for `buildItem`, given the file ID of the CC0 text the instance stores. | none: a local helper |
@@ -249,10 +239,8 @@ From a draft to the item that is hashed, approved and signed.
 
   - the sale is in ETH, named as `CURRENCY_ETH`: the default-currency value is refused;
   - an item has 1 to 64 payees (`MAX_PAYEES`), and a payee named by address need not be a party;
-  - a payee named by artist ID is one of the parties: a party's address, read as a number, is
-    that ID;
-  - with `artistId`, the artist ID the contract is listed for, the first party is the address
-    of that ID (`artistIdAddress`);
+  - a payee named by creator ID is one of the parties: a party's address, read as a number, is that ID;
+  - with `artistId`, the creator ID the contract is listed for, the first party is the address of that ID (`artistIdAddress`);
   - the edition terms are not checked: that registry has no rule on them.
 
   Four more rules are applied to such an item too: party roles, a party listed once, the lead creator's own address as a payee, and the seed. That registry does not ask for them.
@@ -260,19 +248,15 @@ From a draft to the item that is hashed, approved and signed.
   Not checked, because it needs more than the item:
 
   - the media list, which the item names only by hash (the start actions check it);
-  - that the files and the license text are registered, and that a CC0 license names the
-    instance's CC0 text;
-  - for the curated contract, which account each party's wallet belongs to: two wallets of one
-    account are one party there, and a payee named by artist ID is the account of a party;
-  - for a creator's own contract, that each payee named by artist ID has a payout address
-    when the sale starts, and that the contract of an edition master has a listed editions
-    contract.
+  - that the files and the license text are registered, and that a CC0 license names the instance's CC0 text;
+  - for the curated contract, which account each party's wallet belongs to: two wallets of one account are one party there, and a payee named by creator ID is the account of a party;
+  - for a creator's own contract, that each payee named by creator ID has a payout address when the sale starts, and that the contract of an edition master has a listed editions contract.
 
 - `buildItem`: Payees are put in the order the contracts accept, and the item is checked with `itemProblems`: the first broken rule is thrown as a `FlowError` whose message names it. A media list of more than `MAX_MEDIA_FILES` (32) files, the primary one included, is refused the same way: no record can list it.
 
-  Not checked here, because it needs the chain: for the curated contract, that a payee named by artist ID is the account of one of the parties; for every contract, that the files are registered. The registry refuses the item at the start of the sale otherwise.
+  Not checked here, because it needs the chain: for the curated contract, that a payee named by creator ID is the account of one of the parties; for every contract, that the files are registered. The registry refuses the item at the start of the sale otherwise.
 
-  The item is checked by the rules of the curated contract. For a creator's own contract, check it also with `itemProblems(item, { independent: true, artistId })`: there the first party is the address of the contract's artist ID (`artistIdAddress`), which is not always the creator's wallet.
+  The item is checked by the rules of the curated contract. For a creator's own contract, check it also with `itemProblems(item, { independent: true, artistId })`: there the first party is the address of the contract's creator ID (`artistIdAddress`), which is not always the creator's wallet.
 
 ## Reads: works
 
@@ -281,12 +265,12 @@ What the chain says about a work.
 | Function | What it does | Contract |
 | --- | --- | --- |
 | [`readWorkPage`](../src/reads/workPage.ts) | What a page about one work shows, in one call: the work's facts, item, files, descriptive record, marketplace metadata, vaults, sales and edition. | `sources` in the result names the contract and function behind each part. |
-| [`readWork`](../src/reads/work.ts) | A work's facts as the chain holds them now: its item hash, artist, collection, kind, seed, royalty, how its first sale ended, its record, license and files. | [`Stream6529.workOf`, `ownerOf`, `collectionOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol), [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol), [`Accounts.artist`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). An artist's own contract answers the same functions, and [`IndependentStreamRegistry.entry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol) says how it is listed. |
+| [`readWork`](../src/reads/work.ts) | A work's facts as the chain holds them now: its item hash, creator, collection, kind, seed, royalty, how its first sale ended, its record, license and files. | [`Stream6529.workOf`, `ownerOf`, `collectionOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol), [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol), [`Accounts.artist`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). A creator's own contract answers the same functions, and [`IndependentStreamRegistry.entry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol) says how it is listed. |
 | [`readWorkMint`](../src/reads/work.ts) | The facts a work's mint recorded: its content hash, package root, media hash, seller vault and the transaction that started its first sale. Returns null if no mint event is found in the range scanned. | the `WorkMinted` event of [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol). |
 | [`readWorkItem`](../src/reads/work.ts) | The full item a work was minted from: who made it, who is paid and in what shares, the license it was approved with, and its sale and edition terms. | the `RecordOpened` event of [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol); `EnglishAuction.start`, `startWithBid` and `SaleStarter.start` calldata. |
 | [`readWorkFiles`](../src/reads/work.ts) | The files of a work with their hashes, sizes, types and where copies can be fetched. The record must be open (`readWork(...).record.opened`), or the list is empty. | [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol), [`ContentStore.fileInfo`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol), [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/stream/WorkDelivery.sol). |
 | [`readRoyalty`](../src/reads/work.ts) | The ERC-2981 royalty for a sale of `salePrice`. | [`Stream6529.royaltyInfo`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol). |
-| [`canRelease`](../src/reads/work.ts) | Whether `viewer` can send the plain release (`releaseFromVault`) for this payee: the "take out" button. For an `"artist"` payee only the wallet that is the payout address can (the artist's other wallets cannot; they need `signReleaseAuthorization` and `releaseSigned`). | the caller rule of [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol); nothing is read here. |
+| [`canRelease`](../src/reads/work.ts) | Whether `viewer` can send the plain release (`releaseFromVault`) for this payee: the "take out" button. For an `"artist"` payee only the wallet that is the payout address can (the creator's other wallets cannot; they need `signReleaseAuthorization` and `releaseSigned`). | the caller rule of [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol); nothing is read here. |
 | [`readSplit`](../src/reads/work.ts) | The seller vault of a work's payees: its address, and what each payee has released and can release now, in ETH. `payees` is the item's payee list (`readWorkItem(...).item.payees`). | [`SplitLedger.walletFor`, `isWallet`, `releasable`, `released`, `markOf`, `resolver`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol), with salt zero, as the terms module derives a work's seller vault; [`Accounts.payoutAddress`, `artist`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol); for a mark that runs, [`StreamDirectory6529.unclaimedPeriod`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamDirectory6529.sol) on the ledger's resolver. |
 | [`readCollections`](../src/reads/work.ts) | The collections of a token contract, newest first, at most `limit` (default 100). Collection names are free text from the chain: clean them before display. | [`Stream6529.collectionCount`, `collectionOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol). |
 | [`readCc0TextFileId`](../src/reads/work.ts) | The file ID of the CC0 1.0 legal text this instance stores: the `textFileId` of a CC0 license (`cc0License`). | [`StreamWorkFacts6529.cc0TextFileId`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol). |
@@ -294,26 +278,24 @@ What the chain says about a work.
 | [`readTokenMetadata`](../src/reads/metadata.ts) | The metadata of a work as marketplaces and wallets see it: `tokenURI(tokenId)`, with its JSON parsed when it is a `data:` URI. Use it to compare what a page shows with what a marketplace shows. | [`Stream6529.tokenURI`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol), answered by [`Renderer.tokenURI`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/Renderer.sol). |
 | [`readContractMetadata`](../src/reads/metadata.ts) | A token contract's own metadata (`contractURI`, ERC-7572), parsed like `readTokenMetadata`. Works for the 1/1 contracts and the editions contracts. | [`Stream6529.contractURI`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol). |
 | [`readEdition`](../src/reads/metadata.ts) | The edition of a master work on an editions contract: how many copies exist, whether more can be minted, its royalty and whether the rate is locked, its metadata URI, and a holder's balance. | the `EditionCreated` event and [`StreamEditions6529.editionOf`, `uri`, `balanceOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamEditions6529.sol). |
-| [`readWorks`](../src/reads/metadata.ts) | The works of a token contract, oldest first, optionally only one collection's or one artist's. Read from the contract's `WorkMinted` events, so it includes works that were burned since; `readWork` tells what each is now. | the `WorkMinted` event of [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol) (indexed by token, collection and artist). |
+| [`readWorks`](../src/reads/metadata.ts) | The works of a token contract, oldest first, optionally only one collection's or one creator's. Read from the contract's `WorkMinted` events, so it includes works that were burned since; `readWork` tells what each is now. | the `WorkMinted` event of [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol) (indexed by token, collection and creator). |
 | [`readStatements`](../src/reads/metadata.ts) | The statements the log holds about a subject: a token (`token`, `id`), or, with the zero address as token, a package (`id` is the package root as a number). | [`StatementLog.chainOf`, `latestDisputeOutcome`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/StatementLog.sol) and its `StatementAppended` event. |
 
 - `readWorkPage`: The result holds:
 
   - the work's facts, record, license and royalty (`readWork`);
   - the item it was minted from, proven against the item hash the token stores (`readWorkItem`);
-  - its files, fetched and checked against their file IDs (`fetchFile`), with the result and
-    display advice per file, and the file list itself checked against the item's `mediaHash`;
+  - its files, fetched and checked against their file IDs (`fetchFile`), with the result and display advice per file, and the file list itself checked against the item's `mediaHash`;
   - its descriptive record, fetched, verified and parsed;
   - the metadata marketplaces see (`readTokenMetadata`), for comparison;
-  - the seller vault and its payees (`readSplit`), checked against the vault the mint
-    recorded, and the royalty vault (`readRoyaltyVault`);
+  - the seller vault and its payees (`readSplit`), checked against the vault the mint recorded, and the royalty vault (`readRoyaltyVault`);
   - the 1/1 sale and its history, the edition sale and the edition.
 
   A file that cannot be described, cannot be fetched or does not verify does not fail the call: it comes back with `check.status === "unavailable"` and no bytes, so the page can say so. A royalty vault that cannot be read comes back null, with the reason in `royaltyVaultError`. `checks` says what was verified, what failed and what was not checked; `sources` names the contract and function behind each part.
 
   The token is asked for its facts once, at one block (`blockNumber`), together with its record and its file list. The item, the mint, the files and the royalty vault are then read for exactly those facts, and each check compares the parts the page returns.
 
-  Not included: the works of the same artist or collection (`readWorks`), statements about the work (`readStatements`), and artist names (the chain holds profile IDs, not names).
+  Not included: the works of the same creator or collection (`readWorks`), statements about the work (`readStatements`), and creator names (the chain holds profile IDs, not names).
 
   A `token` other than the instance's `Stream6529` must be a contract the instance's Independent Stream registry has listed. `work.listing` and `sale.listing` then say how it is listed, and `sale.served` whether the auction still takes bids for it.
 
@@ -329,15 +311,15 @@ What the chain says about a work.
 
   Nothing is returned unverified: `itemHash(instance.protocol, item)` must equal `Stream6529.itemHashOf(tokenId)`, and a media list must hash to the item's `mediaHash`. Returns null if the item cannot be found in the range scanned.
 
-- `canRelease`: For an `"address"` payee any connected wallet can, and the money still goes only to `paidTo`. False with no viewer, and for an artist account that does not exist yet.
+- `canRelease`: For an `"address"` payee any connected wallet can, and the money still goes only to `paidTo`. False with no viewer, and for a creator account that does not exist yet.
 
-- `readSplit`: Each payee comes with where its money goes and who can send its release. A payee named by artist ID is paid at its account's payout address, and only that address can call `release` for it. While an account is frozen, or a change that moves its payout is pending, nobody is paid for it (`paused`, `heldFor`): the vault keeps its share.
+- `readSplit`: Each payee comes with where its money goes and who can send its release. A payee named by creator ID is paid at its account's payout address, and only that address can call `release` for it. While an account is frozen, or a change that moves its payout is pending, nobody is paid for it (`paused`, `heldFor`): the vault keeps its share.
 
   `created` says whether the ledger has created the vault. The ledger counts what an address holds as releasable before that, and releases nothing from it until the vault is created (`createVault`).
 
   A share is not held without limit. Anyone can mark what a payee can release now (`SplitLedger.mark`). If the payee has not released up to the marked level once the unclaimed period has passed (180 days at launch), anyone can send the rest of the marked amount to the network (`forfeit`). `mark` on each payee is the mark that runs on its ETH share, with the time it is due. A release before that time keeps the share.
 
-- `parseRecord`: Every string is the artist's own text: escape it for display.
+- `parseRecord`: Every string is the creator's own text: escape it for display.
 
 - `readTokenMetadata`: It is the renderer's output: an `image` or `animation_url` inside it can point anywhere, so treat it as untrusted and prefer `fetchWorkFile` for the art itself. Returns null when the token does not exist or its renderer does not answer.
 
@@ -399,37 +381,37 @@ What a creation flow checks before it signs or sends.
 | [`readGate`](../src/reads/creation.ts) | Whether the test gate of an instance is open for `account` right now: it can create a collection and its approval of a package is accepted. | [`SepoliaOpenGate.createCollection`, `attestationOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/script/sepolia/SepoliaOpenGate.sol), [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol). A test convenience: with the gate open nothing is curated. |
 | [`readPackageStatus`](../src/reads/creation.ts) | The state of a package root in the registry: not registered, approved, or revoked (also when its signer's approvals were stopped). | [`PackageRegistry.packageOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol). |
 | [`readStoredProfile`](../src/reads/creation.ts) | The profile fields an acceptance by `account` must carry. If the wallet has an account, these are the stored fields, which every later acceptance must repeat. Otherwise the answer is null, and the caller decides the new account's fields. | [`Accounts.artistIdOf`, `artist`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). |
-| [`readNextMoveNonce`](../src/reads/creation.ts) | An artist's first unused move nonce, counting up from 0. Any unused number is valid; small ones share storage words, which costs the least gas. | [`PackageRegistry.isMoveNonceUsed`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol). |
+| [`readNextMoveNonce`](../src/reads/creation.ts) | A creator's first unused move nonce, counting up from 0. Any unused number is valid; small ones share storage words, which costs the least gas. | [`PackageRegistry.isMoveNonceUsed`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol). |
 | [`readMintedToken`](../src/reads/creation.ts) | The token already minted from `item` on `token`, or null. | [`Stream6529.tokenOfContent`, `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol). |
-| [`readContentState`](../src/reads/creation.ts) | Whether an item's content can be minted on `token` for the lead artist `artistId`, with the reason when it cannot. | [`Stream6529.tokenOfContent`, `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol) (`mint`, `burn`); `releasedTo` and `isBarred` of [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol) for the curated token and of [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol) for an artist's own contract (their `_checkContent`). |
+| [`readContentState`](../src/reads/creation.ts) | Whether an item's content can be minted on `token` for the lead creator `artistId`, with the reason when it cannot. | [`Stream6529.tokenOfContent`, `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol) (`mint`, `burn`); `releasedTo` and `isBarred` of [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol) for the curated token and of [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol) for a creator's own contract (their `_checkContent`). |
 | [`previewCuratedItem`](../src/reads/creation.ts) | Checks a curated item before anyone signs for it. | [`PackageRegistry.preview`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol). |
-| [`readListingPlan`](../src/reads/creation.ts) | What listing `token` records: which template deployed it, its partner, and the network share the listing fixes. Show `feeShare` to the artist: the consent they sign names it. | [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol), [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamEditions6529.sol), [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/EconomicsResolver.sol). |
-| [`readIndependentApproval`](../src/reads/creation.ts) | The approval of one item for an artist's own 1/1 contract: whether it is approved, at which royalty rate, by which wallet, and whether a start can still use it. | [`IndependentStreamRegistry.itemOf`, `listingOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol) and [`Accounts.isWallet`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). |
+| [`readListingPlan`](../src/reads/creation.ts) | What listing `token` records: which template deployed it, its partner, and the network share the listing fixes. Show `feeShare` to the creator: the consent they sign names it. | [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol), [`IndependentStreamEditions6529.stream`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamEditions6529.sol), [`EconomicsResolver.economics`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/EconomicsResolver.sol). |
+| [`readIndependentApproval`](../src/reads/creation.ts) | The approval of one item for a creator's own 1/1 contract: whether it is approved, at which royalty rate, by which wallet, and whether a start can still use it. | [`IndependentStreamRegistry.itemOf`, `listingOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol) and [`Accounts.isWallet`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). |
 | [`isFileRegistered`](../src/reads/creation.ts) | Whether a file is registered in the content store. | [`ContentStore.fileInfo`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol), which reverts with `ContentFileUnknown` for an unknown file. Any other failure of the read is thrown. |
 
 - `readGate`: The network can close the gate at any time, so ask before a run that stores files.
 
   Both answers come from simulating the real calls, so they hold for the block read.
 
-- `readMintedToken`: A token contract mints a content hash once, so finding the primary file's hash minted is not enough to know it is this work: another artist, collection or record makes another item. The minted token's item hash must be this item's, or the content is taken.
+- `readMintedToken`: A token contract mints a content hash once, so finding the primary file's hash minted is not enough to know it is this work: another creator, collection or record makes another item. The minted token's item hash must be this item's, or the content is taken.
 
   A burned token still holds its content hash, and the contract accepts the content again once the network released it. A burned token therefore answers null here: whether the content can be minted again is the contract's decision when the sale starts (`readContentState` reads that decision beforehand).
 
-- `readContentState`: This is the contracts' own rule after a burn, read from their views. A burned work's content stays unmintable until the network releases it for that burned token. It then mints only for the artist the release names, and never from the burned item.
+- `readContentState`: This is the contracts' own rule after a burn, read from their views. A burned work's content stays unmintable until the network releases it for that burned token. It then mints only for the creator the release names, and never from the burned item.
 
-  `readMintedToken` answers the simpler question "is this item minted already"; it reports a burned token as not minted and leaves the rest to the start. Use this read to tell the artist before anything is signed.
+  `readMintedToken` answers the simpler question "is this item minted already"; it reports a burned token as not minted and leaves the rest to the start. Use this read to tell the creator before anything is signed.
 
 - `previewCuratedItem`: An item that breaks a rule is approved and accepted all the same. The registry refuses it only when the sale starts, with no reason given, and by then the first acceptance has created each new party's account and stored its profile.
 
-  First the rules that need no chain, each named (`itemProblems`). Then the registry's own dry run, which runs every item check the start runs, with the same errors. Those checks are the item rules, the party and payee rules, the license against the instance's CC0 text, and that the economics give usable terms. It answers before any party has accepted: a party without an account counts as the artist its first acceptance makes it.
+  First the rules that need no chain, each named (`itemProblems`). Then the registry's own dry run, which runs every item check the start runs, with the same errors. Those checks are the item rules, the party and payee rules, the license against the instance's CC0 text, and that the economics give usable terms. It answers before any party has accepted: a party without an account counts as the creator its first acceptance makes it.
 
   The start itself checks five things the dry run leaves out: that the root is approved, that every party has accepted, the item's proof (checked here), the media files, and whether the content was minted before (`readMintedToken` answers that).
 
   The proof is checked as the start checks it: it leads to the root, and it has at most `MAX_PROOF_DEPTH` (32) nodes. The registry refuses a longer proof with `ItemNotInPackage` even when its arithmetic is right.
 
-- `readIndependentApproval`: The registry uses an approval only while the wallet that made it is a wallet of the artist's account. The approval stops counting when another wallet replaces the account's root, or when the approver is no longer consolidated with the root. `approved` stays true then, and `inForce` turns false. Any wallet of the account can approve the item again.
+- `readIndependentApproval`: The registry uses an approval only while the wallet that made it is a wallet of the creator's account. The approval stops counting when another wallet replaces the account's root, or when the approver is no longer consolidated with the root. `approved` stays true then, and `inForce` turns false. Any wallet of the account can approve the item again.
 
-  A start checks more than this read does: that the item is not barred (`readContentState`), the item's own rules, the consents of the other parties, and that the artist's account can act.
+  A start checks more than this read does: that the item is not barred (`readContentState`), the item's own rules, the consents of the other parties, and that the creator's account can act.
 
 ## Display
 
@@ -439,7 +421,7 @@ Showing a verified file without giving it power over the page.
 | --- | --- | --- |
 | [`displayAdvice`](../src/display.ts) | How to show a file of a given MIME type without giving it power over your page. "Verified" means the bytes are the ones the work commits to, and such a file can still run code in a page. | the MIME type is the one declared in the file's manifest ([`ContentStore.registerManifest`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol)), limited by the store to lowercase letters, digits and `+-._/`. |
 
-- `displayAdvice`: The content store accepts any type, including `image/svg+xml`, `text/html` and `text/javascript`, and those can run code. A page that inlines a verified SVG, sets it as `innerHTML`, or serves a verified HTML file from its own origin gives the artist's file the page's cookies and wallet connection.
+- `displayAdvice`: The content store accepts any type, including `image/svg+xml`, `text/html` and `text/javascript`, and those can run code. A page that inlines a verified SVG, sets it as `innerHTML`, or serves a verified HTML file from its own origin gives the creator's file the page's cookies and wallet connection.
 
 ## Reads: sales
 
@@ -447,10 +429,10 @@ The 1/1 auction and the edition auction.
 
 | Function | What it does | Contract |
 | --- | --- | --- |
-| [`readSale`](../src/reads/sale.ts) | The state of a work's first sale: the top bid, the end time, what a new bid must pay and what can be done next. | [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`, `refusableAt`, `config`, `paused`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol). For an artist's own contract also [`IndependentStreamRegistry.entry`, `isActive`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol) and [`StreamDirectory6529.moduleOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamDirectory6529.sol). |
+| [`readSale`](../src/reads/sale.ts) | The state of a work's first sale: the top bid, the end time, what a new bid must pay and what can be done next. | [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`, `refusableAt`, `config`, `paused`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol). For a creator's own contract also [`IndependentStreamRegistry.entry`, `isActive`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol) and [`StreamDirectory6529.moduleOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamDirectory6529.sol). |
 | [`readSaleTerms`](../src/reads/sale.ts) | The terms a new sale would run under now: the opening bid and the least raise for ETH, the sale's length and its anti-snipe window, and when an edition sale closes. | [`EnglishAuction.allowlist`, `config`, `RESTART_DELAY`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol) (its `_minimumBid`); [`AssetAllowlist.openingBid`, `incrementFloor`, `isActive`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/AssetAllowlist.sol); `CLOSE_OFFSET` of the two edition auctions. |
 | [`readSaleHistory`](../src/reads/sale.ts) | The bids and the settlement of a work's sale, from the auction's events. A restart keeps the sale ID, so only events after the latest start count. | the `SaleStarted`, `BidPlaced` and `SaleSettled` events of [`EnglishAuction`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol). |
-| [`readEditionVenue`](../src/reads/editionSale.ts) | The editions contract and the edition auction of a 1/1 contract: the instance's own pair for `Stream6529`, or the artist's listed editions contract and the Independent edition auction. Returns null for an artist's contract with no editions contract listed. | [`IndependentStreamRegistry.listingOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol). |
+| [`readEditionVenue`](../src/reads/editionSale.ts) | The editions contract and the edition auction of a 1/1 contract: the instance's own pair for `Stream6529`, or the creator's listed editions contract and the Independent edition auction. Returns null for a creator's contract with no editions contract listed. | [`IndependentStreamRegistry.listingOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol). |
 | [`readEditionSale`](../src/reads/editionSale.ts) | The edition sale of a master work: status, ladder, bids per step, end times and the result so far. Returns null when the 1/1 contract has no editions contract. A sale nobody opened yet comes back with status `"notOpened"`. | [`UniformEditionAuction.auction`, `endTimes`, `clearing`, `ladder`, `stepTotals`, `abandonable`, `paused`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/UniformEditionAuctionLens.sol) (the auction forwards its read functions to its lens; call them on the auction's address). |
 | [`readEditionBid`](../src/reads/editionSale.ts) | One edition bid and its outcome. Returns null once the bid was claimed (the contract deletes it) or if it never existed. | [`UniformEditionAuction.bidOf`, `bidOutcome`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/UniformEditionAuctionLens.sol). |
 | [`readEditionBids`](../src/reads/editionSale.ts) | Every bid of an edition sale, from its events, optionally only one bidder's. Use it to find a wallet's bid IDs for `claimEditionBid`. | the `BidPlaced`, `BidRaised` and `BidClaimed` events of [`UniformEditionAuction`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/UniformEditionAuction.sol). |
@@ -465,11 +447,11 @@ The 1/1 auction and the edition auction.
 
 ## Reads: accounts
 
-Artist accounts and credits.
+Creator accounts and credits.
 
 | Function | What it does | Contract |
 | --- | --- | --- |
-| [`readArtistId`](../src/reads/accounts.ts) | The artist ID recorded for an address: the account it is (or was) the root of, or, with none, the ID a new account for it gets (the address as a number). | [`Accounts.artistIdOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). |
+| [`readArtistId`](../src/reads/accounts.ts) | The creator ID recorded for an address: the account it is (or was) the root of, or, with none, the ID a new account for it gets (the address as a number). | [`Accounts.artistIdOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). |
 | [`readAccountOf`](../src/reads/accounts.ts) | The account a wallet acts for, or null. This is the one place the library answers "whose wallet is this", so that a change in the contracts is a change here only. | [`Accounts.artistIdOf`, `isWallet`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). |
 | [`readAccount`](../src/reads/accounts.ts) | An account's identity, authority and payout address, or null when no account has this ID. | [`Accounts.artist`, `activeAuthorityOf`, `payoutAddress`, `changeNonce`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). |
 | [`readIsWallet`](../src/reads/accounts.ts) | Whether `wallet` acts for the account `artistId` (its root, or a wallet consolidated with it). | [`Accounts.isWallet`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol). |
@@ -477,7 +459,7 @@ Artist accounts and credits.
 
 - `readArtistId`: This is a lookup by root. A wallet that acts for an account only through consolidation is not a root: it reads as "no account" here, although the contracts accept its signatures for that account. There is no on-chain lookup from such a wallet to its account. When a wallet may be consolidated, take the account's ID from where it is recorded and check it with `readIsWallet`. The ID is recorded in a work's `artistId`, in `PackageRegistry.acceptedAs` and in a token's `artistId()`. An account whose root was replaced keeps its ID, so the old root still reads that ID here: `readIsWallet` says who acts for it now.
 
-- `readAccountOf`: Today the contracts can only say it for a root (`artistIdOf`). For a wallet that acts for an account through consolidation there is no lookup. The caller names the accounts it could be in `candidates`, for example the artist of the work or contract in question, and each is checked with `isWallet`. Without a candidate that matches, the answer for such a wallet is null, which does not prove it acts for nobody.
+- `readAccountOf`: Today the contracts can only say it for a root (`artistIdOf`). For a wallet that acts for an account through consolidation there is no lookup. The caller names candidate accounts in `candidates`, for example the creator of the work or contract in question, and each is checked with `isWallet`. Without a candidate that matches, the answer for such a wallet is null, which does not prove it acts for nobody.
 
 ## Reads: the network
 
@@ -524,11 +506,9 @@ Time, deadlines and event scans.
 
 - `createLogCache`: A page that reads many works, or the same work again, then asks the RPC for the new blocks and not for the whole history.
 
-  - The last `recheckBlocks` blocks (default 12) are scanned again each time, so a log from
-    a block that was replaced is dropped. Raise it for a chain with deeper reorganizations.
+  - The last `recheckBlocks` blocks (default 12) are scanned again each time, so a log from a block that was replaced is dropped. Raise it for a chain with deeper reorganizations.
   - A query with a fixed `toBlock` is not cached.
-  - Nothing is evicted and nothing is stored outside memory: one cache per page session, or
-    call `clear()`.
+  - Nothing is evicted and nothing is stored outside memory: one cache per page session, or call `clear()`.
 
 ## Files
 
@@ -539,7 +519,7 @@ Fetching files and verifying them.
 | [`readManifest`](../src/files/fetch.ts) | A file's manifest, read from the content store and proven against the file ID: the chunk hashes, length, encoding, MIME type and SHA-256 must hash to `fileId`. | [`ContentStore.fileInfo`, `chunkHash`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol). |
 | [`fetchFile`](../src/files/fetch.ts) | Fetches a file and returns it only after its bytes were verified against its file ID. | [`ContentStore.readChunk`, `isComplete`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol); locators from [`WorkDelivery.locators`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/stream/WorkDelivery.sol). |
 | [`fetchWorkFile`](../src/files/fetch.ts) | Fetches one file of a work, verified: the primary file by default, or the file with `fileId`, which must be one of the work's files. | as `readWorkFiles` and `fetchFile`. |
-| [`fetchRecord`](../src/files/fetch.ts) | A work's descriptive record (JSON: name, description, artists and more), fetched and verified like any file, then parsed. The fields are whatever the artist wrote: treat them as untrusted text. | `factsOf(token, tokenId).recordFileId` in [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol). |
+| [`fetchRecord`](../src/files/fetch.ts) | A work's descriptive record (JSON: name, description, artists and more), fetched and verified like any file, then parsed. The fields are whatever the creator wrote: treat them as untrusted text. | `factsOf(token, tokenId).recordFileId` in [`StreamWorkFacts6529`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol). |
 | [`chainManifestId`](../src/files/verify.ts) | The file ID a manifest must have. For `digestKind` 0 this is `manifestId`; a file registered with another digest kind appends the kind. | [`ContentStore.registerManifest`, `registerManifestList`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol). |
 | [`decodeStored`](../src/files/verify.ts) | Turns stored bytes into the media: as they are, base64-decoded, unpacked from gzip, or both. | none: a local helper |
 | [`assertDecoded`](../src/files/verify.ts) | Checks decoded media against the SHA-256 its manifest declares. Throws on a mismatch. Only `digestKind` 0 (SHA-256) can be checked by this release. | none: a local helper |
@@ -551,10 +531,8 @@ Fetching files and verifying them.
 - `fetchFile`:
 
   1. The manifest is read from the content store and proven against `fileId` (`readManifest`).
-  2. From the chain: every chunk must match its keccak256 in the manifest, and the decoded
-     media its SHA-256.
-  3. From Arweave or IPFS: the bytes a gateway answers must have the manifest's SHA-256 (or
-     be the stored form, checked as in 2). A gateway that answers anything else is skipped.
+  2. From the chain: every chunk must match its keccak256 in the manifest, and the decoded media its SHA-256.
+  3. From Arweave or IPFS: the bytes a gateway answers must have the manifest's SHA-256 (or be the stored form, checked as in 2). A gateway that answers anything else is skipped.
 
   Sources are tried in order until one passes. If none does, a `FileVerificationError` lists what was tried. Bytes that do not match the file ID are never returned. The default gateways are public services: they see the IP address of whoever fetches.
 
@@ -593,7 +571,7 @@ The curated flow, through the test gate on a test instance.
 | [`createCollectionThroughGate`](../src/actions/curated.ts) | Creates a collection of the curated Stream contract through the test gate. Anyone can; a collection has no owner, and any later item can name it. | [`SepoliaOpenGate.createCollection`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/script/sepolia/SepoliaOpenGate.sol), which forwards to `Stream6529.createCollection`. On an instance without a gate only the platform role can create collections. |
 | [`registerPackageThroughGate`](../src/actions/curated.ts) | Registers a package root with the test gate's approval, so no curation signer is needed. Anyone can send it. A root registers once: when it is approved already, nothing is sent. | [`SepoliaOpenGate.attestationOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/script/sepolia/SepoliaOpenGate.sol) supplies the evidence hash and the attestation, passed unchanged to [`PackageRegistry.registerPackage`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol). On an instance without a gate, the attestation is `abi.encode(signer, signature)` of a curation signer's `PackageApproval` (`packageApprovalTypedData`). |
 | [`acceptPackage`](../src/actions/curated.ts) | The wallet accepts a package root as one of its parties: it signs a `PackageAcceptance` and sends it. A wallet's first acceptance creates its account. Every party of every item must accept before an item can be minted. | [`PackageRegistry.acceptPackage`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol); message `PackageAcceptance` (`packageAcceptanceTypedData`). |
-| [`signMove`](../src/actions/curated.ts) | The lead artist signs the move of one approved item to Stream. Whoever holds the result can start the item's sale, once, until the deadline; the artist can cancel it before with `PackageRegistry.revokeMove`. | message `MoveToStream` (`moveToStreamTypedData`), checked by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol). |
+| [`signMove`](../src/actions/curated.ts) | The lead creator signs the move of one approved item to Stream. Whoever holds the result can start the item's sale, once, until the deadline; the creator can cancel it before with `PackageRegistry.revokeMove`. | message `MoveToStream` (`moveToStreamTypedData`), checked by [`PackageRegistry.authorize`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol). |
 | [`startedTokenId`](../src/actions/curated.ts) | The token a start minted, read from the receipt's `SaleStarted` log. | none: a local helper |
 | [`startCuratedSale`](../src/actions/curated.ts) | Starts the sale of an approved, accepted curated item: the work is minted into the English auction and its sale begins. The sale's length is the auction's setting: 24 hours on the `sepolia-r13` instance. | [`SaleStarter.start`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/SaleStarter.sol), [`EnglishAuction.startWithBid`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol); the request is `encodeStreamMintRequest`. For a work started already: [`Stream6529.workOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol), [`SplitLedger.isWallet`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol) and [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol). |
 | [`openRecord`](../src/actions/curated.ts) | Publishes a work's record. `open` makes its files, license and descriptive record readable on chain. When every file is stored in full, `markOnChainComplete` marks the record complete on chain so the renderer can serve the art. | [`StreamWorkFacts6529.open`, `markOnChainComplete`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol). |
@@ -609,11 +587,11 @@ The curated flow, through the test gate on a test instance.
 
   The deadline is `lifetimeSeconds` (default one hour) after the chain's latest block.
 
-- `signMove`: The item hash is computed here from the item given, and the item must be in the package (`proof`). The lead artist must have accepted the package, and the wallet must act for the account it accepted as: its root, or a wallet consolidated with it.
+- `signMove`: The item hash is computed here from the item given, and the item must be in the package (`proof`). The lead creator must have accepted the package, and the wallet must act for the account it accepted as: its root, or a wallet consolidated with it.
 
   To sign several moves before any is used, pass a different `nonce` for each: the default is the first nonce unused on chain, which stays the same until a move is consumed.
 
-- `startCuratedSale`: Anyone can send it; the artist's signed move is what authorizes it.
+- `startCuratedSale`: Anyone can send it; the creator's signed move is what authorizes it.
 
   Without `firstBid` it goes through `SaleStarter.start`, which also deploys the payout vaults and opens the work's record in the same transaction. With `firstBid` (wei, at least the opening bid) it is `EnglishAuction.startWithBid`, and the record is opened afterwards with `openRecord`.
 
@@ -631,19 +609,19 @@ The curated flow, through the test gate on a test instance.
 
 ## Actions: Independent Stream
 
-An artist's own contract.
+A creator's own contract.
 
 | Function | What it does | Contract |
 | --- | --- | --- |
-| [`deployIndependentContract`](../src/actions/independent.ts) | Deploys an artist's own 1/1 contract (Independent Stream) from the approved template. The contract is the artist's for good: every work minted there names this artist. It mints nothing until it is listed (`listIndependentContract`). | [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol) with `encodeIndependent721Config`. |
-| [`deployIndependentEditions`](../src/actions/independent.ts) | Deploys the editions contract that partners an artist's 1/1 contract `master`. It is needed only to sell editions of the artist's works, and must be listed too. | [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol) with `encodeIndependentEditionsConfig`. |
-| [`listIndependentContract`](../src/actions/independent.ts) | Lists an artist's contract in the Independent Stream module, so sales can mint into it. The wallet signs a consent to the listing, then sends `register`. | [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol); messages `ArtistRegistration` and `Consent` in the accounts domain. |
-| [`approveIndependentItem`](../src/actions/independent.ts) | The artist approves one item for one mint into their own 1/1 contract, with the royalty rate its work gets (out of 100,000). Any wallet of the contract's artist can send it. | [`IndependentStreamRegistry.approveItem`, `itemOf`, `listingOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol). |
+| [`deployIndependentContract`](../src/actions/independent.ts) | Deploys a creator's own 1/1 contract (Independent Stream) from the approved template. The contract is the creator's for good: every work minted there names this creator. It mints nothing until it is listed (`listIndependentContract`). | [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol) with `encodeIndependent721Config`. |
+| [`deployIndependentEditions`](../src/actions/independent.ts) | Deploys the editions contract that partners a creator's 1/1 contract `master`. It is needed only to sell editions of the creator's works, and must be listed too. | [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol) with `encodeIndependentEditionsConfig`. |
+| [`listIndependentContract`](../src/actions/independent.ts) | Lists a creator's contract in the Independent Stream module, so sales can mint into it. The wallet signs a consent to the listing, then sends `register`. | [`IndependentStreamRegistry.register`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol); messages `ArtistRegistration` and `Consent` in the accounts domain. |
+| [`approveIndependentItem`](../src/actions/independent.ts) | The creator approves one item for one mint into their own 1/1 contract, with the royalty rate its work gets (out of 100,000). Any wallet of the contract's creator can send it. | [`IndependentStreamRegistry.approveItem`, `itemOf`, `listingOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol). |
 | [`signIndependentConsent`](../src/actions/independent.ts) | A collaborator consents to an Independent Stream item at its royalty rate. The result is one entry of `consents` for `startIndependentSale`. The consent holds until it is used. | message `Consent` with subject `token` and what `independentConsent(itemHash, royaltyRate)`, checked by [`Accounts.requireConsent`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol) when the item is minted. |
-| [`startIndependentSale`](../src/actions/independent.ts) | Starts the sale of an item the artist approved for their own contract: the work is minted into the English auction. Anyone can send it. With `firstBid` (wei) the sender places the first bid in the same transaction. | [`EnglishAuction.start`, `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol) with `encodeIndependentMint`. |
+| [`startIndependentSale`](../src/actions/independent.ts) | Starts the sale of an item the creator approved for their own contract: the work is minted into the English auction. Anyone can send it. With `firstBid` (wei) the sender places the first bid in the same transaction. | [`EnglishAuction.start`, `startWithBid`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol) with `encodeIndependentMint`. |
 | [`openIndependentEditionSale`](../src/actions/independent.ts) | Opens the edition sale of an Independent Stream edition master, beside its 1/1 sale. Anyone can send it, from the start of the 1/1 until 15 minutes after the 1/1 ends. Nothing is sent when it is open already. | [`IndependentEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentEditionAuction.sol) with `encodeIndependentEditionOpen(item)`. |
 
-- `deployIndependentContract`: The contract is bound to one artist ID for good. By default that is the ID of the account the connected wallet is the root of, or the ID its new account gets. A wallet that acts for an account only through consolidation must pass that account's `artistId`. The chain has no lookup from such a wallet to its account, and the default would bind the contract to a new one-wallet account. A given `artistId` is checked: the wallet must act for it.
+- `deployIndependentContract`: The contract is bound to one creator ID for good. By default that is the ID of the account the connected wallet is the root of, or the ID its new account gets. A wallet that acts for an account only through consolidation must pass that account's `artistId`. The chain has no lookup from such a wallet to its account, and the default would bind the contract to a new one-wallet account. A given `artistId` is checked: the wallet must act for it.
 
   `owner` is the ERC-173 owner marketplaces let edit the collection page; it has no power over works. Default: the connected wallet. The deployment uses about 23 million gas: on Sepolia, the deployment in transaction `0xf87bb1c31da78f0a3c7f0726c470b2ebcb078cb2a89f5cc2a1aea7670e0e710d` of 28 November 2026 used 23,025,226.
 
@@ -653,7 +631,7 @@ An artist's own contract.
 
   The listing subject the wallet consents to is computed here from the plan (`listingSubject`), not taken from an RPC. Signatures expire `lifetimeSeconds` (default 24 hours) after the chain's latest block.
 
-- `approveIndependentItem`: The approval can be changed until the item is minted. Nothing is sent when an approval at this rate is in force already. The registry uses an approval only while the wallet that made it is a wallet of the artist's account (`readIndependentApproval`). When that wallet has left the account, the approval is sent again from the connected wallet.
+- `approveIndependentItem`: The approval can be changed until the item is minted. Nothing is sent when an approval at this rate is in force already. The registry uses an approval only while the wallet that made it is a wallet of the creator's account (`readIndependentApproval`). When that wallet has left the account, the approval is sent again from the connected wallet.
 
 - `signIndependentConsent`: The item hash and the consent subject are computed here.
 
@@ -726,7 +704,7 @@ Taking proceeds out of vaults, the escrow and the network's vaults, and signing 
 
   `payees` is the vault's payee list: a work's seller vault has its item's payees (`readWorkItem(...).item.payees`), and its royalty vault the payees `readRoyaltyVault` answers. `readSplit(...).created` says whether a vault exists.
 
-- `releaseFromVault`: The money goes to the payee: an artist account's payout address, or the fixed address. For a payee named by artist ID the call must come from that account's payout address; a payee named by a fixed address can be paid out by anyone.
+- `releaseFromVault`: The money goes to the payee: a creator account's payout address, or the fixed address. For a payee named by creator ID the call must come from that account's payout address; a payee named by a fixed address can be paid out by anyone.
 
   A vault nobody has created yet is created first, in a transaction of its own (`createVault`): the ledger releases only from a vault it has created. A release the ledger would refuse for another reason creates nothing.
 
@@ -736,7 +714,7 @@ Taking proceeds out of vaults, the escrow and the network's vaults, and signing 
 
   Without `vault` it collects from the work's royalty receiver now. A work whose fee share the network lowered had another royalty vault before, and what that one holds stays there. To collect it, pass that vault's address as `vault` (`readEarlierRoyaltyVaults(...)[i].receiver`). The events of earlier vaults are scanned only for a `vault` that is not the receiver now.
 
-- `claimMany`: Only payees named by a fixed address can be paid this way (a payee named by artist ID must call `releaseFromVault` from its payout address, or sign with `signReleaseAuthorization`). With `continueOnFailure` an item that fails is skipped; without it one failure reverts the batch.
+- `claimMany`: Only payees named by a fixed address can be paid this way (a payee named by creator ID must call `releaseFromVault` from its payout address, or sign with `signReleaseAuthorization`). With `continueOnFailure` an item that fails is skipped; without it one failure reverts the batch.
 
   The router creates no vault. An item of a vault nobody has created fails with `WalletNotDeployed`: create the vault first (`createVault`).
 
@@ -757,31 +735,31 @@ Record, license, royalty and powers after the mint.
 | Function | What it does | Contract |
 | --- | --- | --- |
 | [`readWorkState`](../src/actions/record.ts) | A work's changeable state (record file, license, royalty rate, renderer, version) and its state hash, computed here from the fields read and checked against the contract's own answer. | [`WorkRules.versionOf`, `workStateHash`, `renouncedPowers`, `finalizeNoticeAt`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol), `StreamWorkFacts6529.factsOf`, `Stream6529.workOf`, `moduleOf`. |
-| [`setRecord`](../src/actions/record.ts) | The lead artist points a work at a new descriptive record, until the record is finalized. | [`WorkRules.setRecord`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
-| [`finalizeRecord`](../src/actions/record.ts) | Finalizes a work's record: from then on its descriptive record and its renderer are fixed. A wallet of the lead artist's account finalizes at once. | [`WorkRules.finalize`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
+| [`setRecord`](../src/actions/record.ts) | The lead creator points a work at a new descriptive record, until the record is finalized. | [`WorkRules.setRecord`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
+| [`finalizeRecord`](../src/actions/record.ts) | Finalizes a work's record: from then on its descriptive record and its renderer are fixed. A wallet of the lead creator's account finalizes at once. | [`WorkRules.finalize`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
 | [`signRelicenseConsent`](../src/actions/record.ts) | A party of a work consents to relicensing it. | message `Relicense` (`relicenseTypedData`), checked by [`WorkRules.relicense`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
 | [`signRoyaltyRateConsent`](../src/actions/record.ts) | A party of a work consents to a new royalty rate (out of 100,000). Every party must consent, and the network then makes the call (`WorkRules.setRoyaltyRate`). | message `RoyaltyRateChange` (`royaltyRateChangeTypedData`), checked by [`WorkRules.setRoyaltyRate`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
-| [`signRenounce`](../src/actions/record.ts) | The lead artist signs away powers over a work, for good: `powers` is a mask of `WORK_POWERS`. The result is what `renouncePowers` sends. | message `RenouncePowers` (`renouncePowersTypedData`), checked by [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
-| [`renouncePowers`](../src/actions/record.ts) | Sends a renunciation the lead artist signed (`signRenounce`). Giving up the power to repin the renderer (`WORK_POWERS.RENDERER_REPIN`) needs the artist's signature only, on a finalized work, and anyone can send it. | [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
+| [`signRenounce`](../src/actions/record.ts) | The lead creator signs away powers over a work, for good: `powers` is a mask of `WORK_POWERS`. The result is what `renouncePowers` sends. | message `RenouncePowers` (`renouncePowersTypedData`), checked by [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
+| [`renouncePowers`](../src/actions/record.ts) | Sends a renunciation the lead creator signed (`signRenounce`). Giving up the power to repin the renderer (`WORK_POWERS.RENDERER_REPIN`) needs the creator's signature only, on a finalized work, and anyone can send it. | [`WorkRules.renounce`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/records/WorkRules.sol). |
 | [`addLocator`](../src/actions/record.ts) | Registers a copy of one of a work's files outside the chain: `ar://<43-character transaction ID>` (kind `LOCATOR_KIND.ARWEAVE`) or `ipfs://<CIDv1>` (kind `LOCATOR_KIND.IPFS`). | [`WorkDelivery.addLocator`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/stream/WorkDelivery.sol). |
 | [`attestFileComplete`](../src/actions/record.ts) | Attests that the content store holds every chunk of a file, so the file counts as on chain. Anyone can. | [`ContentStore.attestComplete`, `completeThrough`, `fileInfo`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/ContentStore.sol). |
 | [`tokenOfRef`](../src/actions/record.ts) | The token contract of a work reference. | none: a local helper |
 
 - `readWorkState`: Every signature over a change to a work names this hash, so the signer can see which state they sign for.
 
-- `setRecord`: The new record must be stored in full in the content store as one chunk, as it is (`storeFile` of a small JSON does that). Any wallet of the lead artist's account can send it.
+- `setRecord`: The new record must be stored in full in the content store as one chunk, as it is (`storeFile` of a small JSON does that). Any wallet of the lead creator's account can send it.
 
   The call names the state it was made for (read and computed here), so it fails instead of overwriting a change someone made in between.
 
-- `finalizeRecord`: A wallet outside the lead artist's account can finalize once the first sale has an outcome. Its first call only records a notice, and a call from 14 days later (`WorkRules.FINALIZE_NOTICE`) finalizes the record as it then stands.
+- `finalizeRecord`: A wallet outside the lead creator's account can finalize once the first sale has an outcome. Its first call only records a notice, and a call from 14 days later (`WorkRules.FINALIZE_NOTICE`) finalizes the record as it then stands.
 
   That wallet's call reverts with `NotRecordsModule` when the `WorkRules` contract of the instance is no longer the token's records module.
 
-- `signRelicenseConsent`: Every party must consent, in the order the item lists them, and the network then makes the call (`WorkRules.relicense`): neither the artist nor the network can relicense a work alone. The contracts refuse to move a work out of CC0.
+- `signRelicenseConsent`: Every party must consent, in the order the item lists them, and the network then makes the call (`WorkRules.relicense`): neither the creator nor the network can relicense a work alone. The contracts refuse to move a work out of CC0.
 
 - `renouncePowers`: Giving up the royalty-rate or relicense power also needs the network to make the call.
 
-- `addLocator`: A wallet of the work's artist account can add locators until the record is finalized; after that only the platform role. Locators are never removed. `fetchFile` checks whatever a locator serves against the file's hash and skips a wrong copy.
+- `addLocator`: A wallet of the work's creator account can add locators until the record is finalized; after that only the platform role. Locators are never removed. `fetchFile` checks whatever a locator serves against the file's hash and skips a wrong copy.
 
 - `attestFileComplete`: A large file is attested over several calls of `chunksPerCall` chunks (default 64). This sends them until the store's attested prefix, `completeThrough`, is the file's chunk count, and sends nothing when it already is.
 
@@ -791,7 +769,7 @@ Record, license, royalty and powers after the mint.
 
 ## Actions: accounts
 
-Changes to an artist account.
+Changes to a creator account.
 
 | Function | What it does | Contract |
 | --- | --- | --- |

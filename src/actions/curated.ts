@@ -186,12 +186,12 @@ export interface SignedMove {
 }
 
 /**
- * The lead artist signs the move of one approved item to Stream. Whoever holds the result can
- * start the item's sale, once, until the deadline; the artist can cancel it before with
+ * The lead creator signs the move of one approved item to Stream. Whoever holds the result can
+ * start the item's sale, once, until the deadline; the creator can cancel it before with
  * `PackageRegistry.revokeMove`.
  *
  * The item hash is computed here from the item given, and the item must be in the package
- * (`proof`). The lead artist must have accepted the package, and the wallet must act for the
+ * (`proof`). The lead creator must have accepted the package, and the wallet must act for the
  * account it accepted as: its root, or a wallet consolidated with it.
  *
  * To sign several moves before any is used, pass a different `nonce` for each: the default is
@@ -207,7 +207,7 @@ export async function signMove(
     readonly packageRoot: Hex;
     readonly item: PackageItem;
     readonly proof: readonly Hex[];
-    /** Default: the artist's first unused nonce. */
+    /** Default: the creator's first unused nonce. */
     readonly nonce?: bigint;
     /** Default: one hour. */
     readonly lifetimeSeconds?: number;
@@ -293,7 +293,7 @@ export interface StartedSale {
  * auction and its sale begins. The sale's length is the auction's setting: 24 hours on the
  * `sepolia-r13` instance.
  *
- * Anyone can send it; the artist's signed move is what authorizes it.
+ * Anyone can send it; the creator's signed move is what authorizes it.
  *
  * Without `firstBid` it goes through `SaleStarter.start`, which also deploys the payout vaults
  * and opens the work's record in the same transaction. With `firstBid` (wei, at least the

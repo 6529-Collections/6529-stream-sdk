@@ -54,7 +54,7 @@ export interface StreamMintRequest {
   readonly move: {
     readonly nonce: bigint;
     readonly deadline: bigint;
-    /** `walletProof(wallet, signature)` of the lead artist's `MoveToStream` signature. */
+    /** `walletProof(wallet, signature)` of the lead creator's `MoveToStream` signature. */
     readonly signature: Hex;
   };
 }
@@ -75,7 +75,7 @@ export function encodeStreamMintRequest(request: StreamMintRequest): Hex {
 export interface IndependentMint {
   readonly item: PackageItem;
   readonly media: readonly MediaFile[];
-  /** One `walletProof` per collaborator, in party order after the lead artist; empty with none. */
+  /** One `walletProof` per collaborator, in party order after the lead creator; empty with none. */
   readonly consents: readonly Hex[];
 }
 
@@ -109,7 +109,7 @@ export function encodeIndependentEditionOpen(item: PackageItem): Hex {
   return encodeAbiParameters([PACKAGE_ITEM_ABI], [item]);
 }
 
-/** The constructor values of an artist's own 1/1 contract. */
+/** The constructor values of a creator's own 1/1 contract. */
 export interface Independent721Config {
   /** The ERC-721 name, also the name of the contract's one collection. */
   readonly name: string;
@@ -118,7 +118,7 @@ export interface Independent721Config {
   readonly workFacts: Address;
   /** `StreamDirectory6529` of the instance. */
   readonly streamDirectory: Address;
-  /** The artist's ID: every work minted there names this artist. */
+  /** The creator's ID: every work minted there names this creator. */
   readonly artistId: bigint;
   /** The first marketplace owner (ERC-173 `owner`): it edits the collection page on marketplaces, nothing else. */
   readonly owner: Address;
@@ -139,11 +139,11 @@ export function encodeIndependent721Config(config: Independent721Config): Hex {
   );
 }
 
-/** The constructor values of the editions contract that partners an artist's 1/1 contract. */
+/** The constructor values of the editions contract that partners a creator's 1/1 contract. */
 export interface IndependentEditionsConfig {
   readonly name: string;
   readonly symbol: string;
-  /** The artist's 1/1 contract. */
+  /** The creator's 1/1 contract. */
   readonly master: Address;
   readonly streamDirectory: Address;
   readonly artistId: bigint;
@@ -210,7 +210,7 @@ export interface StartRequest {
   /** Curated only: the package root and the item's proof. */
   readonly packageRoot: Hex | null;
   readonly proof: readonly Hex[] | null;
-  /** Curated only: the lead artist's move as the request carried it (nonce, deadline, wallet proof). */
+  /** Curated only: the lead creator's move as the request carried it (nonce, deadline, wallet proof). */
   readonly move: StreamMintRequest["move"] | null;
   /** Independent only: the collaborators' consents as the request carried them. */
   readonly consents: readonly Hex[] | null;

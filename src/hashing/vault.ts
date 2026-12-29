@@ -59,10 +59,10 @@ function assertPayeeList(ledger: Address, payees: readonly Payee[]): void {
  * The list must be one the ledger creates a vault for:
  *
  * - 1 to 64 payees (`MAX_PAYEES`);
- * - each named by an artist ID or by an address, exactly one of the two, with an artist ID of
+ * - each named by a creator ID or by an address, exactly one of the two, with a creator ID of
  *   at most 160 bits;
  * - each with a share above zero, and the shares add up to 100,000;
- * - in strictly ascending order of artist ID and then address, so no payee twice
+ * - in strictly ascending order of creator ID and then address, so no payee twice
  *   (`canonicalPayees`);
  * - the ledger itself is not a payee.
  *

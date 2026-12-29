@@ -290,7 +290,7 @@ export type FlowErrorCode =
   | "CONTENT_ALREADY_MINTED"
   /** The package was revoked, or its signer's approvals were stopped. */
   | "PACKAGE_REVOKED"
-  /** The artist has no unused move nonce in the range searched. */
+  /** The creator has no unused move nonce in the range searched. */
   | "NO_MOVE_NONCE"
   /** The item is not approved, or was used already. */
   | "ITEM_NOT_APPROVED"

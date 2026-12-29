@@ -269,7 +269,7 @@ export async function fetchWorkFile(
 
 /**
  * A work's descriptive record (JSON: name, description, artists and more), fetched and
- * verified like any file, then parsed. The fields are whatever the artist wrote: treat them
+ * verified like any file, then parsed. The fields are whatever the creator wrote: treat them
  * as untrusted text.
  *
  * Contract: `factsOf(token, tokenId).recordFileId` in

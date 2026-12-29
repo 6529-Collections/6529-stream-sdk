@@ -112,7 +112,7 @@ export interface WorkPage {
   readonly files: readonly WorkPageFile[];
   /**
    * The descriptive record: its file ID, the JSON once fetched and verified, its known keys
-   * (`parsed`), and whether the artist can still replace it. The text is the artist's own:
+   * (`parsed`), and whether the creator can still replace it. The text is the creator's own:
    * escape it for display.
    */
   readonly record: {
@@ -133,7 +133,7 @@ export interface WorkPage {
     readonly spdxId: string;
     readonly textFileId: Hex;
     readonly key: Hex;
-    /** The contract's own lock flag: set when the artist gave up relicensing. */
+    /** The contract's own lock flag: set when the creator gave up relicensing. */
     readonly locked: boolean;
     /**
      * Whether the license can ever change again. False for CC0 (the contract never lets a work
@@ -160,7 +160,7 @@ export interface WorkPage {
    * `split.created` is false for a vault nobody has created yet (`createVault`).
    */
   readonly split: Split | null;
-  /** Who is credited: the item's parties, in order, the lead artist first. */
+  /** Who is credited: the item's parties, in order, the lead creator first. */
   readonly parties: readonly { readonly account: Address; readonly role: number; readonly lead: boolean }[];
   /** The 1/1's first sale: its state now, its bids and settlement. */
   readonly sale: Sale;
@@ -241,8 +241,8 @@ function reasonOf(error: unknown): readonly string[] {
  * record and its file list. The item, the mint, the files and the royalty vault are then read
  * for exactly those facts, and each check compares the parts the page returns.
  *
- * Not included: the works of the same artist or collection (`readWorks`), statements about the
- * work (`readStatements`), and artist names (the chain holds profile IDs, not names).
+ * Not included: the works of the same creator or collection (`readWorks`), statements about the
+ * work (`readStatements`), and creator names (the chain holds profile IDs, not names).
  *
  * A `token` other than the instance's `Stream6529` must be a contract the instance's
  * Independent Stream registry has listed. `work.listing` and `sale.listing` then say how it is

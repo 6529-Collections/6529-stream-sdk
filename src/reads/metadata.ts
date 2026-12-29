@@ -29,7 +29,7 @@ export interface WorkRecord {
  * description, artists, year, medium, dimensions, attributes, dependencies. A key that is
  * missing or of another type comes back null or empty; nothing throws.
  *
- * Every string is the artist's own text: escape it for display.
+ * Every string is the creator's own text: escape it for display.
  *
  * Contract: the keys
  * [`Renderer`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/content/Renderer.sol)
@@ -246,7 +246,7 @@ export interface WorkListing {
 
 /**
  * The works of a token contract, oldest first, optionally only one collection's or one
- * artist's. Read from the contract's `WorkMinted` events, so it includes works that were
+ * creator's. Read from the contract's `WorkMinted` events, so it includes works that were
  * burned since; `readWork` tells what each is now.
  *
  * Without a `logSource`, each call scans the events from the instance's start block. A site
@@ -254,7 +254,7 @@ export interface WorkListing {
  *
  * Contract: the `WorkMinted` event of
  * [`Stream6529`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol)
- * (indexed by token, collection and artist).
+ * (indexed by token, collection and creator).
  */
 export async function readWorks(
   client: Client,
@@ -291,7 +291,7 @@ export interface StatementEntry {
   /** Its position in the subject's chain, from 0. */
   readonly index: number;
   readonly entryHash: Hex;
-  /** `STATEMENT_ROLE`: who spoke (artist, owner, curator, platform). */
+  /** `STATEMENT_ROLE`: who spoke (creator, owner, curator, platform). */
   readonly role: number;
   readonly signer: Address;
   readonly kind: Hex;

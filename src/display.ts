@@ -26,7 +26,7 @@ export interface DisplayAdvice {
  *
  * The content store accepts any type, including `image/svg+xml`, `text/html` and
  * `text/javascript`, and those can run code. A page that inlines a verified SVG, sets it as
- * `innerHTML`, or serves a verified HTML file from its own origin gives the artist's file the
+ * `innerHTML`, or serves a verified HTML file from its own origin gives the creator's file the
  * page's cookies and wallet connection.
  *
  * Contract: the MIME type is the one declared in the file's manifest

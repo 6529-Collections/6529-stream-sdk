@@ -11,7 +11,7 @@ import { assertInstanceChain, type StreamInstance } from "../instance.js";
 import type { ArtistIdentity } from "../types.js";
 import { orOnRevert } from "./chain.js";
 
-/** A wallet's artist ID, and whether an account exists for it yet. */
+/** A wallet's creator ID, and whether an account exists for it yet. */
 export interface ArtistIdRead {
   /** The ID of the account this address is the root of, or the ID a new account for it gets. */
   readonly artistId: bigint;
@@ -20,7 +20,7 @@ export interface ArtistIdRead {
 }
 
 /**
- * The artist ID recorded for an address: the account it is (or was) the root of, or, with none,
+ * The creator ID recorded for an address: the account it is (or was) the root of, or, with none,
  * the ID a new account for it gets (the address as a number).
  *
  * This is a lookup by root. A wallet that acts for an account only through consolidation is
@@ -50,8 +50,8 @@ export async function readArtistId(client: Client, instance: StreamInstance, wal
  * wallet is this", so that a change in the contracts is a change here only.
  *
  * Today the contracts can only say it for a root (`artistIdOf`). For a wallet that acts for an
- * account through consolidation there is no lookup. The caller names the accounts it could be
- * in `candidates`, for example the artist of the work or contract in question, and each is
+ * account through consolidation there is no lookup. The caller names candidate accounts in
+ * `candidates`, for example the creator of the work or contract in question, and each is
  * checked with `isWallet`. Without a candidate that matches, the answer for such a wallet is
  * null, which does not prove it acts for nobody.
  *
@@ -76,7 +76,7 @@ export async function readAccountOf(
   return null;
 }
 
-/** An artist account as the chain records it. */
+/** A creator account as the chain records it. */
 export interface Account {
   readonly artistId: bigint;
   /** The wallet the account's consolidation is read from, the payout address and the profile fields. */
@@ -85,7 +85,7 @@ export interface Account {
   readonly activeAuthority: Address;
   /** Unix seconds until which the account is frozen, or 0. */
   readonly frozenUntil: number;
-  /** Where the account's artist-resolved payments go. */
+  /** Where the account's creator-resolved payments go. */
   readonly payoutAddress: Address;
   /** The nonce the account's next own identity change signs. */
   readonly changeNonce: bigint;

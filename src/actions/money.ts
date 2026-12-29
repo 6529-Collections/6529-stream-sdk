@@ -114,7 +114,7 @@ function claimErrorName(reason: Hex): string | null {
  * Pays out several fixed-address payees of several vaults in one transaction. Anyone can call
  * it.
  *
- * Only payees named by a fixed address can be paid this way (a payee named by artist ID must
+ * Only payees named by a fixed address can be paid this way (a payee named by creator ID must
  * call `releaseFromVault` from its payout address, or sign with `signReleaseAuthorization`).
  * With `continueOnFailure` an item that fails is skipped; without it one failure reverts the
  * batch.

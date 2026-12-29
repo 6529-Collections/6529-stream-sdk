@@ -25,8 +25,8 @@ export interface VaultRelease {
 }
 
 /**
- * Refuses, with the reason, a release the ledger would refuse: for a payee named by artist ID
- * the caller must be the account's payout address (the artist's other wallets cannot), and a
+ * Refuses, with the reason, a release the ledger would refuse: for a payee named by creator ID
+ * the caller must be the account's payout address (the creator's other wallets cannot), and a
  * release to another recipient must come from the payee itself.
  */
 async function assertPayee(clients: StreamClients, instance: StreamInstance, args: VaultRelease, toRecipient: boolean): Promise<void> {
@@ -99,8 +99,8 @@ export async function createVault(clients: StreamClients, instance: StreamInstan
  * vault until each payee takes its part; royalties arrive there through the royalty vault
  * (`collectRoyalties`).
  *
- * The money goes to the payee: an artist account's payout address, or the fixed address. For a
- * payee named by artist ID the call must come from that account's payout address; a payee
+ * The money goes to the payee: a creator account's payout address, or the fixed address. For a
+ * payee named by creator ID the call must come from that account's payout address; a payee
  * named by a fixed address can be paid out by anyone.
  *
  * A vault nobody has created yet is created first, in a transaction of its own

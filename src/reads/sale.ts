@@ -38,8 +38,8 @@ export interface Sale {
   readonly listing: Listing | null;
   /**
    * Whether the auction still serves the token contract. Always true for the curated
-   * `Stream6529`. For an artist's own contract it is what the Independent Stream module the
-   * directory names now answers (`isActive`). It is false once the contract or its artist
+   * `Stream6529`. For a creator's own contract it is what the Independent Stream module the
+   * directory names now answers (`isActive`). It is false once the contract or its creator
    * account is delisted, once the contract's template version is revoked, and while the
    * directory names no such module.
    *
@@ -75,7 +75,7 @@ export interface Sale {
    * or the auction no longer serves the token contract (`served`).
    */
   readonly minimumBid: bigint | null;
-  /** The split wallet that receives the artist portion. */
+  /** The split wallet that receives the creator portion. */
   readonly seller: Address;
   /** The network's share of the price, out of 100,000. */
   readonly feeShare: number;
@@ -119,7 +119,7 @@ async function isServed(client: Client, instance: StreamInstance, token: Address
  * Contract: [`EnglishAuction.auction`, `auctionClock`, `minimumBid`, `pendingDelivery`,
  * `refusableAt`, `config`,
  * `paused`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/EnglishAuction.sol).
- * For an artist's own contract also [`IndependentStreamRegistry.entry`,
+ * For a creator's own contract also [`IndependentStreamRegistry.entry`,
  * `isActive`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol)
  * and
  * [`StreamDirectory6529.moduleOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamDirectory6529.sol).

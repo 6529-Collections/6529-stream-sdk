@@ -24,7 +24,7 @@ import { isContractRevert, orOnRevert, revertName } from "./chain.js";
 
 /**
  * What a creation flow reads before it acts: whether the test gate is open, the state of a
- * package, whether an item is minted already, what a listing records, whether an artist's
+ * package, whether an item is minted already, what a listing records, whether a creator's
  * approval of an item is in force. They are reads; the actions call them, and a page can call
  * them to show the same facts.
  */
@@ -136,7 +136,7 @@ export async function readStoredProfile(
 }
 
 /**
- * An artist's first unused move nonce, counting up from 0. Any unused number is valid; small
+ * A creator's first unused move nonce, counting up from 0. Any unused number is valid; small
  * ones share storage words, which costs the least gas.
  *
  * Contract:
@@ -172,7 +172,7 @@ const NONEXISTENT_TOKEN = "ERC721NonexistentToken";
  * The token already minted from `item` on `token`, or null.
  *
  * A token contract mints a content hash once, so finding the primary file's hash minted is
- * not enough to know it is this work: another artist, collection or record makes another
+ * not enough to know it is this work: another creator, collection or record makes another
  * item. The minted token's item hash must be this item's, or the content is taken.
  *
  * A burned token still holds its content hash, and the contract accepts the content again
@@ -218,31 +218,31 @@ export interface ContentState {
   /** For `"live"`: whether that token was minted from this same item. Null otherwise. */
   readonly sameItem: boolean | null;
   /**
-   * For `"burned"`: the artist ID the network released the content to, or 0 when it has not
+   * For `"burned"`: the creator ID the network released the content to, or 0 when it has not
    * been released (or the release was used up by a new mint). 0 otherwise.
    */
   readonly releasedTo: bigint;
   /** Whether this item is barred for good: it is the item of a burned token whose content was released. */
   readonly barred: boolean;
   /**
-   * Whether the contracts would accept this item's content now for the lead artist
-   * `artistId`: unused, or burned, released to that artist, and not barred. False for a live
+   * Whether the contracts would accept this item's content now for the lead creator
+   * `artistId`: unused, or burned, released to that creator, and not barred. False for a live
    * token, also when it is this item's own (it is minted already: see `sameItem`).
    */
   readonly mintable: boolean;
 }
 
 /**
- * Whether an item's content can be minted on `token` for the lead artist `artistId`, with the
+ * Whether an item's content can be minted on `token` for the lead creator `artistId`, with the
  * reason when it cannot.
  *
  * This is the contracts' own rule after a burn, read from their views. A burned work's content
  * stays unmintable until the network releases it for that burned token. It then mints only for
- * the artist the release names, and never from the burned item.
+ * the creator the release names, and never from the burned item.
  *
  * `readMintedToken` answers the simpler question "is this item minted already"; it reports a
  * burned token as not minted and leaves the rest to the start. Use this read to tell the
- * artist before anything is signed.
+ * creator before anything is signed.
  *
  * Contract: [`Stream6529.tokenOfContent`,
  * `itemHashOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol)
@@ -250,7 +250,7 @@ export interface ContentState {
  * [`PackageRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/curation/PackageRegistry.sol)
  * for the curated token and of
  * [`IndependentStreamRegistry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol)
- * for an artist's own contract (their `_checkContent`).
+ * for a creator's own contract (their `_checkContent`).
  *
  * @throws the read's own error when `itemHashOf` fails in any other way than the token's
  * `ERC721NonexistentToken`: only that error says the token was burned.
@@ -285,18 +285,18 @@ export async function readContentState(
 export interface ItemPreview {
   readonly itemHash: Hex;
   /**
-   * The lead artist's ID: its account's, or, while it has no account, the ID its first
+   * The lead creator's ID: its account's, or, while it has no account, the ID its first
    * acceptance gives it (its own address as a number).
    */
   readonly artistId: bigint | null;
-  /** The vault the artist portion of the first sale goes to, and the royalty vault. */
+  /** The vault the creator portion of the first sale goes to, and the royalty vault. */
   readonly seller: Address | null;
   readonly royaltyReceiver: Address | null;
   /** The royalty rate the work gets, out of 100,000. */
   readonly royaltyRate: number | null;
   /**
    * True: the registry itself was asked and accepted the item. (An earlier instance could not
-   * be asked before the lead artist's first acceptance, and this was then false.)
+   * be asked before the lead creator's first acceptance, and this was then false.)
    */
   readonly checkedOnChain: boolean;
 }
@@ -312,7 +312,7 @@ export interface ItemPreview {
  * run, which runs every item check the start runs, with the same errors. Those checks are the
  * item rules, the party and payee rules, the license against the instance's CC0 text, and that
  * the economics give usable terms. It answers before any party has accepted: a party without an
- * account counts as the artist its first acceptance makes it.
+ * account counts as the creator its first acceptance makes it.
  *
  * The start itself checks five things the dry run leaves out: that the root is approved, that
  * every party has accepted, the item's proof (checked here), the media files, and whether the
@@ -365,7 +365,7 @@ export async function previewCuratedItem(
   }
 }
 
-/** What a listing records, for showing to the artist before they sign. */
+/** What a listing records, for showing to the creator before they sign. */
 export interface ListingPlan {
   readonly token: Address;
   /** `INDEPENDENT_FORM`: 0 a 1/1 contract, 1 an editions contract. */
@@ -380,7 +380,7 @@ export interface ListingPlan {
 
 /**
  * What listing `token` records: which template deployed it, its partner, and the network
- * share the listing fixes. Show `feeShare` to the artist: the consent they sign names it.
+ * share the listing fixes. Show `feeShare` to the creator: the consent they sign names it.
  *
  * Contract:
  * [`IndependentStreamDeployer.deployed`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol),
@@ -411,9 +411,9 @@ export async function readListingPlan(client: Client, instance: StreamInstance, 
   return { token, form: INDEPENDENT_FORM.ERC1155, deployer: instance.addresses.independentEditionsDeployer, partner, feeShare: economics.feeShare };
 }
 
-/** An artist's approval of one item for their own 1/1 contract, as the registry holds it. */
+/** A creator's approval of one item for their own 1/1 contract, as the registry holds it. */
 export interface IndependentApproval {
-  /** A wallet of the artist's account approved the item, and the approval was not withdrawn. */
+  /** A wallet of the creator's account approved the item, and the approval was not withdrawn. */
   readonly approved: boolean;
   /** The item was minted: an item mints once. */
   readonly used: boolean;
@@ -423,23 +423,23 @@ export interface IndependentApproval {
   readonly approver: Address | null;
   /**
    * True while a start can use the approval: the item is approved, not minted, and the
-   * approver is still a wallet of the artist's account. False for an approval the registry no
+   * approver is still a wallet of the creator's account. False for an approval the registry no
    * longer uses, although `approved` is still true.
    */
   readonly inForce: boolean;
 }
 
 /**
- * The approval of one item for an artist's own 1/1 contract: whether it is approved, at which
+ * The approval of one item for a creator's own 1/1 contract: whether it is approved, at which
  * royalty rate, by which wallet, and whether a start can still use it.
  *
  * The registry uses an approval only while the wallet that made it is a wallet of the
- * artist's account. The approval stops counting when another wallet replaces the account's
+ * creator's account. The approval stops counting when another wallet replaces the account's
  * root, or when the approver is no longer consolidated with the root. `approved` stays true
  * then, and `inForce` turns false. Any wallet of the account can approve the item again.
  *
  * A start checks more than this read does: that the item is not barred (`readContentState`),
- * the item's own rules, the consents of the other parties, and that the artist's account can
+ * the item's own rules, the consents of the other parties, and that the creator's account can
  * act.
  *
  * Contract: [`IndependentStreamRegistry.itemOf`,

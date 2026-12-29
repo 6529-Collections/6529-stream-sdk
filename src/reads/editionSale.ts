@@ -20,8 +20,8 @@ export interface EditionVenue {
 
 /**
  * The editions contract and the edition auction of a 1/1 contract: the instance's own pair
- * for `Stream6529`, or the artist's listed editions contract and the Independent edition
- * auction. Returns null for an artist's contract with no editions contract listed.
+ * for `Stream6529`, or the creator's listed editions contract and the Independent edition
+ * auction. Returns null for a creator's contract with no editions contract listed.
  *
  * Contract: [`IndependentStreamRegistry.listingOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol).
  */

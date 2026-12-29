@@ -27,7 +27,7 @@ export interface StreamTxRequest {
   /** The wallet that must send it. */
   readonly account: Address;
   readonly to: Address;
-  /** The contract's name in the deployment record (`EnglishAuction`, ...), or null for an address outside it (an artist's own token contract). */
+  /** The contract's name in the deployment record (`EnglishAuction`, ...), or null for an address outside it (a creator's own token contract). */
   readonly contract: string | null;
   readonly data: Hex;
   readonly value: bigint;

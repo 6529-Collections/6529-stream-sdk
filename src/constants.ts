@@ -53,7 +53,7 @@ export const CURRENCY_DEFAULT: Address = "0xFFfFfFffFFfffFFfFFfFFFFFffFFFffffFfF
 
 /** `ItemKind` (`PackageTypes.sol`). An item's kind is an open `uint8`: later values may exist. */
 export const ITEM_KIND = { ORIGINAL: 0, EDITION_MASTER: 1 } as const;
-/** `PartyRole` (`PackageTypes.sol`). The first party of every item is the lead ARTIST. */
+/** `PartyRole` (`PackageTypes.sol`). The first party of every item is the lead CREATOR. */
 export const PARTY_ROLE = { ARTIST: 0, COLLABORATOR: 1 } as const;
 /** `SeedPolicy` (`PackageTypes.sol`). */
 export const SEED_POLICY = { NONE: 0, ARTIST: 1, VRF: 2 } as const;
@@ -75,7 +75,7 @@ export const PACKAGE_STATUS = { NONE: 0, APPROVED: 1, REVOKED: 2 } as const;
 export const INDEPENDENT_FORM = { ERC721: 0, ERC1155: 1, PAIR: 2 } as const;
 /** `IIndependentStreamRegistry.Status`. */
 export const LISTING_STATUS = { NONE: 0, ACTIVE: 1, DELISTED: 2 } as const;
-/** `WorkPowers`: the bits of the `powers` mask an artist can renounce. */
+/** `WorkPowers`: the bits of the `powers` mask a creator can renounce. */
 export const WORK_POWERS = { ROYALTY_RATE: 1, RELICENSE: 2, RENDERER_REPIN: 4, ALL: 7 } as const;
 /** `IStatementLog.Role`. */
 export const STATEMENT_ROLE = { NONE: 0, ARTIST: 1, OWNER: 2, CURATOR: 3, PLATFORM: 4 } as const;
@@ -97,9 +97,9 @@ export const MAX_PAYEES = 64;
 // the same values.
 
 /**
- * `Limits.MAX_PARTIES`: the most parties (the lead artist and collaborators) of one item. An
+ * `Limits.MAX_PARTIES`: the most parties (the lead creator and collaborators) of one item. An
  * item of the curated contract has no more payees than parties, so it is also the most payees
- * of such an item. An item of an artist's own contract has up to `MAX_PAYEES`.
+ * of such an item. An item of a creator's own contract has up to `MAX_PAYEES`.
  */
 export const MAX_PARTIES = 16;
 /** `Limits.MAX_MEDIA_FILES`: the most media files of one work, the primary file included. */
@@ -112,7 +112,7 @@ export const MAX_LOCATORS_PER_FILE = 16;
 export const MAX_URI_BYTES = 2_048;
 /** `Limits.MAX_RECORD_BYTES`: the most bytes of a descriptive record file. */
 export const MAX_RECORD_BYTES = 12_288;
-/** `Limits.MAX_ARTISTS`: the most artists a descriptive record lists. */
+/** `Limits.MAX_ARTISTS`: the most creators a descriptive record lists. */
 export const MAX_ARTISTS = 16;
 /**
  * `Limits.MAX_PREVIEW_BYTES`: the most stored bytes of a preview file the renderer puts inside

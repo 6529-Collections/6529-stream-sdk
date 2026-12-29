@@ -214,7 +214,7 @@ The library has one implementation of every hash and every signed message the co
 | `listingSubject`, `independentConsent` | What an Independent Stream consent covers | `IndependentStreamRegistry.listingSubject`, `Core.independentConsent` |
 | `workStateHash` | The state a change to a work is signed for | `WorkRules.workStateHash` |
 | `royaltyPayees` | The payee list of a work's royalty vault | `Splits.royaltyPayees` |
-| `packageAcceptanceTypedData`, `moveToStreamTypedData` | A party accepts a package, and the artist moves an item to Stream | `PackageRegistry` |
+| `packageAcceptanceTypedData`, `moveToStreamTypedData` | A party accepts a package, and the creator moves an item to Stream | `PackageRegistry` |
 | `packageApprovalTypedData` | A curation signer approves a package | `Eip712CurationVerifier` |
 | `artistRegistrationTypedData`, `consentTypedData`, `identityChangeTypedData`, `replacementAcceptanceTypedData` | Account messages | `Accounts` |
 | `relicenseTypedData`, `royaltyRateChangeTypedData`, `renouncePowersTypedData` | Changes to a work | `WorkRules` |
@@ -247,11 +247,11 @@ The library keeps these rules, and your own signing code must keep them too:
 | Function | What it answers |
 | --- | --- |
 | `readWorkPage` | What a page about one work shows, in one call: the work, its item, files, record, metadata, vaults, sale and edition, with what was checked and the source of each part |
-| `readWork` | A work's facts as the chain holds them now: item hash, artist, collection, kind, seed, owner, royalty, license, record, files, and how its first sale ended |
+| `readWork` | A work's facts as the chain holds them now: item hash, creator, collection, kind, seed, owner, royalty, license, record, files, and how its first sale ended |
 | `readWorkItem` | The full item it was minted from (parties, payees and shares, license, sale and edition terms), checked against the item hash the token stores |
 | `readWorkMint` | The mint's facts: content hash, package root, seller vault, the start transaction |
 | `readWorkFiles` | Each file's hash, size, type, whether it is on chain, and its Arweave and IPFS copies |
-| `readWorks` | The works of a contract, a collection or an artist |
+| `readWorks` | The works of a contract, a collection or a creator |
 | `readTokenMetadata`, `readContractMetadata` | What marketplaces and wallets see: `tokenURI` and `contractURI`, parsed. Compare it with what you show |
 | `parseRecord` | The known keys of a descriptive record, typed |
 | `readEdition` | The edition of a master: copies minted, the sealed maximum, the creator's original cap (from the creation event), its royalty and whether the rate is locked, a holder's balance |
@@ -266,13 +266,13 @@ The library keeps these rules, and your own signing code must keep them too:
 | `readCollections`, `readGate`, `readPackageStatus`, `previewCuratedItem`, `readListingPlan`, `readMintedToken`, `readIndependentApproval` | What a creation flow checks before it signs or sends |
 | `readNetwork` | How the instance is governed (section 6) |
 
-`readWorkPage` leaves out other works by the artist, statements and artist names: the chain holds profile IDs, and names live elsewhere. An edition's sealed maximum is a ceiling on its copies, and `minted` is the count.
+`readWorkPage` leaves out other works by the creator, statements and creator names: the chain holds profile IDs, and names live elsewhere. An edition's sealed maximum is a ceiling on its copies, and `minted` is the count.
 
 The parts of one page belong to one answer of the token. `readWorkPage` reads the work's facts, its record and its file list at one block and returns that block as `blockNumber`. It then reads the item, the mint, the files and the royalty vault for exactly those facts. The sale, the sale history, the vaults' balances, the metadata and the edition are each read at the latest block of their own request. `readWork` takes the same `blockNumber` as an option.
 
 A file whose description cannot be read, and a royalty vault that cannot be read, do not fail the page. The file comes back with its ID and role, null attributes and the error in `check.cause`. The vault comes back null, with the error in `royaltyVaultError`.
 
-The same functions read an artist's own (Independent Stream) contract: pass its address as `token`. `readWork`, `readWorkPage`, `readWorkMint`, `readWorkItem` and `readSale` first ask the instance's Independent Stream registry how it lists that contract. They throw `NOT_LISTED` for a contract the registry never listed: any contract can answer the calls a work is read with. A contract that was delisted still reads, and `listing` on the work and on the sale says so. `served` on the sale says whether the auction still takes bids for the contract.
+The same functions read a creator's own (Independent Stream) contract: pass its address as `token`. `readWork`, `readWorkPage`, `readWorkMint`, `readWorkItem` and `readSale` first ask the instance's Independent Stream registry how it lists that contract. They throw `NOT_LISTED` for a contract the registry never listed: any contract can answer the calls a work is read with. A contract that was delisted still reads, and `listing` on the work and on the sale says so. `served` on the sale says whether the auction still takes bids for the contract.
 
 Sale proceeds and royalties wait in two different vaults. The price of the first sale goes to the work's seller vault, where each payee takes its share (`releaseFromVault`). Royalties from later sales go to a second vault, the royalty vault, which splits them between the network and the seller vault. `readRoyaltyVault` shows it, and `collectRoyalties`, which anyone can send, moves the seller vault's part on. The payees then take their shares as before.
 
@@ -332,21 +332,21 @@ The `create` command of [`examples/wallet.ts`](examples/wallet.ts) is a complete
 
 The actions check an item before anyone signs for it. An item that breaks a rule of the registry has payees out of order, a zero share, or a payee who is not a party. The registry approves and accepts such an item all the same. It refuses the item only when its sale starts, without a reason, after every party has signed. `itemProblems` names the broken rule, and `previewCuratedItem` runs the same rules and then asks the registry. `buildItem` runs `itemProblems`, and `acceptPackage` (given the items) and `signMove` run `previewCuratedItem`, before anything is signed.
 
-An artist's own contract has rules of its own: the sale is in ETH, an item has up to 64 payees, and the first party is the artist the contract is listed for. `itemProblems` checks the first two with `independent: true`. It checks the first party only when it is also given `artistId`, the artist ID of the contract's listing. `approveIndependentItem` and `signIndependentConsent` read that listing and run the check with its artist ID before anything is signed or sent.
+A creator's own contract has rules of its own: the sale is in ETH, an item has up to 64 payees, and the first party is the creator the contract is listed for. `itemProblems` checks the first two with `independent: true`. It checks the first party only when it is also given `artistId`, the creator ID of the contract's listing. `approveIndependentItem` and `signIndependentConsent` read that listing and run the check with its creator ID before anything is signed or sent.
 
-The registry uses an artist's approval of an item only while the wallet that approved it is a wallet of the artist's account. `readIndependentApproval` names that wallet (`approver`) and says whether the approval is in force (`inForce`). `approveIndependentItem` sends the approval again when the stored one is no longer in force, and `signIndependentConsent` refuses to sign for one.
+The registry uses a creator's approval of an item only while the wallet that approved it is a wallet of the creator's account. `readIndependentApproval` names that wallet (`approver`) and says whether the approval is in force (`inForce`). `approveIndependentItem` sends the approval again when the stored one is no longer in force, and `signIndependentConsent` refuses to sign for one.
 
 `vaultAddress` and `vaultAddressOf` refuse a payee list the ledger would create no vault for, with the ledger's own error name as `contractError`. The ledger never creates a vault at the address of such a list.
 
-The check for a work that is minted already compares the item hash. A token contract mints a content hash once. The same image minted elsewhere can belong to another work, because another artist or collection makes another item. `readMintedToken` adopts a token only when its item hash is this item's, and otherwise stops with `CONTENT_ALREADY_MINTED`.
+The check for a work that is minted already compares the item hash. A token contract mints a content hash once. The same image minted elsewhere can belong to another work, because another creator or collection makes another item. `readMintedToken` adopts a token only when its item hash is this item's, and otherwise stops with `CONTENT_ALREADY_MINTED`.
 
-The actions read an artist ID and never assume it. A new account's ID is its wallet's address as a number. An account keeps its ID when its root is replaced, and a wallet can act for an account through consolidation without being its root. `readAccountOf` is the one function that answers "whose wallet is this". The contracts answer that only for a root, so for a consolidated wallet `readAccountOf` checks the accounts the caller names. Deploying an artist's own contract from a consolidated wallet needs the account's `artistId` passed in.
+The actions read a creator ID and never assume it. A new account's ID is its wallet's address as a number. An account keeps its ID when its root is replaced, and a wallet can act for an account through consolidation without being its root. `readAccountOf` is the one function that answers "whose wallet is this". The contracts answer that only for a root, so for a consolidated wallet `readAccountOf` checks the accounts the caller names. Deploying a creator's own contract from a consolidated wallet needs the account's `artistId` passed in.
 
 The actions apply the contracts' size limits before anything is signed or sent. `buildItem` refuses a media list of more than 32 files. `startCuratedSale`, `startIndependentSale` and `openRecord` refuse a media list that no record can list for the item. Such a list has more than 32 files, a primary file that is not first, a first file that is not the item's content, or a hash other than the item's `mediaHash`. `prepareFile` and `storeFile` refuse a file the content store cannot register, and `storeFile` simulates `registerManifest` before it writes the first chunk. `previewCuratedItem` refuses a proof of more than 32 nodes. The limits are exported by name: the bounds of `Limits.sol`, such as `MAX_MEDIA_FILES` and `MAX_PROOF_DEPTH`, and the content store's `CHUNK_SIZE`, `MAX_CHUNKS` and `MAX_MIME_LENGTH`.
 
-A listing is signed for the share the artist was shown. `listIndependentContract` takes the network's share the artist agreed to, and signs nothing if the chain now says another.
+A listing is signed for the share the creator was shown. `listIndependentContract` takes the network's share the creator agreed to, and signs nothing if the chain now says another.
 
-A payee named by artist ID is paid at its account's payout address, and only that address can send the release. `readSplit` says for each payee where the money goes and who can send (`paidTo`, `canRelease`), and `releaseFromVault` refuses another caller with the reason. From another wallet, the payout address signs (`signReleaseAuthorization`) and anyone sends (`releaseSigned`). The signer states the amount. The ledger reads the largest `uint256` as "everything releasable", so `signReleaseAuthorization` refuses that number as an exact amount: pass `"all"` to sign for everything.
+A payee named by creator ID is paid at its account's payout address, and only that address can send the release. `readSplit` says for each payee where the money goes and who can send (`paidTo`, `canRelease`), and `releaseFromVault` refuses another caller with the reason. From another wallet, the payout address signs (`signReleaseAuthorization`) and anyone sends (`releaseSigned`). The signer states the amount. The ledger reads the largest `uint256` as "everything releasable", so `signReleaseAuthorization` refuses that number as an exact amount: pass `"all"` to sign for everything.
 
 The actions send ETH only to the instance's own contracts. The edition actions refuse an auction address that is not one of the instance's two.
 
@@ -389,7 +389,7 @@ The contracts accept a plain wallet's signature in two forms only: 65 bytes with
 
 #### Content that was minted before
 
-A token contract mints a content hash once. After a burn the content mints again only when the network has released it, for the artist the release names, and never from the burned item. `readContentState` reads that rule. `readMintedToken` only says whether this item is minted now. Both read a burn only from the token's own `ERC721NonexistentToken` error, and `readWork` reads `owner: null` the same way. Any other failure of that read is thrown as it is.
+A token contract mints a content hash once. After a burn the content mints again only when the network has released it, for the creator the release names, and never from the burned item. `readContentState` reads that rule. `readMintedToken` only says whether this item is minted now. Both read a burn only from the token's own `ERC721NonexistentToken` error, and `readWork` reads `owner: null` the same way. Any other failure of that read is thrown as it is.
 
 A burned work keeps its reads. `readWorkMint`, `readWorkItem` and `readWorkPage` answer for a burned token also after its content was released and minted again as another token.
 

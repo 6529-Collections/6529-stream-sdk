@@ -17,7 +17,7 @@ import { chainTime, orOnRevert, type LogScanOptions } from "./chain.js";
 import { readAt } from "./pinned.js";
 import { describeFile, itemOf, listingOf, mintOf } from "./workParts.js";
 
-/** Which work: a token ID of the curated `Stream6529`, or of an artist's own contract when `token` is given. */
+/** Which work: a token ID of the curated `Stream6529`, or of a creator's own contract when `token` is given. */
 export interface WorkRef {
   /** The 1/1 token contract. Default: the instance's `Stream6529`. */
   readonly token?: Address;
@@ -39,17 +39,17 @@ const OUTCOME_NAMES: Record<number, FirstSaleOutcome> = {
 };
 
 /**
- * How the Independent Stream registry lists an artist's own token contract. Only a contract
+ * How the Independent Stream registry lists a creator's own token contract. Only a contract
  * the registry has listed has one: a read of any other contract throws `NOT_LISTED`.
  */
 export interface Listing {
   /**
-   * `"active"`, or `"delisted"` once the network delisted the contract or the artist account
+   * `"active"`, or `"delisted"` once the network delisted the contract or the creator account
    * it is listed for. A delisted contract takes no new works, and the auction takes no bids
    * for its works (`readSale(...).served`). The works minted before stay as they are.
    */
   readonly status: "active" | "delisted";
-  /** The artist account the contract is listed for. */
+  /** The creator account the contract is listed for. */
   readonly artistId: bigint;
   /** `INDEPENDENT_FORM`: 0 a 1/1 token contract, 1 an editions contract. */
   readonly form: number;
@@ -65,7 +65,7 @@ export interface Listing {
 export interface Work {
   readonly token: Address;
   readonly tokenId: bigint;
-  /** True for the curated `Stream6529`; false for an artist's own Independent Stream contract. */
+  /** True for the curated `Stream6529`; false for a creator's own Independent Stream contract. */
   readonly curated: boolean;
   /**
    * How the Independent Stream registry lists the token contract; null for the curated
@@ -76,7 +76,7 @@ export interface Work {
   /** The hash of the item the work was minted from: its identity. */
   readonly itemHash: Hex;
   readonly artistId: bigint;
-  /** The artist account's identity now, or null if the accounts module does not know the ID. */
+  /** The creator account's identity now, or null if the accounts module does not know the ID. */
   readonly artist: ArtistIdentity | null;
   readonly collection: {
     readonly id: bigint;
@@ -110,7 +110,7 @@ export interface Work {
    */
   readonly record: {
     readonly opened: boolean;
-    /** The file ID of the descriptive record (JSON). The artist can replace it until `finalized`. */
+    /** The file ID of the descriptive record (JSON). The creator can replace it until `finalized`. */
     readonly recordFileId: Hex;
     readonly finalized: boolean;
     /** True once every file was attested complete in the content store. */
@@ -131,14 +131,14 @@ function tokenOf(instance: StreamInstance, ref: WorkRef): Address {
 }
 
 /**
- * A work's facts as the chain holds them now: its item hash, artist, collection, kind, seed,
+ * A work's facts as the chain holds them now: its item hash, creator, collection, kind, seed,
  * royalty, how its first sale ended, its record, license and files.
  *
  * Contract: [`Stream6529.workOf`, `ownerOf`,
  * `collectionOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamBase.sol),
  * [`StreamWorkFacts6529.factsOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/core/StreamWorkFacts6529.sol),
  * [`Accounts.artist`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/identity/Accounts.sol).
- * An artist's own contract answers the same functions, and
+ * A creator's own contract answers the same functions, and
  * [`IndependentStreamRegistry.entry`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol)
  * says how it is listed.
  *
@@ -246,7 +246,7 @@ export interface WorkMint {
   readonly mediaHash: Hex;
   /** The record file the item named at mint. */
   readonly recordFileId: Hex;
-  /** The split wallet that receives the artist portion of the first sale. */
+  /** The split wallet that receives the creator portion of the first sale. */
   readonly seller: Address;
   /** The sale contract that minted the work. */
   readonly minter: Address;
@@ -431,11 +431,11 @@ export interface ShareMark {
 export interface SplitPayee {
   readonly index: number;
   /**
-   * How the payee is named: `"artist"` by an artist ID (paid at that account's payout
-   * address, which the artist can change), `"address"` by one fixed address.
+   * How the payee is named: `"artist"` by a creator ID (paid at that account's payout
+   * address, which the creator can change), `"address"` by one fixed address.
    */
   readonly kind: "artist" | "address";
-  /** The artist ID for an `"artist"` payee; zero for an `"address"` payee. */
+  /** The creator ID for an `"artist"` payee; zero for an `"address"` payee. */
   readonly artistId: bigint;
   /**
    * The fixed address of an `"address"` payee. NULL for an `"artist"` payee: such a payee
@@ -476,7 +476,7 @@ export interface SplitPayee {
   readonly heldFor: Address | null;
   /**
    * Who can send `release` for this payee. `"payoutAddress"`: only the payout address itself
-   * (not the artist's other wallets); anyone else needs the payee's signed authorization
+   * (not the creator's other wallets); anyone else needs the payee's signed authorization
    * (`signReleaseAuthorization`, then `releaseSigned`). `"anyone"`: a payee at a fixed address
    * can be paid out by any caller, and the money still goes only to that address.
    */
@@ -495,10 +495,10 @@ export interface SplitPayee {
 /**
  * Whether `viewer` can send the plain release (`releaseFromVault`) for this payee: the "take
  * out" button. For an `"artist"` payee only the wallet that is the payout address can (the
- * artist's other wallets cannot; they need `signReleaseAuthorization` and `releaseSigned`).
+ * creator's other wallets cannot; they need `signReleaseAuthorization` and `releaseSigned`).
  *
  * For an `"address"` payee any connected wallet can, and the money still goes only to
- * `paidTo`. False with no viewer, and for an artist account that does not exist yet.
+ * `paidTo`. False with no viewer, and for a creator account that does not exist yet.
  *
  * Contract: the caller rule of
  * [`SplitLedger.release`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/economics/SplitLedger.sol);
@@ -529,7 +529,7 @@ export interface Split {
  * release now, in ETH. `payees` is the item's payee list (`readWorkItem(...).item.payees`).
  *
  * Each payee comes with where its money goes and who can send its release. A payee named by
- * artist ID is paid at its account's payout address, and only that address can call `release`
+ * creator ID is paid at its account's payout address, and only that address can call `release`
  * for it. While an account is frozen, or a change that moves its payout is pending, nobody is
  * paid for it (`paused`, `heldFor`): the vault keeps its share.
  *

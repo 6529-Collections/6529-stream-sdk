@@ -115,9 +115,9 @@ const MAX_EDITION_PARAMS_BYTES = 64;
  *
  * - the sale is in ETH, named as `CURRENCY_ETH`: the default-currency value is refused;
  * - an item has 1 to 64 payees (`MAX_PAYEES`), and a payee named by address need not be a party;
- * - a payee named by artist ID is one of the parties: a party's address, read as a number, is
+ * - a payee named by creator ID is one of the parties: a party's address, read as a number, is
  *   that ID;
- * - with `artistId`, the artist ID the contract is listed for, the first party is the address
+ * - with `artistId`, the creator ID the contract is listed for, the first party is the address
  *   of that ID (`artistIdAddress`);
  * - the edition terms are not checked: that registry has no rule on them.
  *
@@ -130,8 +130,8 @@ const MAX_EDITION_PARAMS_BYTES = 64;
  * - that the files and the license text are registered, and that a CC0 license names the
  *   instance's CC0 text;
  * - for the curated contract, which account each party's wallet belongs to: two wallets of one
- *   account are one party there, and a payee named by artist ID is the account of a party;
- * - for a creator's own contract, that each payee named by artist ID has a payout address
+ *   account are one party there, and a payee named by creator ID is the account of a party;
+ * - for a creator's own contract, that each payee named by creator ID has a payout address
  *   when the sale starts, and that the contract of an edition master has a listed editions
  *   contract.
  *
@@ -164,13 +164,13 @@ export function itemProblems(item: PackageItem, options: { readonly independent?
   payees.forEach((payee, index) => {
     const byAddress = payee.artistId === 0n;
     if (byAddress === isAddressEqual(payee.account, zeroAddress)) {
-      add("PAYEE_NAMED_ONE_WAY", `Payee ${index} must be named by artist ID or by address, exactly one of the two.`);
+      add("PAYEE_NAMED_ONE_WAY", `Payee ${index} must be named by creator ID or by address, exactly one of the two.`);
     }
     if (payee.share <= 0) add("PAYEE_SHARE_ZERO", `Payee ${index} has no share: every payee's share is above zero.`);
     const previous = payees[index - 1];
     if (previous) {
       const ordered = payee.artistId > previous.artistId || (payee.artistId === previous.artistId && BigInt(payee.account) > BigInt(previous.account));
-      if (!ordered) add("PAYEE_ORDER", `Payee ${index} is out of order: payees are listed by artist ID, then by address, each once (use canonicalPayees).`);
+      if (!ordered) add("PAYEE_ORDER", `Payee ${index} is out of order: payees are listed by creator ID, then by address, each once (use canonicalPayees).`);
     }
     if (byAddress && lead && isAddressEqual(payee.account, lead)) {
       add("PAYEE_IS_LEAD_ADDRESS", "The lead creator is paid through its account (by artistId), not at its address.");
@@ -225,7 +225,7 @@ export function itemProblems(item: PackageItem, options: { readonly independent?
 }
 
 /**
- * Payees in the one order the contracts accept: strictly ascending by artist ID, then by
+ * Payees in the one order the contracts accept: strictly ascending by creator ID, then by
  * address. The order carries no meaning, and the same payee twice is refused.
  *
  * Contract:
@@ -290,12 +290,12 @@ function assembleItem(protocol: StreamProtocol, draft: WorkDraft): BuiltItem {
  * the same way: no record can list it.
  *
  * Not checked here, because it needs the chain: for the curated contract, that a payee named by
- * artist ID is the account of one of the parties; for every contract, that the files are
+ * creator ID is the account of one of the parties; for every contract, that the files are
  * registered. The registry refuses the item at the start of the sale otherwise.
  *
  * The item is checked by the rules of the curated contract. For a creator's own contract,
  * check it also with `itemProblems(item, { independent: true, artistId })`: there the first
- * party is the address of the contract's artist ID (`artistIdAddress`), which is not always
+ * party is the address of the contract's creator ID (`artistIdAddress`), which is not always
  * the creator's wallet.
  *
  * Contract: the `PackageItem` struct of

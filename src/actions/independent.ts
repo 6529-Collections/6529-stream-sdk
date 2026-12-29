@@ -26,7 +26,7 @@ import { assertReady, send, sign, type Sent, type StreamClients } from "./shared
 
 /**
  * Refuses an item for `token` that breaks a rule `itemProblems` checks, naming the rule, before
- * anything is signed or sent. The first party is checked against the artist ID the registry
+ * anything is signed or sent. The first party is checked against the creator ID the registry
  * lists `token` for. A contract the registry has not listed has none: the registry refuses the
  * approval itself then.
  */
@@ -53,7 +53,7 @@ async function deploy(clients: StreamClients, instance: StreamInstance, deployer
   return { ...sent, token: deployed.args.token };
 }
 
-/** The artist ID a deployment binds its contract to: the one given (checked), or the wallet's own. */
+/** The creator ID a deployment binds its contract to: the one given (checked), or the wallet's own. */
 async function deployArtistId(clients: StreamClients, instance: StreamInstance, account: Address, given: bigint | undefined): Promise<bigint> {
   const own = await readArtistId(clients.public, instance, account);
   if (given === undefined || given === own.artistId) return own.artistId;
@@ -66,11 +66,11 @@ async function deployArtistId(clients: StreamClients, instance: StreamInstance, 
 }
 
 /**
- * Deploys an artist's own 1/1 contract (Independent Stream) from the approved template. The
- * contract is the artist's for good: every work minted there names this artist. It mints
+ * Deploys a creator's own 1/1 contract (Independent Stream) from the approved template. The
+ * contract is the creator's for good: every work minted there names this creator. It mints
  * nothing until it is listed (`listIndependentContract`).
  *
- * The contract is bound to one artist ID for good. By default that is the ID of the account
+ * The contract is bound to one creator ID for good. By default that is the ID of the account
  * the connected wallet is the root of, or the ID its new account gets. A wallet that acts for
  * an account only through consolidation must pass that account's `artistId`. The chain has no
  * lookup from such a wallet to its account, and the default would bind the contract to a new
@@ -106,8 +106,8 @@ export async function deployIndependentContract(
 }
 
 /**
- * Deploys the editions contract that partners an artist's 1/1 contract `master`. It is needed
- * only to sell editions of the artist's works, and must be listed too.
+ * Deploys the editions contract that partners a creator's 1/1 contract `master`. It is needed
+ * only to sell editions of the creator's works, and must be listed too.
  *
  * Contract:
  * [`IndependentStreamDeployer.deploy`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamDeployer.sol)
@@ -120,7 +120,7 @@ export async function deployIndependentEditions(
     readonly name: string;
     readonly symbol: string;
     readonly master: Address;
-    /** As for `deployIndependentContract`. Default: the artist ID of `master`. */
+    /** As for `deployIndependentContract`. Default: the creator ID of `master`. */
     readonly artistId?: bigint;
     readonly owner?: Address;
     readonly salt?: Hex;
@@ -141,7 +141,7 @@ export async function deployIndependentEditions(
 }
 
 /**
- * Lists an artist's contract in the Independent Stream module, so sales can mint into it. The
+ * Lists a creator's contract in the Independent Stream module, so sales can mint into it. The
  * wallet signs a consent to the listing, then sends `register`.
  *
  * A contract is listed once and cannot return to unlisted. The network can set it to delisted,
@@ -169,7 +169,7 @@ export async function listIndependentContract(
   args: {
     readonly token: Address;
     /**
-     * The network's share the artist was shown and agreed to (`readListingPlan(...).feeShare`,
+     * The network's share the creator was shown and agreed to (`readListingPlan(...).feeShare`,
      * out of 100,000). The consent the wallet signs commits to the share, but shows only a
      * hash; if the share on chain is no longer this one, nothing is signed.
      */
@@ -228,19 +228,19 @@ export async function listIndependentContract(
 }
 
 /**
- * The artist approves one item for one mint into their own 1/1 contract, with the royalty rate
- * its work gets (out of 100,000). Any wallet of the contract's artist can send it.
+ * The creator approves one item for one mint into their own 1/1 contract, with the royalty rate
+ * its work gets (out of 100,000). Any wallet of the contract's creator can send it.
  *
  * The approval can be changed until the item is minted. Nothing is sent when an approval at
  * this rate is in force already. The registry uses an approval only while the wallet that made
- * it is a wallet of the artist's account (`readIndependentApproval`). When that wallet has
+ * it is a wallet of the creator's account (`readIndependentApproval`). When that wallet has
  * left the account, the approval is sent again from the connected wallet.
  *
  * Contract: [`IndependentStreamRegistry.approveItem`, `itemOf`,
  * `listingOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/independent/IndependentStreamRegistry.sol).
  *
  * @throws FlowError `INVALID_INPUT` when the item breaks a rule `itemProblems` checks for an
- * artist's own contract. The first party is checked against the artist ID the contract is
+ * creator's own contract. The first party is checked against the creator ID the contract is
  * listed for.
  * @throws FlowError `ITEM_NOT_APPROVED` when the item was minted already.
  */
@@ -272,7 +272,7 @@ export async function approveIndependentItem(
  * when the item is minted.
  *
  * @throws FlowError `INVALID_INPUT` when the item breaks a rule `itemProblems` checks for an
- * artist's own contract, as for `approveIndependentItem`.
+ * creator's own contract, as for `approveIndependentItem`.
  * @throws FlowError `ITEM_NOT_APPROVED` when no approval of the item at this rate is in force
  * (`readIndependentApproval`).
  */
@@ -297,7 +297,7 @@ export async function signIndependentConsent(
 }
 
 /**
- * Starts the sale of an item the artist approved for their own contract: the work is minted
+ * Starts the sale of an item the creator approved for their own contract: the work is minted
  * into the English auction. Anyone can send it. With `firstBid` (wei) the sender places the
  * first bid in the same transaction.
  *

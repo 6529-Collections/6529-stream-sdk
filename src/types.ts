@@ -30,7 +30,7 @@ export type PackageItem = AbiParameterToPrimitiveType<typeof PACKAGE_ITEM_ABI>;
 export type MediaFile = AbiParameterToPrimitiveType<typeof MEDIA_FILES_ABI>[number];
 /** A party of an item: an account and its role. */
 export type Party = PackageItem["parties"][number];
-/** A payee of an item's artist portion: by artist ID (account zero) or by fixed address (artist ID zero). */
+/** A payee of an item's creator portion: by creator ID (account zero) or by fixed address (creator ID zero). */
 export type Payee = PackageItem["payees"][number];
 /** A license: an SPDX identifier and the file ID of its full text. */
 export type License = PackageItem["license"];
@@ -44,7 +44,7 @@ export interface PartyAcceptance {
   readonly deadline: bigint;
 }
 
-/** An artist account's recorded fields (`ArtistIdentity`). */
+/** A creator account's recorded fields (`ArtistIdentity`). */
 export interface ArtistIdentity {
   readonly root: Address;
   readonly payout: Address;

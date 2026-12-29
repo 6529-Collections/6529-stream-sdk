@@ -32,7 +32,7 @@ export function statementSubjectKey(token: Address, id: bigint): Hex {
   return keccak256(encodeAbiParameters([{ type: "address" }, { type: "uint256" }], [token, id]));
 }
 
-/** What an artist consents to when listing an Independent Stream contract. */
+/** What a creator consents to when listing an Independent Stream contract. */
 export interface ListingTerms {
   /** The contract being listed. */
   readonly token: Address;
@@ -47,8 +47,8 @@ export interface ListingTerms {
 }
 
 /**
- * The subject of a listing consent: the `what` of the `Consent` message an artist signs to
- * list a contract. Compute it here and show its inputs to the artist; do not sign a value an
+ * The subject of a listing consent: the `what` of the `Consent` message a creator signs to
+ * list a contract. Compute it here and show its inputs to the creator; do not sign a value an
  * RPC supplied.
  *
  * It is not the `subject` field of that message. The `subject` of a listing consent is the
@@ -88,7 +88,7 @@ export function independentConsent(protocol: StreamProtocol, itemHash: Hex, roya
 }
 
 /**
- * The artist ID a wallet gets when its account is created: the address as a number.
+ * The creator ID a wallet gets when its account is created: the address as a number.
  *
  * This is only the ID of a new account. A wallet that already belongs to an account has that
  * account's ID, which can be another wallet's number (a consolidated wallet, or a root that
@@ -101,7 +101,7 @@ export function newArtistId(wallet: Address): bigint {
   return BigInt(wallet);
 }
 
-/** The address whose number an artist ID is. It is the account's first root, not always its current one. */
+/** The address whose number a creator ID is. It is the account's first root, not always its current one. */
 export function artistIdAddress(artistId: bigint): Address {
   if (artistId <= 0n || artistId >= 1n << 160n) {
     throw new FlowError("INVALID_INPUT", "An artist ID is a nonzero number of at most 160 bits.");

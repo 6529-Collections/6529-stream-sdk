@@ -24,9 +24,9 @@ import { tracked, type Progress } from "./steps.js";
 export interface WorkStateRead extends WorkState {
   /** `workStateHash` of the fields above, computed here. */
   readonly stateHash: Hex;
-  /** `WORK_POWERS` bits the artist has given up for good. */
+  /** `WORK_POWERS` bits the creator has given up for good. */
   readonly renouncedPowers: number;
-  /** When someone other than the artist asked to finalize (Unix seconds), or 0. */
+  /** When someone other than the creator asked to finalize (Unix seconds), or 0. */
   readonly finalizeNoticeAt: number;
   readonly finalized: boolean;
 }
@@ -78,10 +78,10 @@ export async function readWorkState(client: Client, instance: StreamInstance, re
 }
 
 /**
- * The lead artist points a work at a new descriptive record, until the record is finalized.
+ * The lead creator points a work at a new descriptive record, until the record is finalized.
  *
  * The new record must be stored in full in the content store as one chunk, as it is
- * (`storeFile` of a small JSON does that). Any wallet of the lead artist's account can send
+ * (`storeFile` of a small JSON does that). Any wallet of the lead creator's account can send
  * it.
  *
  * The call names the state it was made for (read and computed here), so it fails instead of
@@ -103,9 +103,9 @@ export async function setRecord(clients: StreamClients, instance: StreamInstance
 
 /**
  * Finalizes a work's record: from then on its descriptive record and its renderer are fixed. A
- * wallet of the lead artist's account finalizes at once.
+ * wallet of the lead creator's account finalizes at once.
  *
- * A wallet outside the lead artist's account can finalize once the first sale has an outcome.
+ * A wallet outside the lead creator's account can finalize once the first sale has an outcome.
  * Its first call only records a notice, and a call from 14 days later
  * (`WorkRules.FINALIZE_NOTICE`) finalizes the record as it then stands.
  *
@@ -155,7 +155,7 @@ const CONSENT_LIFETIME = 30 * 86_400;
  * A party of a work consents to relicensing it.
  *
  * Every party must consent, in the order the item lists them, and the network then makes the
- * call (`WorkRules.relicense`): neither the artist nor the network can relicense a work alone.
+ * call (`WorkRules.relicense`): neither the creator nor the network can relicense a work alone.
  * The contracts refuse to move a work out of CC0.
  *
  * Contract: message `Relicense` (`relicenseTypedData`), checked by
@@ -212,7 +212,7 @@ export async function signRoyaltyRateConsent(
 }
 
 /**
- * The lead artist signs away powers over a work, for good: `powers` is a mask of
+ * The lead creator signs away powers over a work, for good: `powers` is a mask of
  * `WORK_POWERS`. The result is what `renouncePowers` sends.
  *
  * Contract: message `RenouncePowers` (`renouncePowersTypedData`), checked by
@@ -240,8 +240,8 @@ export async function signRenounce(
 }
 
 /**
- * Sends a renunciation the lead artist signed (`signRenounce`). Giving up the power to repin
- * the renderer (`WORK_POWERS.RENDERER_REPIN`) needs the artist's signature only, on a
+ * Sends a renunciation the lead creator signed (`signRenounce`). Giving up the power to repin
+ * the renderer (`WORK_POWERS.RENDERER_REPIN`) needs the creator's signature only, on a
  * finalized work, and anyone can send it.
  *
  * Giving up the royalty-rate or relicense power also needs the network to make the call.
@@ -266,7 +266,7 @@ export async function renouncePowers(
  * Registers a copy of one of a work's files outside the chain: `ar://<43-character transaction
  * ID>` (kind `LOCATOR_KIND.ARWEAVE`) or `ipfs://<CIDv1>` (kind `LOCATOR_KIND.IPFS`).
  *
- * A wallet of the work's artist account can add locators until the record is finalized; after
+ * A wallet of the work's creator account can add locators until the record is finalized; after
  * that only the platform role. Locators are never removed. `fetchFile` checks whatever a
  * locator serves against the file's hash and skips a wrong copy.
  *

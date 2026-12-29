@@ -34,18 +34,18 @@ const SECTIONS = [
   ["Reads: before creating", "What a creation flow checks before it signs or sends.", ["src/reads/creation.ts"]],
   ["Display", "Showing a verified file without giving it power over the page.", ["src/display.ts"]],
   ["Reads: sales", "The 1/1 auction and the edition auction.", ["src/reads/sale.ts", "src/reads/editionSale.ts"]],
-  ["Reads: accounts", "Artist accounts and credits.", ["src/reads/accounts.ts"]],
+  ["Reads: accounts", "Creator accounts and credits.", ["src/reads/accounts.ts"]],
   ["Reads: the network", "How the instance is governed.", ["src/reads/network.ts"]],
   ["Reads: chain helpers", "Time, deadlines and event scans.", ["src/reads/chain.ts"]],
   ["Files", "Fetching files and verifying them.", ["src/files/fetch.ts", "src/files/verify.ts"]],
   ["Actions: files", "Putting files into the content store.", ["src/actions/content.ts"]],
   ["Actions: a curated work", "The curated flow, through the test gate on a test instance.", ["src/actions/curated.ts"]],
-  ["Actions: Independent Stream", "An artist's own contract.", ["src/actions/independent.ts"]],
+  ["Actions: Independent Stream", "A creator's own contract.", ["src/actions/independent.ts"]],
   ["Actions: the 1/1 sale", "Bids, settlement, claims, restarts, refunds, rescued works and withdrawn bids on the English auction.", ["src/actions/sale.ts"]],
   ["Actions: the edition sale", "Edition bids, settlement and claims.", ["src/actions/editions.ts"]],
   ["Actions: the vaults", "Taking proceeds out of vaults, the escrow and the network's vaults, and signing the acceptance of a root replacement.", ["src/actions/vault.ts", "src/actions/money.ts"]],
   ["Actions: a work's record", "Record, license, royalty and powers after the mint.", ["src/actions/record.ts"]],
-  ["Actions: accounts", "Changes to an artist account.", ["src/actions/accounts.ts"]],
+  ["Actions: accounts", "Changes to a creator account.", ["src/actions/accounts.ts"]],
   ["Actions: shared", "How every action checks, sends and signs.", ["src/actions/shared.ts"]],
   ["Errors", "Describing what a read or an action threw.", ["src/errors.ts"]],
 ];
@@ -72,9 +72,18 @@ const SUMMARY_WORDS = 40;
 
 /**
  * One function's notes as a list item: its name, then each paragraph of the comment after the
- * first. The lines of a list or a code block stay lines, indented under the item; other lines
- * are joined into a paragraph.
+ * first. List entries keep their boundaries while wrapped prose joins into one line. Code
+ * blocks keep their lines, indented under the item.
  */
+function compactList(lines) {
+  const entries = [];
+  for (const line of lines) {
+    if (/^\s*(?:[-*+] |\d+[.)] )/.test(line) || entries.length === 0) entries.push(line);
+    else entries[entries.length - 1] += ` ${line.trim()}`;
+  }
+  return entries.join("\n");
+}
+
 function noteItem(row) {
   const blocks = [];
   for (const paragraph of row.notes) {
@@ -87,7 +96,7 @@ function noteItem(row) {
     const listAt = lines.findIndex((line) => /^(- |\d+\. )/.test(line));
     const prose = (listAt === -1 ? lines : lines.slice(0, listAt)).join(" ").trim();
     if (prose) blocks.push({ literal: false, text: prose });
-    if (listAt !== -1) blocks.push({ literal: true, text: lines.slice(listAt).join("\n") });
+    if (listAt !== -1) blocks.push({ literal: true, text: compactList(lines.slice(listAt)) });
   }
   const out = [];
   blocks.forEach((block, index) => {
@@ -137,12 +146,7 @@ const lines = [
   "",
   "# Function reference",
   "",
-  "Each exported function of the library is listed with what it does and the contract function,",
-  "event or rule it rests on. \"none: a local helper\" marks a function that rests on none. A",
-  "function with conditions, limits or errors has a note under its table. Each row and note is",
-  "the doc comment above the function in `src/`. Links into `6529-stream` go to the contracts'",
-  "source at commit `83b9ac91545f678439ea8d25f875c5c0e4d6936e`, and links to OpenZeppelin's",
-  "`AccessManager` go to its `master` branch.",
+  "Each exported function of the library is listed with what it does and the contract function, event or rule it rests on. \"none: a local helper\" marks a function that rests on none. A function with conditions, limits or errors has a note under its table. Each row and note is the doc comment above the function in `src/`. Links into `6529-stream` go to the contracts' source at commit `83b9ac91545f678439ea8d25f875c5c0e4d6936e`, and links to OpenZeppelin's `AccessManager` go to its `master` branch.",
   "",
 ];
 let count = 0;
