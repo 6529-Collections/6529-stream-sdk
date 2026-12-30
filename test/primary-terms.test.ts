@@ -5,7 +5,11 @@ import { describe, expect, it } from "vitest";
 import { buildCreatorItem, buildItem } from "../src/items.js";
 import { DENOMINATOR } from "../src/constants.js";
 import { itemHash } from "../src/hashing/items.js";
-import { decodePrimaryTerms, encodePrimaryTerms, previewPrimaryProceeds, PRIMARY_TERMS_TAG } from "../src/primaryTerms.js";
+import { assertPrimaryTermsSupported, decodePrimaryTerms, encodePrimaryTerms, previewPrimaryProceeds, PRIMARY_TERMS_TAG } from "../src/primaryTerms.js";
+import { acceptPackage, openCuratedEditionSale, signMove, startCuratedSale } from "../src/actions/curated.js";
+import { approveIndependentItem, openIndependentEditionSale, signIndependentConsent, startIndependentSale } from "../src/actions/independent.js";
+import type { StreamClients } from "../src/actions/shared.js";
+import { sepoliaR14 } from "../src/generated/instances.js";
 import type { Payee } from "../src/types.js";
 import { instance, vectors } from "./helpers/instance.js";
 
@@ -69,5 +73,33 @@ describe("signed primary terms", () => {
     expect(next.creatorVaultDustChange).toBe(-1n);
     expect(previewPrimaryProceeds(7n, 100_000, payees)).toMatchObject({ creatorAmount: 0n, networkAmount: 7n });
     expect(() => previewPrimaryProceeds(-1n, 25_000, payees)).toThrow(/nonnegative/);
+  });
+
+  it("keeps historical hashing available while refusing tagged submission on r13", async () => {
+    const legacy = buildItem(instance.protocol, { ...draft, artist: creator, artistId: BigInt(creator) }).item;
+    const curated = buildCreatorItem(instance.protocol, { ...draft, product: "curated", primaryNetworkShare: 25_000, edition: { maxCount: 5 } });
+    const independent = buildCreatorItem(instance.protocol, { ...draft, product: "independent", primaryNetworkShare: 10_000, edition: { maxCount: 5 } });
+    expect(instance.capabilities?.primarySaleTermsV1).toBe(false);
+    expect(() => { assertPrimaryTermsSupported(instance, legacy); }).not.toThrow();
+    expect(itemHash(instance.protocol, curated.item)).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(decodePrimaryTerms(curated.item.sale.params, "curated")).toMatchObject({ kind: "signed", primaryNetworkShare: 25_000 });
+    expect(() => { assertPrimaryTermsSupported(instance, curated.item); }).toThrow(/does not support signed primary/);
+    expect(() => { assertPrimaryTermsSupported(instance, { ...curated.item, sale: { ...curated.item.sale, params: PRIMARY_TERMS_TAG } }); }).toThrow(/does not support signed primary/);
+    expect(() => { assertPrimaryTermsSupported(sepoliaR14, curated.item); }).not.toThrow();
+    expect(() => { assertPrimaryTermsSupported(sepoliaR14, independent.item); }).not.toThrow();
+
+    const clients = new Proxy({} as StreamClients, { get: () => { throw new Error("RPC or wallet accessed before the capability check"); } });
+    const packageRoot = hash("55");
+    const actions: readonly { readonly name: string; readonly run: () => Promise<unknown> }[] = [
+      { name: "acceptPackage", run: () => acceptPackage(clients, instance, { packageRoot, items: [{ item: curated.item, proof: [] }] }) },
+      { name: "signMove", run: () => signMove(clients, instance, { packageRoot, item: curated.item, proof: [] }) },
+      { name: "startCuratedSale", run: () => startCuratedSale(clients, instance, { packageRoot, item: curated.item, proof: [], media: curated.media }) },
+      { name: "openCuratedEditionSale", run: () => openCuratedEditionSale(clients, instance, { tokenId: 1n, item: curated.item, packageRoot, proof: [] }) },
+      { name: "approveIndependentItem", run: () => approveIndependentItem(clients, instance, { token: creator, item: independent.item, royaltyRate: 5_000 }) },
+      { name: "signIndependentConsent", run: () => signIndependentConsent(clients, instance, { token: creator, item: independent.item, royaltyRate: 5_000 }) },
+      { name: "startIndependentSale", run: () => startIndependentSale(clients, instance, { token: creator, item: independent.item, media: independent.media }) },
+      { name: "openIndependentEditionSale", run: () => openIndependentEditionSale(clients, instance, { editions: creator, tokenId: 1n, item: independent.item }) },
+    ];
+    for (const action of actions) await expect(action.run(), action.name).rejects.toThrow(/does not support signed primary/);
   });
 });

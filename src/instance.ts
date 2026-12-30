@@ -16,6 +16,8 @@ export interface StreamInstance {
    * newest instance (`latestInstance.sourceCommit`), which an older instance's calls still fit.
    */
   readonly sourceCommit: string;
+  /** Explicit support recorded by the generator; absent or false means tagged primary terms must not be submitted. */
+  readonly capabilities?: { readonly primarySaleTermsV1?: boolean };
   /** The deployment record in 6529-stream, and the commit it was read at. */
   readonly record: string;
   readonly recordCommit: string;

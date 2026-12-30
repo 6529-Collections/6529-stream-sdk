@@ -10,7 +10,7 @@ The 6529 Stream contracts live in [6529-Collections/6529-stream](https://github.
 
 The code is also published to be reviewed. A wrong hash or a wrong signature in a frontend can cost a user as much as a fault in a contract. Every read, action, hash and signed message names the contract function it rests on, with a link to the source, and [`docs/reference.md`](docs/reference.md) lists them all.
 
-For signed per-work primary network shares, see [primary sale terms](docs/primary-sale-terms.md). The additive `buildCreatorItem`, `encodePrimaryTerms`, `decodePrimaryTerms` and `previewPrimaryProceeds` helpers prepare and inspect terms for upgraded contracts; the Sepolia r13 instance and its generated ABIs still describe the earlier deployment. Check the creator and network percentages before signing; preview amounts only from an actual paid price after settlement.
+For signed per-work primary network shares, see [primary sale terms](docs/primary-sale-terms.md). The additive `buildCreatorItem`, `encodePrimaryTerms`, `decodePrimaryTerms` and `previewPrimaryProceeds` helpers prepare and inspect terms for upgraded contracts; the Sepolia r13 instance and its generated ABIs still describe the earlier deployment. Call `assertPrimaryTermsSupported(instance, item)` before requesting a vote preview or signature. Check the creator and network percentages before signing; preview amounts only from an actual paid price after settlement.
 
 ## Show a work
 
@@ -192,6 +192,8 @@ node scripts/instances.mjs --contracts ../6529-stream --check  # compare, write 
 When nothing differs, the check prints `generate: src/generated/ matches`, with the number of files, and `instances: src/generated/instances.ts matches`. It exits 1 when something differs.
 
 A new instance is one entry in [`scripts/instances.mjs`](scripts/instances.mjs): its name, record, flows file and commit. The script also generates its constant, the list `instances` (by name) and `latestInstance`. [`docs/publishing.md`](docs/publishing.md#a-new-instance) lists what the tests of a new instance need.
+
+The Sepolia r14 test deployment is listed in `OPT_IN_INSTANCES` from its confirmed record and exported as `sepoliaR14`, in `optInInstances`, and at `@6529-collections/stream-sdk/instances/sepoliaR14`. It supports signed primary network shares while `instances`, `latestInstance` and the r13 ABI set remain unchanged. Additional opt-in deployments must keep the ABI shapes of calls this SDK makes.
 
 Another deployment of the same code, such as a local chain or a fresh test deployment from the same commit, needs no generation. `instanceFromRecord(sepoliaR13, record, { name, network })` takes every address from the deployment record.
 

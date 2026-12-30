@@ -3,10 +3,24 @@ import { decodeAbiParameters, encodeAbiParameters, keccak256, size, stringToByte
 
 import { DENOMINATOR } from "./constants.js";
 import { FlowError } from "./errors.js";
-import type { Payee } from "./types.js";
+import type { StreamInstance } from "./instance.js";
+import type { PackageItem, Payee } from "./types.js";
 
 /** The first ABI word of signed primary sale terms. Legacy adapter params have no such tag. */
 export const PRIMARY_TERMS_TAG = keccak256(stringToBytes("6529STREAM_PRIMARY_TERMS_V1"));
+
+/**
+ * Refuse submission of a tagged item when the generated instance lacks V1 primary terms support.
+ * Call this before a signing, approval or sale action. Hashing and decoding remain available for any item.
+ *
+ * Contract: no call; checks the instance capability generated from its deployment source.
+ */
+export function assertPrimaryTermsSupported(instance: StreamInstance, item: Pick<PackageItem, "sale">): void {
+  const params = item.sale.params;
+  if (size(params) >= 32 && params.slice(0, 66).toLowerCase() === PRIMARY_TERMS_TAG.toLowerCase() && instance.capabilities?.primarySaleTermsV1 !== true) {
+    throw new FlowError("INVALID_INPUT", "This instance does not support signed primary network shares.");
+  }
+}
 
 const TERMS_ABI = [{ type: "bytes32" }, { type: "uint32" }, { type: "bytes" }] as const;
 

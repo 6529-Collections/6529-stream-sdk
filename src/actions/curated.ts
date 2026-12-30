@@ -16,6 +16,7 @@ import { saleId as saleIdOf } from "../hashing/ids.js";
 import { vaultAddress } from "../hashing/vault.js";
 import { type StreamInstance } from "../instance.js";
 import { assertMediaList } from "../media.js";
+import { assertPrimaryTermsSupported } from "../primaryTerms.js";
 import { readIsWallet } from "../reads/accounts.js";
 import { gateOf, previewCuratedItem, readMintedToken, readNextMoveNonce, readPackageStatus, readStoredProfile } from "../reads/creation.js";
 import { chainDeadline, isContractRevert, orOnRevert } from "../reads/chain.js";
@@ -59,6 +60,8 @@ export async function createCollectionThroughGate(
 /**
  * Registers a package root with the test gate's approval, so no curation signer is needed.
  * Anyone can send it. A root registers once: when it is approved already, nothing is sent.
+ *
+ * The root does not reveal its items. Check each item with `assertPrimaryTermsSupported` before registering a root that contains signed primary terms.
  *
  * Contract:
  * [`SepoliaOpenGate.attestationOf`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/script/sepolia/SepoliaOpenGate.sol)
@@ -136,12 +139,14 @@ export async function acceptPackage(
      * The items of the package this wallet is a party of, each with its proof. An acceptance
      * covers the whole root, and the wallet shows only that hash, so each item given is
      * checked first (`previewCuratedItem`) and nothing is signed if one would be refused.
+     * Pass the items to check support for signed primary terms before this wallet signs.
      */
     readonly items?: readonly { readonly item: PackageItem; readonly proof: readonly Hex[] }[];
     readonly profile?: { readonly profileId: Hex; readonly profileDocHash: Hex };
     readonly lifetimeSeconds?: number;
   }
 ): Promise<Sent | null> {
+  for (const entry of args.items ?? []) assertPrimaryTermsSupported(instance, entry.item);
   const account = await assertReady(clients, instance);
   for (const entry of args.items ?? []) {
     await previewCuratedItem(clients.public, instance, { packageRoot: args.packageRoot, item: entry.item, proof: entry.proof });
@@ -213,6 +218,7 @@ export async function signMove(
     readonly lifetimeSeconds?: number;
   }
 ): Promise<SignedMove> {
+  assertPrimaryTermsSupported(instance, args.item);
   const account = await assertReady(clients, instance);
   // The local rules, the proof and the registry's own dry run, before the wallet is asked.
   const { itemHash: hash } = await previewCuratedItem(clients.public, instance, args);
@@ -341,6 +347,7 @@ export async function startCuratedSale(
     readonly firstBid?: bigint;
   }
 ): Promise<StartedSale> {
+  assertPrimaryTermsSupported(instance, args.item);
   await assertReady(clients, instance);
   const token = instance.addresses.stream;
   assertMediaList(instance.protocol, args.item, args.media);
@@ -454,6 +461,7 @@ export async function openCuratedEditionSale(
   instance: StreamInstance,
   args: { readonly tokenId: bigint; readonly item: PackageItem; readonly packageRoot: Hex; readonly proof: readonly Hex[] }
 ): Promise<{ saleId: bigint; sent: Sent | null }> {
+  assertPrimaryTermsSupported(instance, args.item);
   await assertReady(clients, instance);
   const auction = { address: instance.addresses.editionAuction, abi: uniformEditionAuctionAbi } as const;
   const editionSaleId = saleIdOf(instance.addresses.streamEditions, args.tokenId);

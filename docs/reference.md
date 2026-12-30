@@ -224,6 +224,7 @@ From a draft to the item that is hashed, approved and signed.
 | [`buildItem`](../src/items.ts) | Builds the `PackageItem` of a work sold by English auction in ETH, unseeded, and the media list it commits to. The item is what gets hashed, approved, signed and minted: show its fields to the creator before any signature. | the `PackageItem` struct of [`PackageTypes.sol`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/interfaces/types/PackageTypes.sol). |
 | [`buildCreatorItem`](../src/items.ts) | Build a signed item whose primary network share applies to its master and edition copies. | the `PackageItem` struct of `PackageTypes.sol`. |
 | [`cc0License`](../src/items.ts) | A CC0 license for `buildItem`, given the file ID of the CC0 text the instance stores. | none: a local helper |
+| [`assertPrimaryTermsSupported`](../src/primaryTerms.ts) | Refuse submission of a tagged item when the generated instance lacks V1 primary terms support. Call this before a signing, approval or sale action. Hashing and decoding remain available for any item. | no call; checks the instance capability generated from its deployment source. |
 | [`minimumPrimaryNetworkShare`](../src/primaryTerms.ts) | The minimum network share of a primary sale, out of 100,000. | the signed primary terms policy; on-chain enforcement depends on a matching deployment. |
 | [`encodePrimaryTerms`](../src/primaryTerms.ts) | Encode the creator's network share in the signed item's sale params, preserving the PackageItem ABI. | the signed primary terms policy; on-chain enforcement depends on a matching deployment. |
 | [`decodePrimaryTerms`](../src/primaryTerms.ts) | Read tagged primary terms; untagged bytes remain legacy adapter params. A tagged payload must be canonical. | the signed primary terms policy; on-chain enforcement depends on a matching deployment. |
@@ -578,6 +579,8 @@ The curated flow, through the test gate on a test instance.
 | [`openCuratedEditionSale`](../src/actions/curated.ts) | Opens the edition sale of a curated edition master, beside its 1/1 sale. Anyone can send it, from the start of the 1/1 until 15 minutes after the 1/1 ends, which is when the edition sale closes. | [`UniformEditionAuction.open`](https://github.com/6529-Collections/6529-stream/blob/83b9ac91545f678439ea8d25f875c5c0e4d6936e/src/sales/UniformEditionAuction.sol) with `encodeCuratedEditionOpen(item, packageRoot, proof)`. |
 
 - `createCollectionThroughGate`: `metadataHash` is the hash of the collection's metadata document. No contract reads it.
+
+- `registerPackageThroughGate`: The root does not reveal its items. Check each item with `assertPrimaryTermsSupported` before registering a root that contains signed primary terms.
 
 - `acceptPackage`: Pass `items`, the package's items this wallet is a party of. Each is checked against the registry's rules before the wallet is asked to sign, because a broken item is otherwise found only when its sale starts.
 

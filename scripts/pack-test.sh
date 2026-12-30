@@ -16,7 +16,7 @@ cd "$work"
 
 # What must and must not be in the tarball.
 tar -tzf ./*.tgz > files.txt
-for wanted in package/dist/index.js package/dist/index.d.ts package/dist/testing.js package/dist/generated/abis/Stream6529.js package/README.md package/LICENSE package/NOTICE; do
+for wanted in package/dist/index.js package/dist/index.d.ts package/dist/testing.js package/dist/generated/abis/Stream6529.js package/dist/generated/sepoliaR14.js package/README.md package/LICENSE package/NOTICE; do
   grep -qx "$wanted" files.txt || { echo "pack-test: the tarball lacks $wanted"; exit 1; }
 done
 if grep -E '^package/(src|test|scripts|vectors|examples|\.github)/|\.map$|\.test\.' files.txt; then
@@ -34,8 +34,10 @@ const sdk = await import("@6529-collections/stream-sdk");
 const testing = await import("@6529-collections/stream-sdk/testing");
 const abis = await import("@6529-collections/stream-sdk/abis");
 const one = await import("@6529-collections/stream-sdk/abis/Stream6529");
+const r14 = await import("@6529-collections/stream-sdk/instances/sepoliaR14");
 if (sdk.sepoliaR13.chainId !== 11155111) throw new Error("wrong instance");
 if (sdk.latestInstance !== sdk.sepoliaR13 || sdk.instances["sepolia-r13"] !== sdk.sepoliaR13 || Object.keys(sdk.instances).length !== 1) throw new Error("wrong list of instances");
+if (r14.sepoliaR14 !== sdk.optInInstances["sepolia-r14"] || r14.sepoliaR14.capabilities.primarySaleTermsV1 !== true) throw new Error("wrong r14 opt-in");
 if (typeof sdk.readWorkPage !== "function" || typeof testing.testProfile !== "function") throw new Error("missing export");
 if (one.stream6529Abi !== abis.stream6529Abi || !Array.isArray(one.stream6529Abi)) throw new Error("the per-contract ABI is not the same module");
 console.log(`pack-test: ${Object.keys(sdk).length} exports import from the packed library`);

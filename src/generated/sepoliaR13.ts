@@ -10,6 +10,8 @@ export const sepoliaR13 = {
   startBlock: 12339773n,
   /** The commit of the contracts repository the instance was built from. */
   sourceCommit: "83b9ac91545f678439ea8d25f875c5c0e4d6936e",
+  /** Capabilities checked from this deployment's source and selected for this generated instance. */
+  capabilities: { primarySaleTermsV1: false },
   /** The deployment record, and the commit it was read at. */
   record: "deployments/11155111/core-1797299760.json",
   recordCommit: "3fe85abc60f6c0b018bfa3bc3804d8770d2b15ed",

@@ -2,7 +2,7 @@
 import { getAddress } from "viem";
 import { describe, expect, it } from "vitest";
 
-import { instanceFromRecord, instances, latestInstance, sepoliaR13, type DeploymentRecord } from "../src/index.js";
+import { instanceFromRecord, instances, latestInstance, optInInstances, sepoliaR13, sepoliaR14, type DeploymentRecord } from "../src/index.js";
 import { instance, record } from "./helpers/instance.js";
 
 const given = {
@@ -20,6 +20,27 @@ describe("instances", () => {
     expect(instances).toEqual({ "sepolia-r13": sepoliaR13 });
     expect(Object.values(instances).at(-1)).toBe(latestInstance);
     expect(latestInstance).toBe(sepoliaR13);
+    expect(optInInstances).toEqual({ "sepolia-r14": sepoliaR14 });
+    expect(sepoliaR13.capabilities?.primarySaleTermsV1).toBe(false);
+    expect(sepoliaR14.capabilities?.primarySaleTermsV1).toBe(true);
+    expect(sepoliaR14.sourceCommit).toBe("053291842d7eacdb6e29c484f36c1e36f476d21a");
+    expect(sepoliaR14.recordCommit).toBe("5284fb59029a88f0bcba2afcb0d3805396da6c24");
+    expect(sepoliaR14.openGate).toBe("0x268345c4d440220e27CEAF8dc682c19449a36846");
+  });
+
+  it("renders an isolated opt-in without changing the default instance or ABI owner", async () => {
+    const generator = await import(new URL("../scripts/instances.mjs", import.meta.url).href) as {
+      readonly INSTANCES: readonly { readonly name: string; readonly record: string; readonly recordCommit: string; readonly flows?: string }[];
+      readonly indexText: (defaults: readonly { readonly name: string; readonly record: string; readonly recordCommit: string; readonly flows?: string }[], optIns: readonly { readonly name: string; readonly record: string; readonly recordCommit: string; readonly flows?: string }[]) => string;
+    };
+    const base = generator.INSTANCES[0];
+    if (!base) throw new Error("The generator has no default instance to test");
+    const rendered = generator.indexText(generator.INSTANCES, [{ ...base, name: "sepolia-r13-isolated" }]);
+    expect(rendered).toContain('export const sepoliaR13Isolated: StreamInstance');
+    expect(rendered).toContain('optInInstances: Readonly<Record<string, StreamInstance>> = { "sepolia-r13-isolated": sepoliaR13Isolated }');
+    expect(rendered).toContain('instances: Readonly<Record<string, StreamInstance>> = { "sepolia-r13": sepoliaR13 }');
+    expect(rendered).toContain('latestInstance: StreamInstance = sepoliaR13;');
+    expect(() => generator.indexText(generator.INSTANCES, [base])).toThrow(/unique/);
   });
 
   // On the newest instance this would compare the instance with itself, so it is skipped there.

@@ -15,6 +15,7 @@ import { artistIdAddress, independentConsent, listingSubject, saleId as saleIdOf
 import { itemHash } from "../hashing/items.js";
 import { type StreamInstance } from "../instance.js";
 import { assertMediaList } from "../media.js";
+import { assertPrimaryTermsSupported } from "../primaryTerms.js";
 import { readArtistId, readIsWallet } from "../reads/accounts.js";
 import { chainDeadline, orOnRevert } from "../reads/chain.js";
 import { artistRegistrationTypedData, consentTypedData, signingDomains, walletProof } from "../signing/messages.js";
@@ -249,6 +250,7 @@ export async function approveIndependentItem(
   instance: StreamInstance,
   args: { readonly token: Address; readonly item: PackageItem; readonly royaltyRate: number }
 ): Promise<Sent | null> {
+  assertPrimaryTermsSupported(instance, args.item);
   await assertReady(clients, instance);
   await assertItem(clients, instance, args.token, args.item);
   const registry = { address: instance.addresses.independentRegistry, abi: independentStreamRegistryAbi } as const;
@@ -281,6 +283,7 @@ export async function signIndependentConsent(
   instance: StreamInstance,
   args: { readonly token: Address; readonly item: PackageItem; readonly royaltyRate: number }
 ): Promise<Hex> {
+  assertPrimaryTermsSupported(instance, args.item);
   const account = await assertReady(clients, instance);
   await assertItem(clients, instance, args.token, args.item);
   // The collaborator consents to what the artist approved: the same item at the same rate.
@@ -324,6 +327,7 @@ export async function startIndependentSale(
     readonly firstBid?: bigint;
   }
 ): Promise<StartedSale> {
+  assertPrimaryTermsSupported(instance, args.item);
   await assertReady(clients, instance);
   // The registry reverts for such a list with `InvalidMintRequest`, which names no reason.
   assertMediaList(instance.protocol, args.item, args.media);
@@ -353,6 +357,7 @@ export async function openIndependentEditionSale(
   instance: StreamInstance,
   args: { readonly editions: Address; readonly tokenId: bigint; readonly item: PackageItem }
 ): Promise<{ saleId: bigint; sent: Sent | null }> {
+  assertPrimaryTermsSupported(instance, args.item);
   await assertReady(clients, instance);
   const auction = { address: instance.addresses.independentEditionAuction, abi: uniformEditionAuctionAbi } as const;
   const editionSaleId = saleIdOf(args.editions, args.tokenId);

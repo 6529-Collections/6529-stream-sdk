@@ -36,6 +36,11 @@
       "import": "./dist/generated/abis/*.js",
       "default": "./dist/generated/abis/*.js"
     },
+    "./instances/*": {
+      "types": "./dist/generated/*.d.ts",
+      "import": "./dist/generated/*.js",
+      "default": "./dist/generated/*.js"
+    },
     "./testing": {
       "types": "./dist/testing.d.ts",
       "import": "./dist/testing.js",

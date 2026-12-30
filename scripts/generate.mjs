@@ -131,6 +131,10 @@ function parseArgs(argv) {
       args.noAbis = true;
       continue;
     }
+    if (flag === "--primary-sale-terms-v1") {
+      args.primarySaleTermsV1 = true;
+      continue;
+    }
     if (flag === "--also-generated") {
       args.alsoGenerated = (argv[++i] ?? "").split(",").filter(Boolean);
       continue;
@@ -308,6 +312,9 @@ function build(args) {
   if (!Number.isSafeInteger(record.startBlock)) fail("the record has no start block");
   if (!/^[0-9a-f]{40}$/.test(record.sourceCommit ?? "")) fail("the record has no source commit");
   const source = record.sourceCommit;
+  if (args.primarySaleTermsV1 && !show(works, source, "src/libraries/PrimarySaleTerms.sol").includes('keccak256("6529STREAM_PRIMARY_TERMS_V1")')) {
+    fail("the source does not define the V1 signed primary terms tag");
+  }
 
   const files = new Map();
   const manifest = JSON.parse(show(works, source, "abi/manifest.json"));
@@ -463,6 +470,8 @@ function build(args) {
     `  startBlock: ${record.startBlock}n,`,
     `  /** The commit of the contracts repository the instance was built from. */`,
     `  sourceCommit: ${JSON.stringify(source)},`,
+    `  /** Capabilities checked from this deployment's source and selected for this generated instance. */`,
+    `  capabilities: { primarySaleTermsV1: ${args.primarySaleTermsV1 === true} },`,
     `  /** The deployment record, and the commit it was read at. */`,
     `  record: ${JSON.stringify(args.record)},`,
     `  recordCommit: ${JSON.stringify(ref)},`,
