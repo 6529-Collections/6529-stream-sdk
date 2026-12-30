@@ -232,15 +232,18 @@ describe("the signature forms the contracts accept from a plain wallet", () => {
     expect(await recoverTypedDataSigner(typedData, compact)).toBe(signer.address);
   });
 
-  it("refuses v 0 or 1, the high-s twin, another length and non-hex", async () => {
+  it("refuses v 0 or 1, the high-s twin, another length, non-hex and an odd digit count", async () => {
     const signature = await signed();
     const { yParity } = parseSignature(signature);
     const rawV = `${signature.slice(0, -2)}0${yParity}` as Hex;
+    const compact = serializeCompactSignature(signatureToCompactSignature(parseSignature(signature)));
     expect(ecdsaSignatureProblem(rawV)).toMatch(/only 27 or 28/);
     expect(ecdsaSignatureProblem(highTwin(signature))).toMatch(/low form/);
     expect(ecdsaSignatureProblem("0x1234")).toMatch(/2 bytes/);
     expect(ecdsaSignatureProblem("0xzz")).toMatch(/not hex/);
     expect(await recoverTypedDataSigner(typedData, highTwin(signature))).toBeNull();
+    expect(ecdsaSignatureProblem(compact.slice(0, -1) as Hex)).toMatch(/odd number of hex digits/);
+    expect(await recoverTypedDataSigner(typedData, compact.slice(0, -1) as Hex)).toBeNull();
     expect(await isSignedBy(typedData, rawV, signer.address)).toBe(false);
   });
 

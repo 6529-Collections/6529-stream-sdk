@@ -23,6 +23,11 @@ const LOW_255_BITS = (1n << 255n) - 1n;
  */
 export function ecdsaSignatureProblem(signature: Hex): string | null {
   if (!isHex(signature, { strict: true })) return "The signature is not hex.";
+  // An odd count of hex digits is not a whole number of bytes. Size rounds it up, so check
+  // the count first: a 65-byte signature that lost its last digit has 129 digits, which
+  // rounds up to 65. A 64-byte compact signature that lost one has 127 digits and would
+  // otherwise pass as 64.
+  if ((signature.length - 2) % 2 !== 0) return "The signature has an odd number of hex digits; a signature is a whole number of bytes.";
   const length = size(signature);
   if (length !== 64 && length !== 65) return `The signature is ${length} bytes; a wallet's signature is 65 bytes (or 64 in the compact form).`;
   const second = hexToBigInt(slice(signature, 32, 64));
